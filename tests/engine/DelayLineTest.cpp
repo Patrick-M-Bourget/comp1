@@ -32,7 +32,6 @@ TEST_CASE ("Delay Line delays by the full length in place")
     for (const int size : blocks)
     {
         auto samples = rampBlock (absoluteIndex, size);
-        const auto original = samples;
         std::vector<float*> channels { samples.data() };
         AudioBlock block { channels.data(), 1, size };
         line.process (block);
