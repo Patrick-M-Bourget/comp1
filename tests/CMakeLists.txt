@@ -26,6 +26,7 @@ add_executable(comp1_engine_tests
     engine/ClickFreeTest.cpp
     engine/CompFollowTest.cpp
     engine/ColourTest.cpp
+    engine/CrossfadeTest.cpp
     engine/DelayLineTest.cpp
     engine/DetectionAuditionTest.cpp
     engine/DetectionEqTest.cpp
