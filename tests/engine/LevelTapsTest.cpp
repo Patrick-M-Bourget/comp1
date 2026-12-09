@@ -153,6 +153,52 @@ TEST_CASE ("The Output Level reads each channel's sample peak and 300 ms RMS, on
     }
     // A channel the Engine doesn't have reads the floor.
     CHECK (engine.readOutputLevel (numChannels).peakDb == plugkit::levelFloorDb);
+    // A negative channel reads the floor too.
+    const auto negative = engine.readOutputLevel (-1);
+    CHECK (negative.peakDb == plugkit::levelFloorDb);
+    CHECK (negative.rmsDb == plugkit::levelFloorDb);
+}
+
+TEST_CASE ("A fresh Engine reads the floor before any process()")
+{
+    const int numChannels = GENERATE (1, 2);
+    CAPTURE (numChannels);
+    Engine engine;
+    engine.prepare (48000.0, 512, numChannels);
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        CAPTURE (ch);
+        const auto level = engine.readOutputLevel (ch);
+        CHECK (level.peakDb == plugkit::levelFloorDb);
+        CHECK (level.rmsDb == plugkit::levelFloorDb);
+    }
+}
+
+TEST_CASE ("A fresh Engine's level history is empty and writes nothing into the destination")
+{
+    Engine engine;
+    engine.prepare (48000.0, 512, 2);
+    constexpr double sentinel = 42.0;
+    LevelRecord destination[4] {};
+    for (auto& record : destination)
+    {
+        record.inputDb = sentinel;
+        record.outputDb = sentinel;
+        record.gainReductionDb = sentinel;
+        record.detectionLevelDb = sentinel;
+        record.gateGainReductionDb = sentinel;
+        record.limiterGainReductionDb = sentinel;
+    }
+    CHECK (engine.readLevels (destination, 4) == 0);
+    for (const auto& record : destination)
+    {
+        CHECK (record.inputDb == sentinel);
+        CHECK (record.outputDb == sentinel);
+        CHECK (record.gainReductionDb == sentinel);
+        CHECK (record.detectionLevelDb == sentinel);
+        CHECK (record.gateGainReductionDb == sentinel);
+        CHECK (record.limiterGainReductionDb == sentinel);
+    }
 }
 
 TEST_CASE ("The Detection Level reads 0 dB for a full-scale sine and the floor for silence")
