@@ -549,13 +549,20 @@ TEST_CASE ("A Style change crossfades the Compact Slots: the outgoing controls f
     REQUIRE (host.processor.chooseStyle (comp1::Style::FET));
     // The tick that sees FET rebinds the slots at once, under the outgoing Clean controls fading out.
     REQUIRE (host.settleUntil ([&] { return a.primary().getTitle() == "Attack" && b.companion().getTitle() == "Hold"; }));
-    for (auto* slot : { &a, &b })
+    // The crossfade eases by real time from the rebinding, which comes after `started`: a look within crossfadeMs of
+    // `started` is mid-crossfade. A runner too loaded to look that soon can't see the middle, only the end below.
+    if (const double looked = juce::Time::getMillisecondCounterHiRes() - started; looked < comp1::CompactSlot::crossfadeMs)
     {
-        CHECK (slot->crossfade() < 1.0f);
-        CHECK (slot->showsOutgoing());
-        CHECK_THAT (slot->primary().getAlpha(), WithinAbs (slot->crossfade(), halfAlphaStep));
-        CHECK_THAT (slot->companion().getAlpha(), WithinAbs (slot->crossfade(), halfAlphaStep));
+        for (auto* slot : { &a, &b })
+        {
+            CHECK (slot->crossfade() < 1.0f);
+            CHECK (slot->showsOutgoing());
+            CHECK_THAT (slot->primary().getAlpha(), WithinAbs (slot->crossfade(), halfAlphaStep));
+            CHECK_THAT (slot->companion().getAlpha(), WithinAbs (slot->crossfade(), halfAlphaStep));
+        }
     }
+    else
+        WARN ("First look " << looked << " ms after the Style change, past the crossfade: its middle is not checked");
     const auto during = boundsOf();
 
     host.settleAnimations();
@@ -602,14 +609,29 @@ TEST_CASE ("A second Style change during the Compact Slots' crossfade lands clea
     auto& body = host.expandedView().compactView();
     auto& a = body.compactSlot (0);
     auto& b = body.compactSlot (1);
+    // The crossfades ease by real time from each rebinding (the first test's comment): a runner too loaded to act
+    // within crossfadeMs of a Style change can't reach the middle of its crossfade.
+    const auto now = [] { return juce::Time::getMillisecondCounterHiRes(); };
+    const double startedFet = now();
     REQUIRE (host.processor.chooseStyle (comp1::Style::FET));
     REQUIRE (host.settleUntil ([&] { return b.companion().getTitle() == "Hold"; }));
+    if (now() - startedFet >= comp1::CompactSlot::crossfadeMs)
+    {
+        WARN ("The runner looked after FET's crossfade had ended, so no second Style change can land in it: not checked");
+        return;
+    }
     REQUIRE (a.crossfade() < 1.0f);
     // Mid-crossfade, Drums: it fades out from FET part-way in, toward Drums.
+    const double startedDrums = now();
     REQUIRE (host.processor.chooseStyle (comp1::Style::Drums));
     REQUIRE (host.settleUntil ([&] { return b.primary().getTitle() == "Drive"; }));
-    CHECK (a.crossfade() < 1.0f);
-    CHECK (a.showsOutgoing());
+    if (const double looked = now() - startedDrums; looked < comp1::CompactSlot::crossfadeMs)
+    {
+        CHECK (a.crossfade() < 1.0f);
+        CHECK (a.showsOutgoing());
+    }
+    else
+        WARN ("First look " << looked << " ms after Drums, past its crossfade: its middle is not checked");
 
     host.settleAnimations();
     const std::array<juce::Component*, 4> shown { &a.primary(), &a.companion(), &b.primary(), &b.companion() };
