@@ -59,6 +59,7 @@ add_executable(comp1_engine_tests
     engine/SubnormalsTest.cpp
     engine/TimingResponseTest.cpp
     engine/TransferCurveTest.cpp
+    engine/VcaRmsTest.cpp
     engine/VocalStyleTest.cpp
 )
 # The detection stage is Engine-private (engine/src), and its contract is tested directly, with the plugkit pieces it
