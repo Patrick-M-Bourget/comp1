@@ -81,8 +81,9 @@ jobs:
 
       # Time limits of about twice a normal run, so a step that slows down fails and names itself. Build has none:
       # a cold compiler cache varies too much.
+      # Windows's test run had grown to about 8 minutes by December 2026 and hit the limit, so it gets 15.
       - name: Engine and Plugin Shell tests
-        timeout-minutes: 8
+        timeout-minutes: ${{ runner.os == 'Windows' && 15 || 8 }}
         run: '"$PLUGKIT/scripts/check.sh" test'
 
       - name: CPU budget
