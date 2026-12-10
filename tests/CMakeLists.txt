@@ -34,6 +34,7 @@ add_executable(comp1_engine_tests
     engine/DetectionStageTest.cpp
     engine/DryWetSplitTest.cpp
     engine/DryWetTest.cpp
+    engine/FetLoopTest.cpp
     engine/GateTest.cpp
     engine/GlidingGainTest.cpp
     engine/GlobalBypassReferenceTest.cpp
