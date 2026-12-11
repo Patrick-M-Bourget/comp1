@@ -3,8 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
-  # Every pull request, whatever its base branch.
+  # Every pull request, whatever its base branch, but not while it is a draft: CI runs when it is marked ready.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -13,27 +14,30 @@ concurrency:
 # Each step runs one stage of plugkit's check harness (plugkit's README.md, "A plugin's CI"), at the tag
 # plugkit.conf pins, so a local run of the harness checks what CI checks. The job names are the ones
 # plugkit's merge-on-green.sh waits for.
+# macOS runs on the agent Mac, a self-hosted runner (plugkit's README.md, "A plugin's CI"): GitHub's Actions budget
+# for this private repository doesn't stretch to its macOS minutes. Windows runs on GitHub's runners, on main only, so
+# a pull request has the macOS job alone, which plugkit.conf's CI_JOBS tells merge-on-green.sh to require.
 jobs:
   build:
+    # Draft pull requests skip CI (Pat, 2026-12-11): the loop's drafts are reviewed before they are marked ready.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: macOS Universal
-            os: macos-latest
-          - name: Windows x64
-            os: windows-latest
+        include: ${{ fromJSON(github.event_name == 'push'
+          && '[{"name":"macOS Universal","os":["self-hosted","macOS","ARM64"]},{"name":"Windows x64","os":"windows-latest"}]'
+          || '[{"name":"macOS Universal","os":["self-hosted","macOS","ARM64"]}]') }}
     defaults:
       run:
         shell: bash
     env:
-      FETCHCONTENT_BASE_DIR: ${{ github.workspace }}/.deps
       GH_TOKEN: ${{ github.token }}
-      # sccache caches compiled objects in the GitHub Actions cache, so unchanged JUCE modules and sources aren't
-      # compiled again. Universal macOS objects (two -arch flags) are cached too.
-      SCCACHE_GHA_ENABLED: "true"
+      # On GitHub's runners sccache caches compiled objects in the GitHub Actions cache, so unchanged JUCE modules
+      # and sources aren't compiled again; on the agent Mac it keeps them in its own cache folder, between jobs.
+      # Universal macOS objects (two -arch flags) are cached too.
+      SCCACHE_GHA_ENABLED: ${{ matrix.name == 'Windows x64' && 'true' || 'false' }}
       SCCACHE_CACHE_MULTIARCH: "1"
       CMAKE_C_COMPILER_LAUNCHER: sccache
       CMAKE_CXX_COMPILER_LAUNCHER: sccache
@@ -41,9 +45,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Install Ninja
-        if: runner.os == 'macOS'
-        run: brew install ninja
+      # The dependencies are fetched outside the checkout on the agent Mac, where they stay between jobs
+      # (actions/checkout cleans the checkout), and into .deps on GitHub's runners, which the cache below restores.
+      # The agent Mac has Ninja already.
+      - name: Dependencies folder
+        run: |
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            echo "FETCHCONTENT_BASE_DIR=$HOME/actions-runner/deps/comp1" >> "$GITHUB_ENV"
+          else
+            echo "FETCHCONTENT_BASE_DIR=${{ github.workspace }}/.deps" >> "$GITHUB_ENV"
+          fi
 
       # Puts cl and Visual Studio's Ninja on the PATH, so the harness builds with Ninja.
       - name: MSVC developer environment
@@ -56,6 +67,7 @@ jobs:
         uses: mozilla-actions/sccache-action@v0.0.11
 
       - name: Cache dependencies and validators
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@v5
         with:
           path: .deps
@@ -88,7 +100,14 @@ jobs:
 
       - name: CPU budget
         timeout-minutes: 3
-        run: '"$PLUGKIT/scripts/check.sh" cpu'
+        # The agent Mac may be busy with other work, which the stage then doesn't measure (exit 3): a warning, not
+        # a failure.
+        run: |
+          "$PLUGKIT/scripts/check.sh" cpu || {
+            status=$?
+            [ "$status" = 3 ] && echo "::warning title=CPU budget::not measured: the Mac was busy"
+            [ "$status" = 3 ]
+          }
 
       - name: Engine tests under ThreadSanitizer
         if: runner.os == 'macOS'
@@ -103,7 +122,9 @@ jobs:
         if: always()
         run: sccache --show-stats
 
+      # The builds of main, to try out; a pull request's are in its own build folder.
       - uses: actions/upload-artifact@v6
+        if: github.event_name == 'push'
         with:
           name: comp1-${{ runner.os }}
           path: |
