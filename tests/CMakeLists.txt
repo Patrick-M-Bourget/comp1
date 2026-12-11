@@ -43,6 +43,7 @@ add_executable(comp1_engine_tests
     engine/ModeFadeTest.cpp
     engine/NonFiniteInputTest.cpp
     engine/OutputGainTest.cpp
+    engine/OversampledSectionTest.cpp
     engine/OversamplerTest.cpp
     engine/OversamplingTest.cpp
     engine/ProcessingModeTest.cpp
