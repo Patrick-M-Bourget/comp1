@@ -1130,6 +1130,33 @@ class Oversampling(unittest.TestCase):
             self.assertLess(higher, lower / 2)
 
 
+class OversamplingCascade(unittest.TestCase):
+    def test_its_stopband_bands_reach_the_passband_edge_either_side_of_each_multiple_of_the_host_rate(self):
+        # OVERSAMPLING_PASSBAND_EDGE / 2 = 0.4 host rates either side of k, capped at factor / 2.
+        expected = {2: [(0.6, 1.0)],
+                    4: [(0.6, 1.4), (1.6, 2.0)],
+                    8: [(0.6, 1.4), (1.6, 2.4), (2.6, 3.4), (3.6, 4.0)]}
+        for factor in (2, 4, 8):
+            with self.subTest(factor):
+                bands = dynlab.stopband_bands(factor)
+                self.assertEqual(len(bands), len(expected[factor]))
+                for (start, end), (expected_start, expected_end) in zip(bands, expected[factor]):
+                    self.assertAlmostEqual(start, expected_start, places=12)
+                    self.assertAlmostEqual(end, expected_end, places=12)
+
+    def test_it_passes_the_passband_halves_the_host_nyquist_and_stops_every_band(self):
+        # OVERSAMPLING_PASSBAND_EDGE / 2 = 0.4 passband edge, 0.5 host Nyquist, stopband floor 10^(-100/20).
+        floor = 10 ** (-dynlab.OVERSAMPLING_STOPBAND_DB / 20)
+        for factor in (2, 4, 8):
+            with self.subTest(factor):
+                self.assertAlmostEqual(dynlab.cascade_gain(factor, 0.0), 1, delta=1e-5)
+                self.assertAlmostEqual(dynlab.cascade_gain(factor, 0.4), 1, delta=1e-5)
+                self.assertAlmostEqual(dynlab.cascade_gain(factor, 0.5), 0.5, delta=1e-5)
+                for start, end in dynlab.stopband_bands(factor):
+                    for f in (start, (start + end) / 2, end):
+                        self.assertLess(dynlab.cascade_gain(factor, f), floor)
+
+
 class Styles(unittest.TestCase):
     """Every Style's defaults: what choosing each one writes (ADR 0002)."""
 
