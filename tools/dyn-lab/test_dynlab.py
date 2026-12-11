@@ -747,6 +747,36 @@ class Latency(unittest.TestCase):
                 self.assertTrue(top <= budget < top + 1)
 
 
+class LimiterSignals(unittest.TestCase):
+    def test_the_noise_peaks_at_its_level_starts_silent_and_follows_its_seed(self):
+        # A 1 ms fade is 48 samples at 48 kHz, and 2048 samples is LIMITER_SIGNAL_SAMPLES.
+        for level in (0.0, -12.0):
+            with self.subTest(level=level):
+                noise = dynlab.band_limited_noise(level, 48000)
+                self.assertEqual(len(noise), 2048)
+                self.assertEqual(noise[0], 0.0)
+                self.assertAlmostEqual(max(abs(x) for x in noise), 10 ** (level / 20), places=15)
+        # Seed 1 twice and seed 2: at length 256 to stay fast.
+        self.assertEqual(dynlab.band_limited_noise(0.0, 48000, 1, 256),
+                         dynlab.band_limited_noise(0.0, 48000, 1, 256))
+        self.assertNotEqual(dynlab.band_limited_noise(0.0, 48000, 1, 256),
+                            dynlab.band_limited_noise(0.0, 48000, 2, 256))
+
+    def test_the_fade_in_is_a_millisecond_raised_cosine_and_the_burst_starts_at_its_peak(self):
+        # A 1 ms fade is 48 samples at 48 kHz and 44.1 at 44.1 kHz, a 1 kHz half period is 24 samples at 48 kHz.
+        self.assertEqual(dynlab._fade_in(48000, 0), 0.0)
+        self.assertAlmostEqual(dynlab._fade_in(48000, 24), 0.5, places=12)
+        self.assertEqual(dynlab._fade_in(48000, 48), 1.0)
+        self.assertEqual(dynlab._fade_in(48000, 1000), 1.0)
+        self.assertAlmostEqual(dynlab._fade_in(44100, 22.05), 0.5, places=12)
+        burst = dynlab.full_scale_burst(48000)
+        self.assertEqual(len(burst), 2048)
+        for n in range(dynlab.BURST_START):
+            self.assertEqual(burst[n], 0.0)
+        self.assertEqual(burst[dynlab.BURST_START], 1.0)
+        self.assertAlmostEqual(burst[dynlab.BURST_START + 24], -1.0, places=12)
+
+
 class Limiter(unittest.TestCase):
     def test_the_estimators_delay_and_the_lookahead_window_fill_the_limiter_reserve_exactly(self):
         # Worked by hand: 48 taps read 24 samples ahead; the reserve is 45 samples at 44.1 kHz and 192 at 192 kHz.
