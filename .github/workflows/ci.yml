@@ -122,11 +122,15 @@ jobs:
         if: always()
         run: sccache --show-stats
 
-      # The builds of main, to try out; a pull request's are in its own build folder.
+      # The builds of main, to try out; a pull request's are in its own build folder. Kept 7 days, as the account's
+      # artifact storage is limited; an upload refused for want of space (or any other upload error) doesn't fail the
+      # job, whose checks have all passed by then.
       - uses: actions/upload-artifact@v6
         if: github.event_name == 'push'
+        continue-on-error: true
         with:
           name: comp1-${{ runner.os }}
+          retention-days: 7
           path: |
             build/plugin/comp1_artefacts/Release/VST3
             build/plugin/comp1_artefacts/Release/AU
