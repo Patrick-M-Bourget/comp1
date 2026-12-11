@@ -60,6 +60,32 @@ class GainComputer(unittest.TestCase):
             self.assertEqual(dynlab.gain_reduction(level, dynlab.Settings(range=0)), 0)
 
 
+class LevelForReduction(unittest.TestCase):
+    def test_it_is_the_level_whose_gain_reduction_it_is_inside_at_and_above_the_knee(self):
+        # Inside a 10 dB Knee at 4:1, reduction is 0.75 (over + 5)^2 / 20 dB; above it, 0.75 * over.
+        soft = dynlab.Settings(threshold=-20, ratio=4, knee=10, range=60)
+        for reduction, level in ((0.9375, -20.0), (2.4, -17.0), (3.75, -15.0), (7.5, -10.0)):
+            self.assertAlmostEqual(dynlab.level_for_reduction(soft, reduction), level, places=9)
+            self.assertAlmostEqual(dynlab.gain_reduction(level, soft), reduction, places=9)
+        # Ratio ∞: Slope is 1, so 1.25 dB of reduction sits inside the Knee's half
+        # (over = sqrt(2·10·1.25) − 5 = 0), at Threshold.
+        infinite = dynlab.Settings(threshold=-20, ratio=math.inf, knee=10, range=60)
+        self.assertAlmostEqual(dynlab.level_for_reduction(infinite, 1.25), -20.0, places=9)
+        self.assertAlmostEqual(dynlab.gain_reduction(-20.0, infinite), 1.25, places=9)
+
+    def test_it_is_none_when_the_gain_reduction_is_never_reached(self):
+        # Not reached at 0 or below, never reached at Ratio 1:1, and nowhere past Range.
+        soft = dynlab.Settings(threshold=-20, ratio=4, knee=10, range=60)
+        self.assertIsNone(dynlab.level_for_reduction(soft, 0))
+        self.assertIsNone(dynlab.level_for_reduction(soft, -1))
+        one_to_one = dynlab.Settings(threshold=-20, ratio=1, knee=10)
+        self.assertIsNone(dynlab.level_for_reduction(one_to_one, 1))
+        # Exactly Range is still reached (6 = 0.75 * 8, 8 dB over Threshold); 6.5 is not.
+        capped = dynlab.Settings(threshold=-20, ratio=4, knee=0, range=6)
+        self.assertAlmostEqual(dynlab.level_for_reduction(capped, 6), -12.0, places=9)
+        self.assertIsNone(dynlab.level_for_reduction(capped, 6.5))
+
+
 class StepResponse(unittest.TestCase):
     """A ±20 dB level step around Threshold: up for Attack, down for Release. The detector is one pole
     per branch, so 63% (1 - 1/e) of the way takes one time constant and 90% takes ln 10 of them."""
