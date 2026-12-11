@@ -32,6 +32,7 @@ add_executable(comp1_engine_tests
     engine/DetectionEqTest.cpp
     engine/DetectionSourceTest.cpp
     engine/DetectionStageTest.cpp
+    engine/DryWetSplitTest.cpp
     engine/DryWetTest.cpp
     engine/GateTest.cpp
     engine/GlidingGainTest.cpp
