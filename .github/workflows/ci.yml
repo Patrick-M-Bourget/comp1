@@ -3,8 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
-  # Every pull request, whatever its base branch.
+  # Every pull request, whatever its base branch, but not while it is a draft: CI runs when it is marked ready.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -15,6 +16,9 @@ concurrency:
 # plugkit's merge-on-green.sh waits for.
 jobs:
   build:
+    # Draft pull requests skip CI (Pat, 2026-12-11): Actions minutes on this private repo are budgeted, macOS minutes count
+    # ten times, and the loop's drafts are reviewed before they are marked ready.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     strategy:
