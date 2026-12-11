@@ -1040,6 +1040,33 @@ class Gate(unittest.TestCase):
                                    delta=1000 / dynlab.GATE_TRADE_OFF_RATE)
 
 
+class BesselI0(unittest.TestCase):
+    def test_it_is_exactly_1_at_0_and_even_in_x(self):
+        # The series only sees x^2, so I0(0) is exactly 1 and I0(-x) is exactly I0(x).
+        self.assertEqual(dynlab.bessel_i0(0.0), 1.0)
+        for x in (1.0, 5.0, 20.0):
+            self.assertEqual(dynlab.bessel_i0(-x), dynlab.bessel_i0(x))
+
+    def test_it_matches_known_values_and_the_kaiser_betas(self):
+        # Reference values worked out to 20 digits; the Python results agree within 1.2e-15 relative.
+        # TRUE_PEAK_BETA windows the true-peak interpolator (8x, 48 taps), REFERENCE_PEAK_BETA the reference
+        # (16x, 64 taps), KAISER_BETA the oversampling half-bands.
+        known = {0.5: 1.0634833707413235193, 1.0: 1.2660658777520083356, 5.0: 27.239871823604446895,
+                 10.0: 2815.7166284662544715, 20.0: 43558282.559553533272,
+                 50.0: 2.9325537838493363267e20}
+        for x, expected in known.items():
+            with self.subTest(x=x):
+                self.assertAlmostEqual(dynlab.bessel_i0(x) / expected, 1, delta=1e-14)
+        with self.subTest(beta=dynlab.TRUE_PEAK_BETA):
+            self.assertAlmostEqual(dynlab.bessel_i0(dynlab.TRUE_PEAK_BETA) / 67.234406976477975326, 1, delta=1e-14)
+        with self.subTest(beta=dynlab.REFERENCE_PEAK_BETA):
+            # REFERENCE_PEAK_BETA is 10.0, the 10.0 row.
+            self.assertAlmostEqual(dynlab.bessel_i0(dynlab.REFERENCE_PEAK_BETA) / 2815.7166284662544715, 1,
+                                   delta=1e-14)
+        with self.subTest(beta=dynlab.KAISER_BETA):
+            self.assertAlmostEqual(dynlab.bessel_i0(dynlab.KAISER_BETA) / 2984.2185776558968250, 1, delta=1e-14)
+
+
 class Oversampling(unittest.TestCase):
     def test_the_cap_allows_8x_at_44_1_and_48_khz_4x_at_88_2_and_96_and_2x_at_176_4_and_192(self):
         # ADR 0001's table, worked by hand: the internal rate at or under 384 kHz.
@@ -1128,6 +1155,33 @@ class Oversampling(unittest.TestCase):
         self.assertAlmostEqual(shortfalls[0], 7.6, delta=0.05)
         for lower, higher in zip(shortfalls, shortfalls[1:]):
             self.assertLess(higher, lower / 2)
+
+
+class OversamplingCascade(unittest.TestCase):
+    def test_its_stopband_bands_reach_the_passband_edge_either_side_of_each_multiple_of_the_host_rate(self):
+        # OVERSAMPLING_PASSBAND_EDGE / 2 = 0.4 host rates either side of k, capped at factor / 2.
+        expected = {2: [(0.6, 1.0)],
+                    4: [(0.6, 1.4), (1.6, 2.0)],
+                    8: [(0.6, 1.4), (1.6, 2.4), (2.6, 3.4), (3.6, 4.0)]}
+        for factor in (2, 4, 8):
+            with self.subTest(factor):
+                bands = dynlab.stopband_bands(factor)
+                self.assertEqual(len(bands), len(expected[factor]))
+                for (start, end), (expected_start, expected_end) in zip(bands, expected[factor]):
+                    self.assertAlmostEqual(start, expected_start, places=12)
+                    self.assertAlmostEqual(end, expected_end, places=12)
+
+    def test_it_passes_the_passband_halves_the_host_nyquist_and_stops_every_band(self):
+        # OVERSAMPLING_PASSBAND_EDGE / 2 = 0.4 passband edge, 0.5 host Nyquist, stopband floor 10^(-100/20).
+        floor = 10 ** (-dynlab.OVERSAMPLING_STOPBAND_DB / 20)
+        for factor in (2, 4, 8):
+            with self.subTest(factor):
+                self.assertAlmostEqual(dynlab.cascade_gain(factor, 0.0), 1, delta=1e-5)
+                self.assertAlmostEqual(dynlab.cascade_gain(factor, 0.4), 1, delta=1e-5)
+                self.assertAlmostEqual(dynlab.cascade_gain(factor, 0.5), 0.5, delta=1e-5)
+                for start, end in dynlab.stopband_bands(factor):
+                    for f in (start, (start + end) / 2, end):
+                        self.assertLess(dynlab.cascade_gain(factor, f), floor)
 
 
 class Styles(unittest.TestCase):
