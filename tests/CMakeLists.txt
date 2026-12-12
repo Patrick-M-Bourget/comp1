@@ -58,6 +58,7 @@ add_executable(comp1_engine_tests
     engine/RenderScenesTest.cpp
     engine/RunChargeTest.cpp
     engine/SaturationTest.cpp
+    engine/SaturationStageTest.cpp
     engine/SettingsHandoffTest.cpp
     engine/SidechainDelayTest.cpp
     engine/SpectrumTapsTest.cpp
