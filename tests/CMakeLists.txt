@@ -47,6 +47,7 @@ add_executable(comp1_engine_tests
     engine/MeanTapRunLevelsTest.cpp
     engine/ModeFadeTest.cpp
     engine/NonFiniteInputTest.cpp
+    engine/OptoTwoStageTest.cpp
     engine/OutputGainTest.cpp
     engine/OversamplerTest.cpp
     engine/OversamplingTest.cpp
