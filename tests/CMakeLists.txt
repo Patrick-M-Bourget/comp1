@@ -52,6 +52,7 @@ add_executable(comp1_engine_tests
     engine/OutputGainTest.cpp
     engine/OversamplerTest.cpp
     engine/OversamplingTest.cpp
+    engine/OptoHistoryTest.cpp
     engine/ProcessingModeTest.cpp
     engine/RealtimeSafetyTest.cpp
     engine/RenderScenesTest.cpp
