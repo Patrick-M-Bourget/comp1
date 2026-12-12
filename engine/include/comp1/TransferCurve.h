@@ -5,19 +5,17 @@
 
 #include "comp1/Settings.h"
 
+#include <plugkit/TransferCurve.h>
+
 namespace comp1::clean
 {
 
-// The settings the gain computer reads.
-struct Curve
-{
-    double thresholdDb = 0.0;
-    double inverseRatio = 1.0; // 1/Ratio: 0 at ∞:1
-    double kneeDb = 0.0;
-    double rangeDb = 0.0;
-};
+// The settings the gain computer reads (Curve) and the Gain Reduction they ask for at a Detection Level
+// (gainReduction) are plugkit's (plugkit/TransferCurve.h), the code comp1 lifted there; comp1 adds how its settings
+// make one.
+using plugkit::dynamics::Curve;
+using plugkit::dynamics::gainReduction;
 
-// The gain computer's settings, from Settings: the stored Threshold, Ratio, Knee and Range.
 inline Curve curveOf (const Settings& settings)
 {
     return { .thresholdDb = settings.thresholdDb,
@@ -37,24 +35,6 @@ inline Curve playedCurveOf (const Settings& settings)
         curve.inverseRatio = compInverseRatio (settings.compCurve, settings.comp);
     }
     return curve;
-}
-
-// The Gain Reduction in dB the Transfer Curve asks for at a Detection Level in dB: Giannoulis, Massberg & Reiss's
-// soft-knee curve (eq. 4; Clean.h names the paper) as the gain it takes off, unity below the Knee, 1/Ratio above it
-// and a quadratic across it, capped at Range. Exactly 0 at 1:1 and below the Knee, -infinity dB (silence) included.
-inline double gainReduction (double levelDb, const Curve& curve)
-{
-    const double over = levelDb - curve.thresholdDb;
-    const double halfKnee = curve.kneeDb / 2.0;
-    const double slope = 1.0 - curve.inverseRatio;
-    double reduction = 0.0;
-    if (over <= -halfKnee)
-        return 0.0;
-    if (over < halfKnee)
-        reduction = slope * (over + halfKnee) * (over + halfKnee) / (2.0 * curve.kneeDb);
-    else
-        reduction = slope * over;
-    return reduction < curve.rangeDb ? reduction : curve.rangeDb;
 }
 
 } // namespace comp1::clean

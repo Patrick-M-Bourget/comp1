@@ -79,7 +79,7 @@ TEST_CASE ("The Level and Gain Reduction Graph takes every record played, in ord
     for (int k = 0; k < runs; ++k)
     {
         CAPTURE (k);
-        const auto taken = host.graph().recordAgo (runs - 1 - k);
+        const auto taken = host.graph().levelsAgo (runs - 1 - k);
         CHECK_THAT (taken.inputDb, WithinAbs (20.0 * std::log10 (levelOf (k)), 1.0e-3));
         CHECK_THAT (taken.inputDb, WithinAbs (recorder.records[static_cast<size_t> (k)].inputDb, 1.0e-4));
         CHECK_THAT (taken.outputDb, WithinAbs (recorder.records[static_cast<size_t> (k)].outputDb, 1.0e-4));
@@ -164,7 +164,7 @@ TEST_CASE ("The Level and Gain Reduction Graph shows the newest record at its ri
     // At the right edge: the newest record, as taken.
     host.edit (parameters::thresholdId, -30.0f);
     host.feedFor (0.3, host::steady (-10.0));
-    const auto newest = host.graph().recordAgo (0);
+    const auto newest = host.graph().levelsAgo (0);
     const auto drawn = host.graph().drawnAt (0.0);
     CHECK_THAT (drawn.inputDb, WithinAbs (newest.inputDb, 0.01));
     CHECK_THAT (drawn.outputDb, WithinAbs (newest.outputDb, 0.01));

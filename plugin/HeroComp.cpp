@@ -18,7 +18,7 @@ HeroComp::HeroComp (ControlSection::KnobControl& c, PluginProcessor& p, LevelHis
             })),
       arcColour (c.knob.getArcColour())
 {
-    comp.setRing (ring);
+    comp.setRing (ring.handler());
     follow();
 }
 

@@ -32,24 +32,16 @@ juce_add_plugin(comp1
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
 target_sources(comp1 PRIVATE
-    CachedGradientFill.cpp
     ChoiceChip.cpp
     CompactView.cpp
     CompFollowAttachment.cpp
     Controls.cpp
     Display.cpp
-    DisplayFades.cpp
     DragHandle.cpp
     Footer.cpp
-    GainReductionMeter.cpp
-    GlobalBypassFade.cpp
     HandlePainting.cpp
     HeroComp.cpp
     InsetEdit.cpp
-    LevelGraph.cpp
-    LevelHistory.cpp
-    LevelRing.cpp
-    MeterLabel.cpp
     OutputPopover.cpp
     Parameters.cpp
     PluginEditor.cpp
@@ -64,7 +56,6 @@ target_sources(comp1 PRIVATE
     StereoPopover.cpp
     TimingResponseInset.cpp
     TimingResponseWorker.cpp
-    TransferCurveGraph.cpp
     TransferCurveInset.cpp)
 
 # The Factory Presets, bundled into the plugin: every file in presets/factory, found again at each build

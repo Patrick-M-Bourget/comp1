@@ -5,6 +5,7 @@
 #include "comp1/Style.h"
 #include "comp1/TransferCurve.h"
 #include "plugkit/ui/ClipLights.h"
+#include "plugkit/ui/LevelHistory.h"
 #include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/Session.h"
 
@@ -68,7 +69,7 @@ enum class View
 // The Plugin Shell: the JUCE processor around the Engine. It turns the host parameters into Settings once a
 // block, and saves, restores and edits them through its Session: User Presets, A/B Compare and undo and redo. Not final:
 // a test's processor derives from it only to keep its per-user settings and User Presets in a folder of its own.
-class PluginProcessor : public juce::AudioProcessor, public plugkit::ui::OutputLevelSource
+class PluginProcessor : public juce::AudioProcessor, public plugkit::ui::OutputLevelSource, public plugkit::ui::LevelHistorySource<LevelRecord>
 {
 public:
     // As it ships: the per-user settings in UserSettings::defaultFile ("comp1"), and User Presets in
@@ -199,9 +200,9 @@ public:
 
     // The Engine's level history, for the editor's one reader (LevelHistory.h), from the message thread: a record per
     // 16-sample run played since the last read, oldest first (Engine::readLevels, skipLevels, levelHistoryCapacity).
-    int readLevels (LevelRecord* destination, int maxRecords) { return engine.readLevels (destination, maxRecords); }
-    void skipLevels() { engine.skipLevels(); }
-    int levelHistoryCapacity() const { return engine.levelHistoryCapacity(); }
+    int readLevels (LevelRecord* destination, int maxRecords) override { return engine.readLevels (destination, maxRecords); }
+    void skipLevels() override { engine.skipLevels(); }
+    int levelHistoryCapacity() const override { return engine.levelHistoryCapacity(); }
 
     // The Engine's input tap and output tap, for the Spectrum display, their one reader, from the message thread: the
     // main input before any stage, and the Wet path directly after the compressor, each a mono sample per sample played

@@ -21,7 +21,7 @@ TransferCurveInset::TransferCurveInset (PluginProcessor& p, LevelHistory& histor
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)), processor (p),
       threshold (parameters::parameterOf (p.parameterState(), parameters::thresholdId)),
       ratio (parameters::parameterOf (p.parameterState(), parameters::ratioId)),
-      knee (parameters::parameterOf (p.parameterState(), parameters::kneeId)), curve (p, history),
+      knee (parameters::parameterOf (p.parameterState(), parameters::kneeId)), curve (makeTransferCurveGraph (p, history)),
       bypassFade (p.parameterState())
 {
     setName ("Transfer Curve inset");

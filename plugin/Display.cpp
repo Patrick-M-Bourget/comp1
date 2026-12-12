@@ -4,7 +4,7 @@ namespace comp1
 {
 
 Display::Display (PluginProcessor& p, LevelHistory& history)
-    : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)), processor (p), level (history, p), inset (p, history), timing (p), spectrum (p)
+    : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)), processor (p), level (makeLevelGraph (history, p)), inset (p, history), timing (p), spectrum (p)
 {
     setName ("Display");
     level.setName ("Level");

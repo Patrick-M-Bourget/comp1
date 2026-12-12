@@ -174,7 +174,7 @@ void CompactSlot::resized()
 CompactView::CompactView (PluginProcessor& p, LevelHistory& history)
     : processor (p),
       slots { std::make_unique<CompactSlot> ("Compact Slot A", p), std::make_unique<CompactSlot> ("Compact Slot B", p) },
-      compressor ("Compressor", p), gainReduction (history)
+      compressor ("Compressor", p), gainReduction (makeGainReductionMeter (history))
 {
     setName ("Compact View");
     hero.emplace (addCompKnob (compressor, p, compAttachment, ControlSection::Place::ownColumn, knobSize::hero), p, history);
