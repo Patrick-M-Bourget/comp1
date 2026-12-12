@@ -36,9 +36,9 @@ TransferCurveInset::TransferCurveInset (PluginProcessor& p, LevelHistory& histor
     for (const auto which : { InsetHandle::ratio, InsetHandle::threshold })
     {
         auto& h = handleComponents[static_cast<std::size_t> (which)];
-        h = std::make_unique<DragHandle> (static_cast<DragHandle::Owner&> (*this), which == InsetHandle::threshold ? "Threshold handle" : "Ratio handle", insets::handleHitRadius,
-                                          which == InsetHandle::threshold ? juce::MouseCursor::LeftRightResizeCursor
-                                                                          : juce::MouseCursor::UpDownResizeCursor);
+        h = std::make_unique<staple::DragHandle> (static_cast<staple::DragHandle::Owner&> (*this), which == InsetHandle::threshold ? "Threshold handle" : "Ratio handle", insets::handleHitRadius,
+                                                  which == InsetHandle::threshold ? juce::MouseCursor::LeftRightResizeCursor
+                                                                                  : juce::MouseCursor::UpDownResizeCursor);
         addAndMakeVisible (*h);
     }
 
@@ -61,14 +61,14 @@ juce::Point<float> TransferCurveInset::handleCentre (InsetHandle which) const
     return handleComponents[static_cast<std::size_t> (which)]->centre;
 }
 
-InsetHandle TransferCurveInset::whichIs (const DragHandle& handle) const
+InsetHandle TransferCurveInset::whichIs (const staple::DragHandle& handle) const
 {
     return &handle == handleComponents[static_cast<std::size_t> (InsetHandle::threshold)].get() ? InsetHandle::threshold : InsetHandle::ratio;
 }
 
-handles::Look TransferCurveInset::lookOf (const DragHandle& handle) const { return lookOf (whichIs (handle)); }
+staple::handles::Look TransferCurveInset::lookOf (const staple::DragHandle& handle) const { return lookOf (whichIs (handle)); }
 
-handles::Look TransferCurveInset::lookOf (InsetHandle which) const
+staple::handles::Look TransferCurveInset::lookOf (InsetHandle which) const
 {
     return { .radius = insets::handleRadius,
              .selected = drag.has_value() && handleOf (drag->setting) == which,
@@ -156,7 +156,7 @@ void TransferCurveInset::paint (juce::Graphics& g)
 void TransferCurveInset::paintOverChildren (juce::Graphics& g)
 {
     if (const auto card = readout())
-        handles::paintReadout (g, handleCentre (card->at), insets::handleRadius, static_cast<float> (getWidth()), card->title, card->value);
+        staple::handles::paintReadout (g, handleCentre (card->at), insets::handleRadius, static_cast<float> (getWidth()), card->title, card->value);
 }
 
 void TransferCurveInset::beginEdit()
@@ -240,7 +240,7 @@ void TransferCurveInset::anchorAt (const juce::MouseEvent& e)
     drag->offset = e.getOffsetFromDragStart().toFloat();
 }
 
-void TransferCurveInset::grab (DragHandle& handle, const juce::MouseEvent& e)
+void TransferCurveInset::grab (staple::DragHandle& handle, const juce::MouseEvent& e)
 {
     drag = Drag { .setting = settingOf (whichIs (handle), e.mods) };
     edits.grab (e.mods);

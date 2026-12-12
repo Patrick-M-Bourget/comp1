@@ -17,7 +17,7 @@ namespace
 using comp1::Style;
 namespace parameters = comp1::parameters;
 
-comp1::ChoiceChip& styleChip (host::EditorHost& host) { return host.showing<comp1::ChoiceChip> ("Style"); }
+staple::ChoiceChip& styleChip (host::EditorHost& host) { return host.showing<staple::ChoiceChip> ("Style"); }
 
 // What the chip shows, as the user reads it.
 juce::String shownStyle (host::EditorHost& host) { return styleChip (host).getButtonText(); }

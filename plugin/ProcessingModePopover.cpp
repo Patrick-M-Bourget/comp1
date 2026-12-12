@@ -31,7 +31,7 @@ juce::RangedAudioParameter& processingModeOf (PluginProcessor& processor)
 // The Oversampling in force: the stored one, or the cap at the processor's sample rate when it is over it.
 int oversamplingInForceOf (PluginProcessor& processor)
 {
-    const auto stored = static_cast<Oversampling> (choiceOf (oversamplingOf (processor)));
+    const auto stored = static_cast<Oversampling> (staple::choiceOf (oversamplingOf (processor)));
     return static_cast<int> (oversamplingInForce (stored, sampleRateOf (processor)));
 }
 

@@ -19,7 +19,7 @@ namespace
 {
 
 // The choices' texts the Oversampling chip's menu offers.
-juce::StringArray offered (comp1::ChoiceChip& chip)
+juce::StringArray offered (staple::ChoiceChip& chip)
 {
     juce::StringArray items;
     const auto menu = chip.menu();
@@ -84,8 +84,8 @@ TEST_CASE ("The footer has no Processing Mode chip: the Processing Mode readout 
     CAPTURE (compact);
     host.showView (compact);
     auto& footer = host.footer();
-    CHECK (host.findAll<comp1::ChoiceChip> ([&] (comp1::ChoiceChip& c) { return c.isShowing() && footer.isParentOf (&c) && c.getTitle() == "Processing Mode"; }).empty());
-    auto& style = host.showing<comp1::ChoiceChip> ("Style");
+    CHECK (host.findAll<staple::ChoiceChip> ([&] (staple::ChoiceChip& c) { return c.isShowing() && footer.isParentOf (&c) && c.getTitle() == "Processing Mode"; }).empty());
+    auto& style = host.showing<staple::ChoiceChip> ("Style");
     auto& item = footer.processingMode();
     CHECK (style.getRight() + comp1::Footer::chipGap == item.getX());
     CHECK (style.getExplicitFocusOrder() + 1 == item.getExplicitFocusOrder());
@@ -154,7 +154,7 @@ TEST_CASE ("The Processing Mode popover's Processing Mode chip reads and picks t
     host.edit (parameters::processingModeId, 0.0f);
     host.edit (parameters::oversamplingId, 2.0f);
     auto& popover = host.openProcessingModePopover();
-    auto& chip = host.showing<comp1::ChoiceChip> ("Processing Mode");
+    auto& chip = host.showing<staple::ChoiceChip> ("Processing Mode");
     REQUIRE (popover.isParentOf (&chip));
     REQUIRE (host.settleUntil ([&] { return chip.getButtonText() == "Zero Latency"; }));
     auto& history = host.processor.session().editHistory();
@@ -183,7 +183,7 @@ TEST_CASE ("The Processing Mode popover's Lookahead and Oversampling set their h
     CHECK (host.value (parameters::lookaheadId) > 0.0f);
     CHECK (history.undoSteps() == ++steps);
 
-    auto& chip = host.showing<comp1::ChoiceChip> ("Oversampling");
+    auto& chip = host.showing<staple::ChoiceChip> ("Oversampling");
     auto action = harness::actionOf (chip.menu(), "4x");
     REQUIRE (action != nullptr);
     action();
@@ -203,8 +203,8 @@ TEST_CASE ("In Zero Latency the Processing Mode popover's Lookahead and Oversamp
     host.edit (parameters::lookaheadId, 2.0f);
     host.openProcessingModePopover();
     auto& lookahead = host.knob ("Lookahead");
-    auto& oversampling = host.showing<comp1::ChoiceChip> ("Oversampling");
-    auto& processingMode = host.showing<comp1::ChoiceChip> ("Processing Mode");
+    auto& oversampling = host.showing<staple::ChoiceChip> ("Oversampling");
+    auto& processingMode = host.showing<staple::ChoiceChip> ("Processing Mode");
     const auto enabled = [&] (bool on) { return lookahead.isEnabled() == on && oversampling.isEnabled() == on && processingMode.isEnabled(); };
     REQUIRE (host.settleUntil ([&] { return enabled (false); }));
     CHECK (lookahead.isShowing());
@@ -222,7 +222,7 @@ TEST_CASE ("The popover's Oversampling offers the factors up to each sample rate
     host::EditorHost host;
     host.edit (parameters::processingModeId, 1.0f);
     host.openProcessingModePopover();
-    auto& chip = host.showing<comp1::ChoiceChip> ("Oversampling");
+    auto& chip = host.showing<staple::ChoiceChip> ("Oversampling");
     const juce::StringArray all { "1x", "2x", "4x", "8x" };
     // Not prepared yet: 48 kHz assumed.
     CHECK (offered (chip) == all);
@@ -257,7 +257,7 @@ TEST_CASE ("A pick from the Oversampling chip's menu, a window of its own, leave
     host.edit (parameters::processingModeId, 1.0f);
     host.edit (parameters::oversamplingId, 0.0f);
     auto& popover = host.openProcessingModePopover();
-    auto& chip = host.showing<comp1::ChoiceChip> ("Oversampling");
+    auto& chip = host.showing<staple::ChoiceChip> ("Oversampling");
     REQUIRE (host.settleUntil ([&] { return chip.getButtonText() == "Oversampling: 1x"; }));
     REQUIRE (chip.onClick != nullptr);
     chip.onClick();

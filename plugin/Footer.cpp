@@ -13,7 +13,7 @@ namespace comp1
 namespace
 {
 // The Style chip's: the offered Styles' choices, its text and its menu items (Footer).
-ChoiceChip::Config styleChip (PluginProcessor& processor, const juce::StringArray& names)
+staple::ChoiceChip::Config styleChip (PluginProcessor& processor, const juce::StringArray& names)
 {
     // The Characters are Style's first four, in its order (comp1/Settings.h), so each is named as its Style is.
     const auto item = [names] (int choice) {

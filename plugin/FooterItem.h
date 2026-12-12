@@ -1,6 +1,5 @@
 #pragma once
 
-#include "ChipWidth.h"
 #include "ReadoutPopover.h"
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/FooterReadout.h"
@@ -45,7 +44,7 @@ public:
     Popover& popover() { return popoverComponent; }
 
     // The readout's width for its widest texts.
-    int idealWidth() { return widestIdealWidth (*reading.readout, reading.widestTexts (*reading.readout)); }
+    int idealWidth() const { return reading.readout->widestIdealWidth (reading.widestTexts (*reading.readout)); }
     // The readout's width for its label alone: the least the footer gives it.
     int shrunkWidth() const { return reading.readout->getShrunkWidth(); }
 

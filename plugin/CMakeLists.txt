@@ -32,14 +32,11 @@ juce_add_plugin(comp1
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
 target_sources(comp1 PRIVATE
-    ChoiceChip.cpp
     CompactView.cpp
     CompFollowAttachment.cpp
     Controls.cpp
     Display.cpp
-    DragHandle.cpp
     Footer.cpp
-    HandlePainting.cpp
     HeroComp.cpp
     InsetEdit.cpp
     OutputPopover.cpp
