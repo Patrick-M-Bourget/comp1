@@ -90,7 +90,7 @@ void changeByMouse (juce::Component& control, juce::RangedAudioParameter& parame
         slider->mouseDown (harness::mouseEvent (*slider, at, juce::ModifierKeys::leftButtonModifier, at));
         slider->mouseUp (harness::mouseEvent (*slider, at, {}, at));
     }
-    else if (auto* chip = dynamic_cast<comp1::ChoiceChip*> (&control))
+    else if (auto* chip = dynamic_cast<staple::ChoiceChip*> (&control))
     {
         const auto menu = chip->menu();
         juce::String other;
@@ -112,7 +112,7 @@ void changeByMouse (juce::Component& control, juce::RangedAudioParameter& parame
 // menu has opened, and closed again.
 bool changeByKeys (host::EditorHost& host, juce::Component& control, juce::RangedAudioParameter& parameter)
 {
-    if (dynamic_cast<comp1::ChoiceChip*> (&control) != nullptr && control.getTitle() == "Style")
+    if (dynamic_cast<staple::ChoiceChip*> (&control) != nullptr && control.getTitle() == "Style")
     {
         pressIn (host, control, juce::KeyPress (juce::KeyPress::returnKey));
         REQUIRE (host.settleUntil ([] { return harness::openMenu() != nullptr; }));
@@ -121,7 +121,7 @@ bool changeByKeys (host::EditorHost& host, juce::Component& control, juce::Range
         return false;
     }
     if (dynamic_cast<juce::Slider*> (&control) != nullptr || dynamic_cast<juce::ComboBox*> (&control) != nullptr
-        || dynamic_cast<comp1::ChoiceChip*> (&control) != nullptr)
+        || dynamic_cast<staple::ChoiceChip*> (&control) != nullptr)
     {
         const float before = parameter.getValue();
         pressIn (host, control, juce::KeyPress (juce::KeyPress::upKey));
@@ -586,7 +586,7 @@ TEST_CASE ("Up and down held on a choice chip (the Processing Mode popover's Ove
     everythingAvailable (host);
     auto& history = host.processor.session().editHistory();
     auto& parameter = host.parameter (parameters::oversamplingId);
-    auto& chip = host.showing<comp1::ChoiceChip> ("Oversampling");
+    auto& chip = host.showing<staple::ChoiceChip> ("Oversampling");
     host.edit (parameters::oversamplingId, 0.0f);
     host.settle();
     chip.grabKeyboardFocus();

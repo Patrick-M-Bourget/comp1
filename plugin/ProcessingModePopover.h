@@ -1,19 +1,19 @@
 #pragma once
 
-#include "ChoiceChip.h"
 #include "Controls.h"
 #include "FooterItem.h"
 #include "PluginProcessor.h"
+#include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "SectionPopover.h"
 
 namespace comp1
 {
 
-// The Processing Mode popover's section, titled "Processing Mode": the Processing Mode chip (ChoiceChip), reading
-// "High Quality" or "Zero Latency"; under it the Lookahead knob; and under that the Oversampling chip, "Oversampling:
-// 4x", whose menu offers the factors at or under the cap and ticks the one in force (as the Processing Mode readout
-// reads it). Tab walks them in that order. Lookahead and Oversampling are available only in High Quality: in Zero
-// Latency they are disabled, not hidden, their values kept; Processing Mode is always available.
+// The Processing Mode popover's section, titled "Processing Mode": the Processing Mode chip (staple::ChoiceChip),
+// reading "High Quality" or "Zero Latency"; under it the Lookahead knob; and under that the Oversampling chip,
+// "Oversampling: 4x", whose menu offers the factors at or under the cap and ticks the one in force (as the Processing
+// Mode readout reads it). Tab walks them in that order. Lookahead and Oversampling are available only in High Quality:
+// in Zero Latency they are disabled, not hidden, their values kept; Processing Mode is always available.
 class ProcessingModeSection final : public ControlSection
 {
 public:
@@ -30,7 +30,7 @@ private:
     bool isControlEnabled (juce::Component& control) const override;
 
     PluginProcessor& processor;
-    ChoiceChip processingMode, oversampling;
+    staple::ChoiceChip processingMode, oversampling;
     KnobControl* lookahead = nullptr;
     int chipWidth = 0;
 };

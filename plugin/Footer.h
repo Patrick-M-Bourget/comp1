@@ -1,11 +1,11 @@
 #pragma once
 
-#include "ChoiceChip.h"
 #include "LevelHistory.h"
 #include "OutputPopover.h"
 #include "PluginProcessor.h"
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/Session.h"
+#include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/UiScaleMenu.h"
 #include "ProcessingModePopover.h"
@@ -84,7 +84,7 @@ private:
     PluginProcessor& processor;
     staple::IconButton globalBypass { "Global Bypass", staple::Icon::power };
     juce::AudioProcessorValueTreeState::ButtonAttachment globalBypassAttachment;
-    ChoiceChip style;
+    staple::ChoiceChip style;
     ProcessingModeItem processingModeItem;
     StereoItem stereoItem;
     SaturationItem saturationItem;

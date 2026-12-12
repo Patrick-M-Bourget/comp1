@@ -1,14 +1,14 @@
 #pragma once
 
 #include "CompFollowAttachment.h"
-#include "DragHandle.h"
 #include "GlobalBypassFade.h"
-#include "HandlePainting.h"
 #include "InsetEdit.h"
 #include "LevelHistory.h"
 #include "PluginProcessor.h"
 #include "TransferCurveGraph.h"
 #include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/staple/controls/DragHandle.h"
+#include "plugkit/ui/staple/controls/HandlePainting.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -35,10 +35,10 @@ enum class InsetHandle
 // - **Handles:** the Threshold handle sits on the curve at the knee (input = Threshold), the Ratio handle at the curve's
 //   right end (input 0 dB), both where the Transfer Curve the Engine plays puts them (PluginProcessor::playedCurve),
 //   laid out again on the editor's tick and at once after an edit, so they follow Threshold, Ratio and Knee from any
-//   route. Each is drawn by the editor's handle look (handles::paint) at insets::handleRadius, lit while the pointer is
-//   over it, with a resize cursor of its direction, and the selected ring and a readout card ("Threshold −18.00 dB",
-//   "Ratio 4:1") while dragged. The Threshold handle is drawn over the Ratio handle, so at 0 dB Threshold, where they
-//   meet, the one that changes the curve is the one grabbed.
+//   route. Each is drawn by the editor's handle look (staple::handles::paint) at insets::handleRadius, lit while the
+//   pointer is over it, with a resize cursor of its direction, and the selected ring and a readout card
+//   ("Threshold −18.00 dB", "Ratio 4:1") while dragged. The Threshold handle is drawn over the Ratio handle, so at
+//   0 dB Threshold, where they meet, the one that changes the curve is the one grabbed.
 // - **Global Bypass:** the curve, the dot and the handles show the compressor's work, so they dim to a share of their
 //   alphas (GlobalBypassFade), gliding on the tick, and still follow and take edits; the slab and a readout card stay.
 // - **Mouse:** only the handles take a press, within insets::handleHitRadius of their centres: a press anywhere else in the
@@ -63,7 +63,7 @@ enum class InsetHandle
 // A screen reader finds it as a slider titled "Transfer Curve inset", never a parameter's name, read with the settings
 // the curve draws (TransferCurveGraph::settingsText); it is a Tab stop after the display's tabs. Its graph and handles
 // are hidden from the screen reader and take no focus; the graph takes no mouse input.
-class TransferCurveInset final : public juce::Component, private plugkit::ui::EditorTick::Client, private DragHandle::Owner
+class TransferCurveInset final : public juce::Component, private plugkit::ui::EditorTick::Client, private staple::DragHandle::Owner
 {
 public:
     TransferCurveInset (PluginProcessor& processor, LevelHistory& history);
@@ -79,7 +79,7 @@ public:
     // Where a handle is drawn, from the inset's top left.
     juce::Point<float> handleCentre (InsetHandle which) const;
     // How a handle draws now: its radius, hovered, selected while dragged, and its alpha, dimmed under Global Bypass.
-    handles::Look lookOf (InsetHandle which) const;
+    staple::handles::Look lookOf (InsetHandle which) const;
 
     // The readout card shown while a handle is dragged, or Knee's while Alt is held over the Threshold handle: its
     // title and value, and the handle it is shown at, which every card names.
@@ -130,12 +130,12 @@ private:
     // Opens Knee's edit alone, leaving Comp Follow as it is.
     void beginKneeEdit();
     void endEdit();
-    InsetHandle whichIs (const DragHandle& handle) const;
-    handles::Look lookOf (const DragHandle& handle) const override;
-    void grab (DragHandle& handle, const juce::MouseEvent& e) override;
+    InsetHandle whichIs (const staple::DragHandle& handle) const;
+    staple::handles::Look lookOf (const staple::DragHandle& handle) const override;
+    void grab (staple::DragHandle& handle, const juce::MouseEvent& e) override;
     void dragTo (const juce::MouseEvent& e) override;
     void letGo() override;
-    void altChanged (DragHandle&) override { kneeCueChanged(); }
+    void altChanged (staple::DragHandle&) override { kneeCueChanged(); }
     void anchorAt (const juce::MouseEvent& e);
     void setThreshold (double db);
     void setRatioTravel (double travel);
@@ -161,7 +161,7 @@ private:
     PluginProcessor& processor;
     juce::RangedAudioParameter &threshold, &ratio, &knee;
     TransferCurveGraph curve;
-    std::array<std::unique_ptr<DragHandle>, 2> handleComponents;
+    std::array<std::unique_ptr<staple::DragHandle>, 2> handleComponents;
     // What the attachments write from: a slider each, never shown.
     juce::Slider thresholdValue, ratioValue, kneeValue;
     std::optional<CompFollowAttachment> thresholdAttachment, ratioAttachment;

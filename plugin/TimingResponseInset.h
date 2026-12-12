@@ -1,14 +1,14 @@
 #pragma once
 
-#include "DragHandle.h"
 #include "GlobalBypassFade.h"
-#include "HandlePainting.h"
 #include "InsetEdit.h"
 #include "PluginProcessor.h"
 #include "TimingResponseWorker.h"
 #include "TransferCurveInset.h"
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/display/GridLayer.h"
+#include "plugkit/ui/staple/controls/DragHandle.h"
+#include "plugkit/ui/staple/controls/HandlePainting.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -55,10 +55,10 @@ enum class TimingHandle
 // - **Handles:** the Attack handle sits on the rise at Attack, the Release handle on the recovery at Hold plus Release
 //   (Release starts once Hold is over), each on the curve drawn, laid out again on the tick and at once after an edit,
 //   so they follow Attack, Release and Hold from any route; every Attack, and every Hold plus Release, lies on
-//   its half's axis. Drawn as the Transfer Curve inset's are (DragHandle, at
+//   its half's axis. Drawn as the Transfer Curve inset's are (staple::DragHandle, at
 //   insets::handleRadius), lit while hovered, with a left-right resize cursor, and the selected ring and a readout card
 //   ("Attack 10.000 ms", "Release 100.0 ms") while dragged, beside the handle, never over it, and level with the
-//   plots, never over the captions or time labels (handles::readoutBeside).
+//   plots, never over the captions or time labels (staple::handles::readoutBeside).
 // - **Global Bypass:** the curves and the handles show the compressor's work, so they dim to a share of their alphas
 //   (GlobalBypassFade), gliding on the tick, and still follow and take edits; the slab, grid and labels stay.
 // - **Mouse:** only the handles take a press, within insets::handleHitRadius of their centres: a press
@@ -70,7 +70,7 @@ enum class TimingHandle
 // A screen reader finds it as a slider titled "Timing Response inset", read with Attack and Release as their knobs
 // read them ("Attack 10.000 ms, Release 100.0 ms"); it is a Tab stop after the Transfer Curve inset. Its handles are hidden
 // from the screen reader and take no focus.
-class TimingResponseInset final : public juce::Component, private plugkit::ui::EditorTick::Client, private DragHandle::Owner
+class TimingResponseInset final : public juce::Component, private plugkit::ui::EditorTick::Client, private staple::DragHandle::Owner
 {
 public:
     explicit TimingResponseInset (PluginProcessor& processor);
@@ -115,7 +115,7 @@ public:
 
     juce::Component& handle (TimingHandle which);
     juce::Point<float> handleCentre (TimingHandle which) const;
-    handles::Look lookOf (TimingHandle which) const;
+    staple::handles::Look lookOf (TimingHandle which) const;
 
     // The readout card shown while a handle is dragged: its title, value and handle.
     struct Readout
@@ -151,9 +151,9 @@ private:
     bool isActive() const override { return bypassFade.isMoving() || (isShowing() && isWaiting()); }
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
-    TimingHandle whichIs (const DragHandle& handle) const;
-    handles::Look lookOf (const DragHandle& handle) const override;
-    void grab (DragHandle& handle, const juce::MouseEvent& e) override;
+    TimingHandle whichIs (const staple::DragHandle& handle) const;
+    staple::handles::Look lookOf (const staple::DragHandle& handle) const override;
+    void grab (staple::DragHandle& handle, const juce::MouseEvent& e) override;
     void dragTo (const juce::MouseEvent& e) override;
     void letGo() override;
     void anchorAt (const juce::MouseEvent& e);
@@ -173,7 +173,7 @@ private:
 
     PluginProcessor& processor;
     juce::RangedAudioParameter &attack, &release;
-    std::array<std::unique_ptr<DragHandle>, 2> handleComponents;
+    std::array<std::unique_ptr<staple::DragHandle>, 2> handleComponents;
     // What the attachments write from: a slider each, never shown.
     juce::Slider attackValue, releaseValue;
     std::unique_ptr<juce::SliderParameterAttachment> attackAttachment, releaseAttachment;

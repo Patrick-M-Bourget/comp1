@@ -316,7 +316,7 @@ TEST_CASE ("A Style picked from the footer's chip in the Compact View writes tha
     auto& history = host.processor.session().editHistory();
     const int steps = history.undoSteps();
 
-    auto& chip = host.showing<comp1::ChoiceChip> ("Style");
+    auto& chip = host.showing<staple::ChoiceChip> ("Style");
     REQUIRE (host.footer().isParentOf (&chip));
     auto pick = harness::actionOf (chip.menu(), "Drums (FET)");
     REQUIRE (pick != nullptr);
@@ -328,7 +328,7 @@ TEST_CASE ("A Style picked from the footer's chip in the Compact View writes tha
     CHECK (history.undoSteps() == steps + 1);
 
     host::EditorHost::click (host.expandedView().viewSwitch());
-    CHECK (host.showing<comp1::ChoiceChip> ("Style").getButtonText() == "Style: Drums");
+    CHECK (host.showing<staple::ChoiceChip> ("Style").getButtonText() == "Style: Drums");
     REQUIRE (host.settleUntil ([&] { return host.showing<juce::ToggleButton> ("Comp Follow").getToggleState(); }));
     CHECK_THAT (host.knob ("Attack").getValue(), WithinAbs (5.0, 1.0e-4));
 

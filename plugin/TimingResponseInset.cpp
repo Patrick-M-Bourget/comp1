@@ -92,8 +92,8 @@ TimingResponseInset::TimingResponseInset (PluginProcessor& p)
     for (const auto which : { TimingHandle::release, TimingHandle::attack })
     {
         auto& h = handleComponents[static_cast<std::size_t> (which)];
-        h = std::make_unique<DragHandle> (static_cast<DragHandle::Owner&> (*this), which == TimingHandle::attack ? "Attack handle" : "Release handle",
-                                          insets::handleHitRadius, juce::MouseCursor::LeftRightResizeCursor);
+        h = std::make_unique<staple::DragHandle> (static_cast<staple::DragHandle::Owner&> (*this), which == TimingHandle::attack ? "Attack handle" : "Release handle",
+                                                  insets::handleHitRadius, juce::MouseCursor::LeftRightResizeCursor);
         addAndMakeVisible (*h);
     }
     controls::showRangeOf (attackValue, attack);
@@ -187,14 +187,14 @@ juce::Point<float> TimingResponseInset::handleCentre (TimingHandle which) const
     return handleComponents[static_cast<std::size_t> (which)]->centre;
 }
 
-TimingHandle TimingResponseInset::whichIs (const DragHandle& h) const
+TimingHandle TimingResponseInset::whichIs (const staple::DragHandle& h) const
 {
     return &h == handleComponents[static_cast<std::size_t> (TimingHandle::attack)].get() ? TimingHandle::attack : TimingHandle::release;
 }
 
-handles::Look TimingResponseInset::lookOf (const DragHandle& h) const { return lookOf (whichIs (h)); }
+staple::handles::Look TimingResponseInset::lookOf (const staple::DragHandle& h) const { return lookOf (whichIs (h)); }
 
-handles::Look TimingResponseInset::lookOf (TimingHandle which) const
+staple::handles::Look TimingResponseInset::lookOf (TimingHandle which) const
 {
     return { .radius = insets::handleRadius,
              .selected = drag.has_value() && drag->which == which,
@@ -210,7 +210,7 @@ std::optional<juce::Rectangle<float>> TimingResponseInset::readoutBounds() const
     // Across the whole inset, but level with the plots, clear of the captions over them and the time labels under them.
     const auto plots = plot (card->at);
     const auto area = getLocalBounds().toFloat().reduced (static_cast<float> (insets::padding)).withY (plots.getY()).withBottom (plots.getBottom());
-    return handles::readoutBeside (handleCentre (card->at), insets::handleRadius, area, card->title, card->value);
+    return staple::handles::readoutBeside (handleCentre (card->at), insets::handleRadius, area, card->title, card->value);
 }
 
 std::optional<TimingResponseInset::Readout> TimingResponseInset::readout() const
@@ -319,7 +319,7 @@ void TimingResponseInset::paint (juce::Graphics& g)
 void TimingResponseInset::paintOverChildren (juce::Graphics& g)
 {
     if (const auto card = readout())
-        handles::paintReadoutAt (g, *readoutBounds(), card->title, card->value);
+        staple::handles::paintReadoutAt (g, *readoutBounds(), card->title, card->value);
 }
 
 bool TimingResponseInset::follow()
@@ -386,7 +386,7 @@ void TimingResponseInset::anchorAt (const juce::MouseEvent& e)
     drag->offset = static_cast<float> (e.getDistanceFromDragStartX());
 }
 
-void TimingResponseInset::grab (DragHandle& h, const juce::MouseEvent& e)
+void TimingResponseInset::grab (staple::DragHandle& h, const juce::MouseEvent& e)
 {
     drag = Drag { .which = whichIs (h) };
     edits.grab (e.mods);
