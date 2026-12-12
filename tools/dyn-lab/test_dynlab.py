@@ -877,6 +877,33 @@ class Limiter(unittest.TestCase):
             dynlab.LIMITER_TRUE_PEAK_HEADROOM_DB = headroom
 
 
+class LimiterZeroLatency(unittest.TestCase):
+    def test_the_loudest_channel_sets_one_gain_for_every_channel_and_a_smaller_peak_is_held(self):
+        # Worked by hand: a 2.0 peak at Ceiling 0 dB needs 20*log10(2) = 6.020599913279624 dB; the quiet channel
+        # then gets the loud one's gain (0.5), and a later 1.1 peak still holds the released 5.896... dB, not its own.
+        left = [0.0, 0.5, 0.0]
+        right = [0.0, 2.0, 0.0]
+        out, reductions = dynlab.limit_zero_latency([left, right], 0.0, 48000)
+        self.assertAlmostEqual(reductions[1], 6.020599913279624, places=12)
+        self.assertAlmostEqual(out[1][1], 1.0, places=12)
+        self.assertAlmostEqual(out[0][1], 0.25, places=12)
+        out, reductions = dynlab.limit_zero_latency([[0.0, 2.0, 1.1, 0.0]], 0.0, 48000, release_ms=1.0)
+        self.assertAlmostEqual(reductions[2], 5.896468275990474, places=12)
+        self.assertAlmostEqual(out[0][2], 0.5579165845239275, places=12)
+
+    def test_the_release_is_one_pole_in_db_and_snaps_to_exactly_0_under_the_settled_floor(self):
+        # Worked by hand: one pole per sample for 1 ms at 48 kHz, pole = exp(-1000/(1 * 48000)) = 0.9793821813312401,
+        # so a reduction that stays above LIMITER_SETTLED_DB walks down one step per sample, then snaps to exactly 0.
+        pole = dynlab._pole(1.0, 48000)
+        channel = [0.0, 2.0] + [0.0] * 1198
+        out, reductions = dynlab.limit_zero_latency([channel], 0.0, 48000, release_ms=1.0)
+        self.assertEqual(reductions[0], 0.0)
+        for n in range(1, 860):
+            self.assertAlmostEqual(reductions[n + 1], reductions[n] * pole, places=15)
+        self.assertGreaterEqual(reductions[860], dynlab.LIMITER_SETTLED_DB)
+        self.assertEqual(set(reductions[861:]), {0.0})
+
+
 class Saturation(unittest.TestCase):
     def test_the_shape_is_the_line_up_to_the_knee_and_saturates_toward_2(self):
         for u in (-1, -0.5, 0, 0.25, 1):
