@@ -39,6 +39,7 @@ add_executable(comp1_engine_tests
     engine/GlobalBypassReferenceTest.cpp
     engine/GlobalBypassTest.cpp
     engine/LatencyTest.cpp
+    engine/LevelTapRingTest.cpp
     engine/LevelTapsTest.cpp
     engine/LimiterTest.cpp
     engine/LookaheadTest.cpp
