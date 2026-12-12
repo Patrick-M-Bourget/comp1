@@ -89,7 +89,8 @@ void setUpKnob (staple::Knob& knob, juce::Label& label, const juce::String& text
     label.setText (text, juce::dontSendNotification);
     label.setJustificationType (juce::Justification::centred);
     label.setFont (labelFont());
-    label.setColour (juce::Label::textColourId, colour::text2);
+    // In eq1's look, as the suite's readouts are (plugkit's tokens::readout::label, from its next tag).
+    label.setColour (juce::Label::textColourId, colour::text3);
     label.setInterceptsMouseClicks (false, false);
     // The knob is read by its title; its label would read the same name again.
     label.setAccessible (false);
