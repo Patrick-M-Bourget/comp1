@@ -11,7 +11,7 @@ namespace comp1
 namespace layout = staple::tokens::layout;
 
 PluginEditor::PluginEditor (PluginProcessor& p)
-    : EditorShell (p, p.session(), { "comp1", parameters::globalBypassId }), history (*this, p), displaySlot (p, history), gainReduction (history),
+    : EditorShell (p, p.session(), { "comp1", parameters::globalBypassId }), history (*this, p), displaySlot (p, history),
       outputMeter (p), gate (p), compressor (p, history), character (p), detection (p), footer (p, history), compactBody (p, history)
 {
     editorTick().add (history);

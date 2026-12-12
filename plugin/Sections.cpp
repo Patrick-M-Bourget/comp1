@@ -57,7 +57,7 @@ CompressorSection::CompressorSection (PluginProcessor& p, LevelHistory& history)
     addKnob (parameters::rangeId, knobSize::small, "Range");
 
     ring = std::make_unique<LevelRing> (threshold->knob, threshold->parameter, history, LevelRing::detectionLevel());
-    threshold->setRing (*ring);
+    threshold->setRing (ring->handler());
 
     auto& edits = processor.session().editHistory();
     thresholdAttachment.emplace (threshold->knob, threshold->parameter, edits, [this] { processor.stopFollowingComp(); }, [this]() -> std::optional<double> {
@@ -129,7 +129,7 @@ OutputSection::OutputSection (PluginProcessor& p, LevelHistory& history)
     addKnob (parameters::outputGainId, knobSize::medium, "Output Gain");
     ceiling = &addKnob (parameters::ceilingId, knobSize::medium, "Ceiling");
     ring = std::make_unique<LevelRing> (ceiling->knob, ceiling->parameter, history, LevelRing::limiterGainReduction());
-    ceiling->setRing (*ring);
+    ceiling->setRing (ring->handler());
 
     dryAttachment = attachLevel (dry, parameter (parameters::dryId), "Dry: the unprocessed signal's level, summed with Wet for parallel compression. Double-click for Off");
     wetAttachment = attachLevel (wet, parameter (parameters::wetId), "Wet: the compressed signal's level. Double-click for 0 dB");

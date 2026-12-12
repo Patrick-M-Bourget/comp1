@@ -94,9 +94,9 @@ private:
     // Before every component that subscribes to it, so it outlives them.
     LevelHistory history;
     Display displaySlot;
-    GainReductionMeter gainReduction;
-    GainReductionMeter gateGainReduction { history, GainReductionMeter::Stage::gate };
-    GainReductionMeter limiterGainReduction { history, GainReductionMeter::Stage::limiter };
+    GainReductionMeter gainReduction = makeGainReductionMeter (history);
+    GainReductionMeter gateGainReduction = makeGainReductionMeter (history, GainReductionStage::gate);
+    GainReductionMeter limiterGainReduction = makeGainReductionMeter (history, GainReductionStage::limiter);
     plugkit::ui::OutputMeter outputMeter;
     MeterLabel gateLabel { "Gate" }, compLabel { "Comp" }, limiterLabel { "Lim" }, outputLabel { "Out" };
     // The sections, left to right in signal order. Named "Sections", as a test finds it.

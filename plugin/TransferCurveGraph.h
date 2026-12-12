@@ -1,16 +1,12 @@
 #pragma once
 
-#include "GlobalBypassFade.h"
+#include "Controls.h"
 #include "LevelHistory.h"
 #include "Parameters.h"
 #include "PluginProcessor.h"
-#include "comp1/TransferCurve.h"
-#include "plugkit/ui/EditorTick.h"
-#include "plugkit/ui/display/GridLayer.h"
+#include "plugkit/ui/TransferCurveGraph.h"
 
-#include <juce_gui_basics/juce_gui_basics.h>
-
-#include <optional>
+#include <limits>
 
 namespace comp1
 {
@@ -40,45 +36,27 @@ namespace comp1
 // line) and the dot filled in anSc. It paints no background and no fades, as it sits on the inset's slab (provisional).
 // It is no stop for Tab and takes no mouse input: the inset, which hides it from the screen reader, is the control, and
 // reads settingsText(). Named "Transfer Curve".
-class TransferCurveGraph final : public juce::Component, private plugkit::ui::EditorTick::Client
+//
+// plugkit's (plugkit/ui/TransferCurveGraph.h), the code comp1 lifted there, made with makeTransferCurveGraph(): the curve
+// the compressor plays, the Detection Level from the editor's level history, and the settings read as comp1 speaks
+// them.
+using TransferCurveGraph = plugkit::ui::TransferCurveGraph;
+
+inline TransferCurveGraph makeTransferCurveGraph (PluginProcessor& processor, LevelHistory& history)
 {
-public:
-    TransferCurveGraph (PluginProcessor& processor, LevelHistory& history);
-
-    static constexpr double scaleDb = 60.0, gridStepDb = 20.0;
-
-    // The Transfer Curve's settings it draws from.
-    const clean::Curve& curve() const { return drawn; }
-    // The output level in dB it draws at an input level in dB.
-    double outputAt (double inputDb) const { return inputDb - clean::gainReduction (inputDb, drawn); }
-    // The Detection Level its dot shows, in dB, -scaleDb to 0; none while the dot isn't drawn.
-    std::optional<double> dotDb() const;
-    // Where the dot is drawn, in dB: x the Detection Level, y the curve's output there; none while it isn't drawn.
-    std::optional<juce::Point<double>> dot() const;
-    // Where an input and output level in dB are drawn, from its top left.
-    juce::Point<float> pointAt (double inputDb, double outputDb) const;
-
-    // How far into Global Bypass it shows, 0 to 1 (GlobalBypassFade).
-    float globalBypassFade() const { return bypassFade.value(); }
-    // The curve's and the dot's alpha: 1, dimmed as the fade goes to 1.
-    float curveAlpha() const { return bypassFade.dim (1.0f); }
-
-    // The settings it draws, as a screen reader reads them: Threshold and Ratio as their knobs read them
-    // (controls::spokenValue), Knee unsigned, a width, to one decimal: "Threshold −18.00 dB, Ratio 4:1, Knee 6.0 dB".
-    juce::String settingsText() const;
-
-    void paint (juce::Graphics& g) override;
-
-private:
-    void tick (double seconds) override;
-    bool isActive() const override { return shown > -scaleDb || bypassFade.isMoving(); }
-
-    PluginProcessor& processor;
-    clean::Curve drawn;
-    ShownLevel level; // the Detection Level, on the graph's scale
-    double shown = -scaleDb;
-    GlobalBypassFade bypassFade;
-    plugkit::ui::display::CachedLabels labels;
-};
+    auto& parameters = processor.parameterState();
+    return { [&processor] { return processor.playedCurve(); },
+             history,
+             &LevelRecord::detectionLevelDb,
+             *parameters.getRawParameterValue (parameters::globalBypassId),
+             [&parameters] (const clean::Curve& drawn) {
+                 const auto spoken = [&] (const juce::String& id, double plain) {
+                     return controls::spokenValue (*parameters.getParameter (id), plain);
+                 };
+                 return "Threshold " + spoken (parameters::thresholdId, drawn.thresholdDb) + ", Ratio "
+                        + spoken (parameters::ratioId, drawn.inverseRatio <= 0.0 ? std::numeric_limits<double>::infinity() : 1.0 / drawn.inverseRatio)
+                        + ", Knee " + juce::String (drawn.kneeDb, 1) + " dB";
+             } };
+}
 
 } // namespace comp1
