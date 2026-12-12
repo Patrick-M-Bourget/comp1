@@ -3,6 +3,9 @@
 #include "comp1/CompCurve.h"
 
 #include <plugkit/BandShape.h>
+#include <plugkit/Detection.h>
+#include <plugkit/DetectionEq.h>
+#include <plugkit/Oversampling.h>
 #include <plugkit/ShapeDesign.h>
 
 #include <limits>
@@ -83,11 +86,7 @@ enum class GatePosition
 
 // What the compressor's detection listens to: the main input (Internal), or the Sidechain (External). Saved by index,
 // so the order is frozen.
-enum class DetectionSource
-{
-    Internal,
-    External,
-};
+using DetectionSource = plugkit::dynamics::DetectionSource;
 
 // The Detection EQ's free band's Shapes. Saved by index, so the order is frozen.
 enum class FreeBandShape
@@ -97,40 +96,11 @@ enum class FreeBandShape
     HighShelf,
 };
 
-// One Detection EQ band: whether it is on, and its filter, as plugkit's designs read it. Off, it passes the detection
-// signal unchanged and costs nothing.
-struct DetectionBand
-{
-    bool on = false;
-    plugkit::BandShape filter;
-
-#if defined(__GNUC__)
-    #pragma GCC diagnostic push
-    #pragma GCC diagnostic ignored "-Wfloat-equal" // exactly equal: settings that changed nothing are skipped
-#endif
-    bool operator== (const DetectionBand& other) const
-    {
-        const auto& a = filter;
-        const auto& b = other.filter;
-        return on == other.on && a.shape == b.shape && a.slope == b.slope && a.brickwall == b.brickwall && a.gain == b.gain
-               && a.frequency == b.frequency && a.q == b.q;
-    }
-#if defined(__GNUC__)
-    #pragma GCC diagnostic pop
-#endif
-};
-
-// The Detection EQ: a high-pass, a low-pass and one free band, shaping the detection signal only, never the processed
-// sound. Each is off by default. The cuts are plain Butterworth (Q 0.71), with no Brickwall; the free band's shelves
-// are second-order (12 dB/oct).
-struct DetectionEq
-{
-    DetectionBand highPass { .filter = { .shape = plugkit::Shape::LowCut, .slope = 12.0, .frequency = 20.0, .q = plugkit::butterworthQ } };
-    DetectionBand lowPass { .filter = { .shape = plugkit::Shape::HighCut, .slope = 12.0, .frequency = 20000.0, .q = plugkit::butterworthQ } };
-    DetectionBand freeBand { .filter = { .shape = plugkit::Shape::Bell, .slope = 12.0, .gain = 0.0, .frequency = 1000.0, .q = 1.0 } };
-
-    bool operator== (const DetectionEq&) const = default;
-};
+// One Detection EQ band, and the Detection EQ: a high-pass, a low-pass and one free band, shaping the detection signal
+// only, never the processed sound. plugkit's (plugkit/DetectionEq.h): each band is off by default, the cuts are plain
+// Butterworth (Q 0.71) with no Brickwall, and the free band's shelves are second-order (12 dB/oct).
+using DetectionBand = plugkit::dynamics::DetectionBand;
+using DetectionEq = plugkit::dynamics::DetectionEq;
 
 // The plugkit Shape a free band's Shape designs as.
 inline plugkit::Shape shapeOf (FreeBandShape shape)
@@ -155,13 +125,7 @@ enum class ProcessingMode
 // Oversampling, in High Quality: the factor the nonlinear stages' residual runs at, over the host's sample rate
 // (ADR 0009), capped at each rate (comp1/Latency.h's maxOversampling). Stored in sessions in this order, which never
 // changes (ADR 0003).
-enum class Oversampling
-{
-    x1,
-    x2,
-    x4,
-    x8,
-};
+using Oversampling = plugkit::Oversampling;
 
 // Which part of the stereo signal the compressor compresses: both channels, or the Mid or the Side alone. comp1's own
 // list, stored in sessions in this order, which never changes once released; the Engine maps it onto plugkit's

@@ -23,28 +23,13 @@ inline constexpr int oversamplingReserveSamples = 128;
 // filters are padded to it (ADR 0009, dyn-lab's OVERSAMPLING_SECTION_SAMPLES).
 inline constexpr int oversamplingSectionSamples = oversamplingReserveSamples / 2;
 
-// The highest internal rate Oversampling runs at, in Hz (ADR 0001, dyn-lab's MAX_INTERNAL_RATE_HZ).
-inline constexpr double maxInternalRateHz = 384000.0;
-
-// How many times the host's sample rate an Oversampling runs at.
-inline constexpr int factorOf (Oversampling oversampling) { return 1 << static_cast<int> (oversampling); }
-
-// The largest Oversampling allowed at sampleRate: the largest whose internal rate is at or under maxInternalRateHz.
-// The editor offers only the choices at or under it.
-inline Oversampling maxOversampling (double sampleRate)
-{
-    auto allowed = Oversampling::x1;
-    for (const auto oversampling : { Oversampling::x2, Oversampling::x4, Oversampling::x8 })
-        if (factorOf (oversampling) * sampleRate <= maxInternalRateHz)
-            allowed = oversampling;
-    return allowed;
-}
-
-// The Oversampling a setting plays at sampleRate: the setting, or the cap when it is over it.
-inline Oversampling oversamplingInForce (Oversampling setting, double sampleRate)
-{
-    return std::min (setting, maxOversampling (sampleRate));
-}
+// The highest internal rate Oversampling runs at (ADR 0001, dyn-lab's MAX_INTERNAL_RATE_HZ), each Oversampling's
+// factor, the largest allowed at a sample rate (the editor offers only the choices at or under it), and the one a
+// setting plays at: plugkit's (plugkit/Oversampling.h).
+using plugkit::factorOf;
+using plugkit::maxInternalRateHz;
+using plugkit::maxOversampling;
+using plugkit::oversamplingInForce;
 
 // The Lookahead budget: Lookahead's top, so every Lookahead fits within it.
 inline constexpr double lookaheadBudgetMs = parameterRanges::lookahead.high;
