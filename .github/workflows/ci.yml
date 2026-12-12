@@ -79,11 +79,21 @@ jobs:
       # The harness has to be here before anything is configured: Doc references runs before Build.
       # A job's env can't read the runner context, so the later steps find the checkout through GITHUB_ENV, as a
       # path Git Bash runs scripts from on Windows too.
+      # The pin is a release tag, or a full commit hash until a release has what comp1 needs; git clone --branch
+      # takes no hash, so a hash is fetched by itself.
       - name: plugkit at the pinned tag
         run: |
           PLUGKIT=$(cygpath -u "$RUNNER_TEMP" 2> /dev/null || echo "$RUNNER_TEMP")/plugkit
           echo "PLUGKIT=$PLUGKIT" >> "$GITHUB_ENV"
-          git clone --quiet --depth 1 --branch "$(sed -n 's/^PLUGKIT_TAG=//p' plugkit.conf)" https://github.com/Patrick-M-Bourget/plugkit.git "$PLUGKIT"
+          pin=$(sed -n 's/^PLUGKIT_TAG=//p' plugkit.conf)
+          url=https://github.com/Patrick-M-Bourget/plugkit.git
+          if [[ $pin =~ ^[0-9a-f]{40}$ ]]; then
+              git init --quiet "$PLUGKIT"
+              git -C "$PLUGKIT" fetch --quiet --depth 1 "$url" "$pin"
+              git -C "$PLUGKIT" checkout --quiet FETCH_HEAD
+          else
+              git clone --quiet --depth 1 --branch "$pin" "$url" "$PLUGKIT"
+          fi
 
       - name: Doc references
         run: '"$PLUGKIT/scripts/check.sh" docs'

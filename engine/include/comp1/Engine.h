@@ -2,6 +2,7 @@
 
 #include "comp1/Settings.h"
 
+#include <plugkit/AudioBlock.h>
 #include <plugkit/OutputLevel.h>
 
 #include <memory>
@@ -9,19 +10,10 @@
 namespace comp1
 {
 
-struct AudioBlock
-{
-    float* const* channels = nullptr;
-    int numChannels = 0;
-    int numSamples = 0;
-};
-
-struct ConstAudioBlock
-{
-    const float* const* channels = nullptr;
-    int numChannels = 0;
-    int numSamples = 0;
-};
+// A piece of audio to change in place, and one to read: plugkit's, so comp1's Engine and plugkit's stages pass audio
+// the same way.
+using AudioBlock = plugkit::AudioBlock;
+using ConstAudioBlock = plugkit::ConstAudioBlock;
 
 // One of the Engine's two sample taps, which the Spectrum display reads: the input tap or the output tap.
 enum class Tap
