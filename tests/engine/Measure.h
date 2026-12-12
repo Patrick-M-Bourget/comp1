@@ -4,6 +4,9 @@
 #include "comp1/Style.h"
 
 #include <plugkit/RunGrid.h>
+#include <plugkit/test/Measure.h>
+#include <plugkit/test/Signals.h>
+#include <plugkit/test/Spectrum.h>
 
 #include <algorithm>
 #include <chrono>
@@ -26,59 +29,36 @@ namespace comp1::test
 // Audio as the tests hold it: one vector of samples per channel.
 using Channels = std::vector<std::vector<float>>;
 
-// Seeded white noise in -0.5 to 0.5, the same for the same seed on every platform (the distribution is worked
-// out here, not by the standard library, whose distributions differ between implementations).
-inline Channels noise (int numChannels, int numSamples, std::uint32_t seed = 1)
-{
-    std::mt19937 random (seed);
-    Channels channels (static_cast<std::size_t> (numChannels), std::vector<float> (static_cast<std::size_t> (numSamples)));
-    for (auto& channel : channels)
-        for (auto& sample : channel)
-            sample = static_cast<float> (random() >> 8) / static_cast<float> (1 << 24) - 0.5f;
-    return channels;
-}
-
-// Paul Kellet's three-pole pink filter, which turns white noise into pink-like noise: one per channel, its state carried
-// from each sample to the next.
-struct PinkFilter
-{
-    double b0 = 0.0, b1 = 0.0, b2 = 0.0;
-
-    // The next pink-like sample, from the next white one, w.
-    double operator() (double w)
-    {
-        b0 = 0.99765 * b0 + 0.0990460 * w;
-        b1 = 0.96300 * b1 + 0.2965164 * w;
-        b2 = 0.57000 * b2 + 1.0526913 * w;
-        return b0 + b1 + b2 + 0.1848 * w;
-    }
-};
-
-// The RMS level of count samples in dB.
-inline double rmsDb (const float* samples, int count)
-{
-    double power = 0.0;
-    for (int i = 0; i < count; ++i)
-        power += static_cast<double> (samples[i]) * samples[i];
-    return 10.0 * std::log10 (power / count);
-}
-
-// Seeded pink-like noise on each channel at an RMS level of rmsLevelDb: white noise (noise()) through a PinkFilter,
-// each channel its own, the same for the same seed on every platform.
-inline Channels pinkNoise (int numChannels, int numSamples, double rmsLevelDb, std::uint32_t seed)
-{
-    auto audio = noise (numChannels, numSamples, seed);
-    for (auto& channel : audio)
-    {
-        PinkFilter pink;
-        for (auto& x : channel)
-            x = static_cast<float> (pink (x));
-        const auto gain = static_cast<float> (std::pow (10.0, (rmsLevelDb - rmsDb (channel.data(), numSamples)) / 20.0));
-        for (auto& x : channel)
-            x *= gain;
-    }
-    return audio;
-}
+// The signals and measurements every plugin's tests share: plugkit's (plugkit/test/Signals.h, Measure.h and
+// Spectrum.h), the code comp1 lifted there.
+using plugkit::test::amplitudes;
+using plugkit::test::binCentredTone;
+using plugkit::test::blockCuts;
+using plugkit::test::bursts;
+using plugkit::test::clickLimit;
+using plugkit::test::constantLevel;
+using plugkit::test::Crossings;
+using plugkit::test::crossings;
+using plugkit::test::delayed;
+using plugkit::test::discontinuity;
+using plugkit::test::fft;
+using plugkit::test::gainOf;
+using plugkit::test::heldWithin;
+using plugkit::test::ninetyPercent;
+using plugkit::test::noise;
+using plugkit::test::oneTimeConstant;
+using plugkit::test::PinkFilter;
+using plugkit::test::pinkNoise;
+using plugkit::test::rmsDb;
+using plugkit::test::samplePeak;
+using plugkit::test::spectrumLength;
+using plugkit::test::steadyLevel;
+using plugkit::test::steadyLevels;
+using plugkit::test::stereo;
+using plugkit::test::toneBin;
+using plugkit::test::truePeak;
+using plugkit::test::worstAliasDb;
+using plugkit::test::worstRelativeError;
 
 // Runs audio through engine in place, cut into blocks of the sizes given, in turn and repeating, with the samples of
 // sidechainSamples, as long as audio, on the Sidechain when it isn't null.
@@ -251,46 +231,6 @@ inline std::vector<LevelRecord> levelHistory (const Settings& settings, double s
     return playAndReadLevels (engine, audio, { blockSize }, change);
 }
 
-// audio delayed by samples, the start filled with silence and the end cut off, so it keeps its length.
-inline Channels delayed (const Channels& audio, int samples)
-{
-    auto out = audio;
-    for (std::size_t ch = 0; ch < audio.size(); ++ch)
-        for (std::size_t i = 0; i < audio[ch].size(); ++i)
-            out[ch][i] = i < static_cast<std::size_t> (samples) ? 0.0f : audio[ch][i - static_cast<std::size_t> (samples)];
-    return out;
-}
-
-// A steady Detection Level on each channel: channel ch a square wave whose peak reads levelsDb[ch], the same magnitude
-// every sample, so the peak detector reads that level throughout.
-inline Channels steadyLevels (const std::vector<double>& levelsDb, int numSamples)
-{
-    Channels channels;
-    for (const double levelDb : levelsDb)
-    {
-        const auto magnitude = static_cast<float> (std::pow (10.0, levelDb / 20.0));
-        auto& channel = channels.emplace_back (static_cast<std::size_t> (numSamples));
-        for (std::size_t i = 0; i < channel.size(); ++i)
-            channel[i] = i % 2 == 0 ? magnitude : -magnitude;
-    }
-    return channels;
-}
-
-// The same steady Detection Level, levelDb, on every channel.
-inline Channels steadyLevel (int numChannels, int numSamples, double levelDb)
-{
-    return steadyLevels (std::vector<double> (static_cast<std::size_t> (numChannels), levelDb), numSamples);
-}
-
-// A steady level that doesn't alternate: the same sample value, levelDb, every sample. Saturation's ADAA averages the
-// residual between neighbouring samples, and a square wave's two values average out (the residual is odd), so a
-// steady level through Saturation is this one, as dyn-lab's steady-level curve for Saturation is.
-inline Channels constantLevel (int numChannels, int numSamples, double levelDb)
-{
-    const auto magnitude = static_cast<float> (std::pow (10.0, levelDb / 20.0));
-    return Channels (static_cast<std::size_t> (numChannels), std::vector<float> (static_cast<std::size_t> (numSamples), magnitude));
-}
-
 // How far a sine's peak is over its RMS level, 10·log10(2) dB (dyn-lab's SINE_CALIBRATION_DB). VCA reads a
 // sine-calibrated RMS level, so its steady test signal is a steady level (steadyLevel) this far under the level it
 // stands for, and a level read off its output is this far over the square wave's.
@@ -347,42 +287,6 @@ inline std::vector<double> gainReductionPerRun (const std::vector<double>& reduc
     return perRun;
 }
 
-// The fractions of a move the timing tests read, as dyn-lab does: one time constant (1 - 1/e), and ln 10 of them.
-inline constexpr double oneTimeConstant = 1.0 - 0.36787944117144233;
-inline constexpr double ninetyPercent = 0.9;
-
-// As dyn-lab measures a step: the samples taken, from the first one at the new level (reduction[from]), for the Gain
-// Reduction to move each fraction of the way from start to end, and the samples before it first moved at all. The
-// output is float, so a Gain Reduction read off it carries up to about 1e-6 dB of rounding, which differs between
-// input levels: a sample held at the new level can read a hair off a start read at the old one (under 2e-7 of the way
-// on the smallest step the tests measure, 6 dB). So it has moved once it is more than heldWithin of the way, under the
-// first step of any Clean Release (1.04e-6 of the way at 5000 ms and 192 kHz). dyn-lab counts the same way
-// (MOVED_WITHIN), so VCA, whose Gain Reduction leaves its level slowly as its RMS level falls, reads the same Hold in
-// both.
-inline constexpr double heldWithin = 1.0e-6;
-
-struct Crossings
-{
-    std::optional<int> sixtyThree, ninety;
-    int held = -1;
-};
-
-inline Crossings crossings (const std::vector<double>& reduction, double start, double end, std::size_t from = 0)
-{
-    Crossings c;
-    for (int n = 1; from + static_cast<std::size_t> (n) <= reduction.size() && ! c.ninety; ++n)
-    {
-        const double moved = (reduction[from + static_cast<std::size_t> (n - 1)] - start) / (end - start);
-        if (c.held < 0 && moved > heldWithin)
-            c.held = n - 1;
-        if (! c.sixtyThree && moved >= oneTimeConstant)
-            c.sixtyThree = n;
-        if (! c.ninety && moved >= ninetyPercent)
-            c.ninety = n;
-    }
-    return c;
-}
-
 // The output level in dB, on every channel, after seconds of a steady level through an Engine with settings: the
 // input level plus the gain the last sample got. NaN when the channels differ.
 // level makes the steady level: steadyLevel, or constantLevel.
@@ -432,13 +336,6 @@ inline const std::vector<double>& sampleRates()
 // The gain of -6 dB, 10^(-6/20), worked out independently of the Engine.
 inline constexpr double minus6DbGain = 0.501187233627272;
 
-// Host block sizes, from a sample at a time to large, with odd sizes that cut the Engine's 16-sample runs.
-inline const std::vector<std::vector<int>>& blockCuts()
-{
-    static const std::vector<std::vector<int>> cuts { { 512 }, { 1 }, { 7 }, { 16 }, { 17, 3, 64, 1000 }, { 4096 }, { 33, 1, 15, 128 } };
-    return cuts;
-}
-
 // A host: a sample rate, and the block sizes it cuts the audio into, in turn.
 struct Host
 {
@@ -457,25 +354,6 @@ inline const std::vector<Host>& hosts()
         return h;
     }();
     return all;
-}
-
-// signal on the left channel and, at half its level, on the right.
-inline Channels stereo (const std::vector<float>& signal)
-{
-    Channels audio { signal, signal };
-    for (auto& sample : audio[1])
-        sample *= 0.5f;
-    return audio;
-}
-
-// The loudest sample of every channel, linear.
-inline double samplePeak (const Channels& audio)
-{
-    double peak = 0.0;
-    for (const auto& channel : audio)
-        for (const float sample : channel)
-            peak = std::max (peak, static_cast<double> (std::abs (sample)));
-    return peak;
 }
 
 // --- Step response -----------------------------------------------------------------------------------------------
@@ -543,123 +421,9 @@ inline Settings nullSettings (const NullRow& row, ProcessingMode mode, double lo
     return settings;
 }
 
-// The worst relative error of output against expected times gain, over every sample: 0 when they match exactly.
-// A sample whose expected value is 0 counts any output as the whole error.
-inline double worstRelativeError (const Channels& output, const Channels& expected, double gain)
-{
-    double worst = 0.0;
-    for (std::size_t ch = 0; ch < expected.size(); ++ch)
-        for (std::size_t i = 0; i < expected[ch].size(); ++i)
-        {
-            const double want = gain * expected[ch][i], got = output[ch][i];
-            if (want == got)
-                continue;
-            worst = std::max (worst, want == 0.0 ? 1.0 : std::abs (got - want) / std::abs (want));
-        }
-    return worst;
-}
-
 // --- Clicks ------------------------------------------------------------------------------------------------------
 
-// How much sharper the sharpest corner of a tone's output is, from sample from on, than a pure sine of toneFrequency
-// at the output's peak level allows: a sine A sin(wn) has a second difference of at most A w^2. Clicks show up far
-// above 1. On two channels, the worse of the two, each against its own peak.
-inline double discontinuity (const Channels& output, double toneFrequency, double sampleRate, std::size_t from)
-{
-    double worst = 0.0;
-    for (const auto& channel : output)
-    {
-        double peak = 0.0, sharpest = 0.0;
-        for (auto i = std::max (from, std::size_t { 2 }); i < channel.size(); ++i)
-        {
-            peak = std::max (peak, static_cast<double> (std::abs (channel[i])));
-            sharpest = std::max (sharpest, std::abs (static_cast<double> (channel[i]) - 2.0 * channel[i - 1] + channel[i - 2]));
-        }
-        const double w = 2.0 * std::numbers::pi * toneFrequency / sampleRate;
-        worst = std::max (worst, sharpest / (peak * w * w));
-    }
-    return worst;
-}
-
-// A discontinuity() at or over this is a click.
-inline constexpr double clickLimit = 2.0;
-
 // --- Spectra: aliasing and harmonics, as dyn-lab's `aliasing` measures them ------------------------
-
-// The length of each spectrum, a power of two, as dyn-lab's ALIAS_SAMPLES: a tone of a whole number of cycles over it
-// is bin-centred, so a rectangular window has no leakage.
-inline constexpr int spectrumLength = 4096;
-
-// The discrete Fourier transform of a power-of-two count of samples: iterative radix-2, in double.
-inline std::vector<std::complex<double>> fft (const std::vector<double>& samples)
-{
-    const std::size_t n = samples.size();
-    std::vector<std::complex<double>> out (n);
-    for (std::size_t i = 0, j = 0; i < n; ++i)
-    {
-        out[j] = samples[i];
-        // j is i with its bits reversed: add one to j from the top bit down.
-        auto bit = n >> 1;
-        for (; bit > 0 && (j & bit) != 0; bit >>= 1)
-            j ^= bit;
-        j |= bit;
-    }
-    for (std::size_t size = 2; size <= n; size *= 2)
-    {
-        const std::size_t half = size / 2;
-        for (std::size_t k = 0; k < half; ++k)
-        {
-            const double angle = -2.0 * std::numbers::pi * static_cast<double> (k) / static_cast<double> (size);
-            const std::complex<double> twiddle { std::cos (angle), std::sin (angle) };
-            for (std::size_t start = 0; start < n; start += size)
-            {
-                const auto a = out[start + k], b = out[start + k + half] * twiddle;
-                out[start + k] = a + b;
-                out[start + k + half] = a - b;
-            }
-        }
-    }
-    return out;
-}
-
-// The bin of the tone nearest frequency at sampleRate over spectrumLength: an odd one, so, for an odd shape, no alias
-// of a harmonic lands on a harmonic's own bin (dyn-lab's tone_bin).
-inline int toneBin (double frequency, double sampleRate)
-{
-    const auto k = static_cast<int> (std::lround (frequency * spectrumLength / sampleRate));
-    return k % 2 != 0 ? k : k + 1;
-}
-
-// A sine of bin whole cycles over spectrumLength, its peak at levelDb, starting at 0, for lengths spectrumLengths.
-inline std::vector<float> binCentredTone (int bin, double levelDb, int lengths = 2)
-{
-    const double amplitude = std::pow (10.0, levelDb / 20.0);
-    std::vector<float> tone (static_cast<std::size_t> (lengths * spectrumLength));
-    for (std::size_t n = 0; n < tone.size(); ++n)
-        tone[n] = static_cast<float> (amplitude * std::sin (2.0 * std::numbers::pi * bin * static_cast<double> (n) / spectrumLength));
-    return tone;
-}
-
-// Each bin's peak amplitude, DC to Nyquist, over the last spectrumLength samples.
-inline std::vector<double> amplitudes (const std::vector<float>& samples)
-{
-    const std::vector<double> last (samples.end() - spectrumLength, samples.end());
-    const auto bins = fft (last);
-    std::vector<double> out (spectrumLength / 2 + 1);
-    for (std::size_t b = 0; b < out.size(); ++b)
-        out[b] = std::abs (bins[b]) * 2.0 / spectrumLength;
-    return out;
-}
-
-// The worst alias in dB relative to the fundamental, the tone in bin: the loudest bin that holds no in-band harmonic.
-inline double worstAliasDb (const std::vector<double>& spectrum, int bin)
-{
-    double worst = 0.0;
-    for (std::size_t b = 0; b < spectrum.size(); ++b)
-        if (b % static_cast<std::size_t> (bin) != 0 || b == 0)
-            worst = std::max (worst, spectrum[b]);
-    return 20.0 * std::log10 (std::max (worst, 1.0e-300) / spectrum[static_cast<std::size_t> (bin)]);
-}
 
 // --- Colour, as dyn-lab's `colour` measures it -------------------------------------------------------------------
 
@@ -689,91 +453,6 @@ inline std::vector<float> steadilyCompressedTone (Settings settings, double samp
 }
 
 // --- The Limiter: true peak, and dyn-lab's reference signals (python3 tools/dyn-lab/dynlab.py limiter) ------------
-
-// The true peak of every channel, linear, by dyn-lab's 16x reference: each channel interpolated at 16 points per
-// host sample by a Kaiser-windowed sinc (β 10) 64 host samples long, its cutoff the host's Nyquist. Written here
-// apart from the Engine's own estimator, which it measures. It reads silence before the audio, and stops at the last
-// sample whose interpolation reads nothing past the end, where the audio would go on. From sample from on, when given,
-// with the audio before it heard.
-inline double truePeak (const Channels& audio, int from = 0)
-{
-    constexpr int factor = 16, taps = 64, half = taps / 2;
-    constexpr double beta = 10.0;
-    const auto besselI0 = [] (double x) {
-        double total = 1.0, term = 1.0;
-        for (int k = 1; term > 1.0e-17 * total; ++k)
-        {
-            term *= (x / (2.0 * k)) * (x / (2.0 * k));
-            total += term;
-        }
-        return total;
-    };
-    static const auto phases = [&besselI0] {
-        std::vector<std::vector<double>> all;
-        for (int p = 1; p < factor; ++p)
-        {
-            std::vector<double> kernel;
-            for (int j = 1 - half; j <= half; ++j)
-            {
-                const double t = static_cast<double> (p) / factor - j;
-                const double u = t / half;
-                const double window = besselI0 (beta * std::sqrt (std::max (0.0, 1.0 - u * u))) / besselI0 (beta);
-                kernel.push_back (std::sin (std::numbers::pi * t) / (std::numbers::pi * t) * window);
-            }
-            double total = 0.0;
-            for (const double c : kernel)
-                total += c;
-            for (double& c : kernel)
-                c /= total;
-            all.push_back (kernel);
-        }
-        return all;
-    }();
-    // The most any phase can make of samples up to 1 in magnitude: a segment whose window peaks at w can read no more
-    // than w times it, so one that can't pass the peak found so far is skipped, which changes nothing it returns.
-    static const double mostGain = [] {
-        double most = 0.0;
-        for (const auto& kernel : phases)
-        {
-            double sum = 0.0;
-            for (const double c : kernel)
-                sum += std::abs (c);
-            most = std::max (most, sum);
-        }
-        return most;
-    }();
-    double peak = 0.0;
-    std::vector<double> padded;
-    for (const auto& channel : audio)
-    {
-        const auto length = static_cast<int> (channel.size());
-        // half samples of silence before, the channel, then half more, so every window reads in range.
-        padded.assign (static_cast<std::size_t> (length + taps), 0.0);
-        for (int n = 0; n < length; ++n)
-            padded[static_cast<std::size_t> (n + half)] = channel[static_cast<std::size_t> (n)];
-        for (int m = from; m + half < length; ++m)
-        {
-            const double* window = padded.data() + m + 1; // x[m + 1 - half] to x[m + half]
-            peak = std::max (peak, std::abs (window[half - 1]));
-            double loudest = 0.0;
-            for (int j = 0; j < taps; ++j)
-                loudest = std::max (loudest, std::abs (window[j]));
-            if (loudest * mostGain <= peak)
-                continue;
-            for (const auto& kernel : phases)
-            {
-                double sum = 0.0;
-                for (int j = 0; j < taps; ++j)
-                    sum += kernel[static_cast<std::size_t> (j)] * window[j];
-                peak = std::max (peak, std::abs (sum));
-            }
-        }
-    }
-    return peak;
-}
-
-// A level in dB as a linear gain.
-inline double gainOf (double db) { return std::pow (10.0, db / 20.0); }
 
 // How many samples each of dyn-lab's Limiter reference signals runs, before the Engine's latency is added.
 inline constexpr int limiterSignalSamples = 2048;
@@ -861,23 +540,6 @@ inline const std::vector<LimiterSignal>& limiterSignals()
 inline constexpr double burstPeriodSeconds = 0.2;
 inline constexpr double burstLoudSeconds = 0.1;
 inline constexpr double burstQuietDb = -34.0;
-
-// The bursts' gain at a time in seconds: 1 while loud, burstQuietDb under it while quiet.
-inline double burstGain (double seconds)
-{
-    return std::fmod (seconds, burstPeriodSeconds) < burstLoudSeconds ? 1.0 : gainOf (burstQuietDb);
-}
-
-// numSamples of seeded full-scale noise bursts on each channel at sampleRate (noise() doubled, -1 to 1), offsetSeconds
-// into the bursts' period: the same for the same seed on every platform.
-inline Channels bursts (int numChannels, int numSamples, double sampleRate, std::uint32_t seed = 1, double offsetSeconds = 0.0)
-{
-    auto audio = noise (numChannels, numSamples, seed);
-    for (auto& channel : audio)
-        for (std::size_t i = 0; i < channel.size(); ++i)
-            channel[i] = static_cast<float> (2.0 * channel[i] * burstGain (static_cast<double> (i) / sampleRate + offsetSeconds));
-    return audio;
-}
 
 // The processing time this thread has used, in seconds: CPU time where the system gives it per thread, so time the
 // thread spends waiting for a core on a busy machine, or sleeping, isn't counted; wall-clock time otherwise (Windows,
