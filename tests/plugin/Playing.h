@@ -78,16 +78,24 @@ struct Playing : EditorHost
         return editorTick().count() - start;
     }
 
-    // Keeps playing signal, a block at a time with the editor's tick between, until done() holds (harness::settleUntil).
+    // Keeps playing signal, a block at a time with the editor's tick between, until done() holds: at most 5 s of
+    // audio (a slow machine mustn't fail a test on the wall clock, the level moves with audio played), or 60 s of wall
+    // clock, whichever comes first. A wait that never succeeds then gives up instead of spinning forever.
     template <typename Signal>
     bool keepPlayingUntil (Signal&& signal, const std::function<bool()>& done)
     {
         int n = 0;
-        return settleUntil ([&] {
+        const int blocks = static_cast<int> (std::ceil (5.0 * sampleRate() / blockSize));
+        const auto giveUp = juce::Time::getMillisecondCounter() + 60000u;
+        for (int b = 0; b < blocks && juce::Time::getMillisecondCounter() < giveUp; ++b)
+        {
             play (1, blockSize, [&signal, n] (int i) { return signal (n + i); });
             n += blockSize;
-            return done();
-        });
+            if (done())
+                return true;
+            settle (16);
+        }
+        return done();
     }
 
     comp1::GainReductionMeter& meter() { return expandedView().gainReductionMeter(); }
