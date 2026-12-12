@@ -89,6 +89,10 @@ add_executable(comp1_cpu_budget cpu/CpuBudget.cpp)
 target_link_libraries(comp1_cpu_budget PRIVATE comp1::engine)
 add_executable(comp1_render render/RenderTool.cpp)
 target_link_libraries(comp1_render PRIVATE comp1::engine)
+# plugkit::test_support's headers only: linking it would replace operator new and delete in these tools.
+foreach(tool comp1_cpu_budget comp1_render)
+    target_include_directories(${tool} PRIVATE $<TARGET_PROPERTY:plugkit-test-support,INTERFACE_INCLUDE_DIRECTORIES>)
+endforeach()
 
 # The Engine is plain C++: no source of it includes JUCE, and its target links nothing of JUCE's.
 add_test(NAME engine_has_no_juce
