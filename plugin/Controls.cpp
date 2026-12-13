@@ -393,14 +393,25 @@ void ControlSection::resized()
 {
     const auto area = controlArea();
     const int top = knobTop();
-    int x = area.getX();
+    // Wider than it needs (the editor spreads the sections across its width), the columns share what's spare evenly,
+    // each control centred in its column, as delay1's and reverb1's groups spread across their slab.
+    int natural = -columnGap;
+    for (const auto& column : columns)
+        natural += columnWidth (column) + columnGap;
+    const int count = static_cast<int> (columns.size());
+    const int spare = count > 0 ? std::max (0, area.getWidth() - reservedRight() - natural) : 0;
+    int x = area.getX(), given = 0, index = 0;
     for (const auto& column : columns)
     {
-        const int width = columnWidth (column);
+        const int share = (spare * (index + 1)) / count - given;
+        given += share;
+        ++index;
+        const int width = columnWidth (column) + share;
         int y = area.getY();
         for (const auto& item : column.stack)
         {
-            item.component->setBounds (x, y, std::min (width, item.width), item.height);
+            const int itemWidth = std::min (width, item.width);
+            item.component->setBounds (x + (width - itemWidth) / 2, y, itemWidth, item.height);
             y += item.height + rowGap;
         }
         if (auto* control = column.knob)

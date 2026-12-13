@@ -421,8 +421,9 @@ void DetectionSection::resized()
 {
     // The controls where they sit open, whatever the height: the slide uncovers them.
     ControlSection::resized();
-    // Detection Audition in a column of its own after the controls, at their top.
-    audition.setBounds (ControlSection::idealWidth() + columnGap, titleHeight + dividerGap, auditionSize, auditionSize);
+    // Detection Audition in a column of its own at the right end, after the controls, at their top.
+    audition.setBounds (std::max (ControlSection::idealWidth() + columnGap, getWidth() - auditionSize), titleHeight + dividerGap,
+                        auditionSize, auditionSize);
     disclosureButton->setBounds (0, 0, titleWidth() + chevronGap + chevronSize, titleHeight);
 }
 

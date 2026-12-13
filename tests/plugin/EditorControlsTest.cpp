@@ -595,7 +595,7 @@ TEST_CASE ("Space and Return toggle a toggle, and up and down step a choice, one
     }
 }
 
-TEST_CASE ("Every section toggle is as wide as the kit's ideal width for its label, which draws it whole: the Detection bands' stock toggles, and the pills (Auto, Follows Comp, Show advanced) at the kit's pill width")
+TEST_CASE ("Every section toggle is as wide as the kit's ideal width for its label, which draws it whole: the Detection bands' stock toggles, and the pills (Auto, Follows Comp) at the kit's pill width, Show advanced filling its column, reading Hide advanced while open")
 {
     host::EditorHost host;
     everythingAvailable (host);
@@ -610,15 +610,22 @@ TEST_CASE ("Every section toggle is as wide as the kit's ideal width for its lab
     auto& sections = *host.expandedView().showAdvancedPill().getParentComponent();
     const auto pills = host.findAll<staple::PillButton> ([&sections] (staple::PillButton& p) { return p.isShowing() && sections.isParentOf (&p); });
     juce::StringArray texts;
+    auto& showAdvanced = host.expandedView().showAdvancedPill();
     for (auto* pill : pills)
     {
         CAPTURE (pill->getButtonText());
         texts.add (pill->getButtonText());
-        CHECK (pill->getWidth() == pill->idealWidth());
+        // Show advanced fills its column at the front row's right end, as delay1's and reverb1's do.
+        if (pill == &showAdvanced)
+            CHECK (pill->getWidth() >= pill->idealWidth());
+        else
+            CHECK (pill->getWidth() == pill->idealWidth());
     }
     CHECK (texts.contains ("Auto"));
     CHECK (texts.contains ("Follows Comp"));
-    CHECK (texts.contains ("Show advanced"));
+    // Open (everythingAvailable shows the advanced rows), its words say what a click does; its title stays.
+    CHECK (texts.contains ("Hide advanced"));
+    CHECK (showAdvanced.getTitle() == "Show advanced");
 }
 
 TEST_CASE ("Up and down held on a choice chip (the Processing Mode popover's Oversampling) step its choice, one undo step with their repeats, as on a choice; left and right don't step it")

@@ -215,6 +215,7 @@ private:
     class Disclosure;
 
     void follow() override;
+    int reservedRight() const override { return columnGap + auditionSize; }
     // Shows the section open or collapsed, sliding there if animate.
     void show (bool open, bool animate);
     // The controls under the title, which collapse hides.

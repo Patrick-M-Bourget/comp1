@@ -18,6 +18,8 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     editorTick().add (history);
     sections.setName ("Sections");
     detection.useReadouts();
+    // Behind the sections, painting only.
+    sections.addAndMakeVisible (slab);
     // Tab's order within: the front row, the Show advanced pill, then the advanced rows.
     int sectionOrder = 0;
     for (Section* section : std::initializer_list<Section*> { &compressor, &shape, &character, &gate })
@@ -79,6 +81,8 @@ void PluginEditor::followAdvanced()
         return;
     advancedShown = open;
     showAdvanced.setToggleState (open, juce::dontSendNotification);
+    // Its words say what a click does, as delay1's and reverb1's do; its title stays Show advanced for screen readers.
+    showAdvanced.setButtonText (open ? "Hide advanced" : "Show advanced");
     for (Section* section : std::initializer_list<Section*> { &compressorDetail, &saturationDetail, &gateDetail, &detection })
         section->setVisible (open);
     if (! open)
@@ -161,10 +165,41 @@ std::vector<Section*> PluginEditor::sectionsOf (const GridRow& row)
 
 int PluginEditor::sectionRowsHeight()
 {
-    int height = 0;
-    for (auto& row : sectionGrid())
-        height += tallestOf (sectionsOf (row)) + sectionGap;
-    return height - sectionGap;
+    // The slab's padding round the rows; the advanced rows over the front row, a gap apart, and the hairline's gap
+    // between them and the front row.
+    const auto grid = sectionGrid();
+    int height = staple::ControlSlab::paddingTop + staple::ControlSlab::paddingBottom;
+    for (size_t row = 0; row < grid.size(); ++row)
+        height += tallestOf (sectionsOf (grid[row])) + (row == 0 ? 0 : row == 1 ? advancedGap : sectionGap);
+    return height;
+}
+
+void PluginEditor::spreadRow (const std::vector<Section*>& row, juce::Rectangle<int> area, std::vector<juce::Rectangle<int>>& dividers)
+{
+    // Each section its own width and a share of what's spare in proportion to it, a group gap apart with a hairline in
+    // the middle of each gap, as delay1's and reverb1's groups sit on their slab.
+    int natural = 0;
+    for (const auto* section : row)
+        natural += section->idealWidth();
+    const int count = static_cast<int> (row.size());
+    const int spare = std::max (0, area.getWidth() - (count - 1) * groupGap - natural);
+    const int height = tallestOf (row);
+    int x = area.getX(), given = 0, sum = 0;
+    for (int i = 0; i < count; ++i)
+    {
+        auto* section = row[static_cast<size_t> (i)];
+        sum += section->idealWidth();
+        const int share = natural > 0 ? static_cast<int> ((static_cast<long long> (spare) * sum) / natural) - given : 0;
+        given += share;
+        const int width = section->idealWidth() + share;
+        section->setBounds (x, area.getY(), width, section->idealHeight());
+        x += width;
+        if (i < count - 1)
+        {
+            dividers.push_back ({ x + groupGap / 2, area.getY() + 4, 1, height - 8 });
+            x += groupGap;
+        }
+    }
 }
 
 int PluginEditor::extraMinimumHeight()
@@ -172,7 +207,9 @@ int PluginEditor::extraMinimumHeight()
     if (! advancedShown || bodyArea.isEmpty())
         return 0;
     const int displayAtMinimum = PluginProcessor::expandedWindow.minimum.y - chromeHeight - layout::gap - sectionRowsHeight();
-    return std::max (0, minimumDisplayHeight - displayAtMinimum);
+    // Rounded up to whole 4 px, so the window's height is whole at every UI Scale (75 %, 125 %, 150 %).
+    const int extra = std::max (0, minimumDisplayHeight - displayAtMinimum);
+    return (extra + 3) / 4 * 4;
 }
 
 void PluginEditor::layOutBody (juce::Rectangle<int> area)
@@ -197,41 +234,32 @@ void PluginEditor::layOutBody (juce::Rectangle<int> area)
     }
     displaySlot.setBounds (area);
 
-    // The front row's columns, each as wide as its section needs, a gap apart from the left edge.
+    // The sections on one slab across the body's width: the advanced rows on top while they show, a hairline, then
+    // the front row with the Show advanced pill in a column of its own at its right end, at the foot of the row, as
+    // delay1 and reverb1 lay out theirs.
+    slab.setBounds (sections.getLocalBounds());
+    auto rows = sections.getLocalBounds()
+                    .withTrimmedTop (staple::ControlSlab::paddingTop)
+                    .withTrimmedBottom (staple::ControlSlab::paddingBottom)
+                    .reduced (staple::ControlSlab::paddingSide, 0);
+    std::vector<juce::Rectangle<int>> dividers;
     const auto grid = sectionGrid();
-    std::array<int, gridColumns> columnX {}, columnWidth {};
-    for (int column = 0; column < gridColumns; ++column)
+    for (size_t row = 1; row < grid.size(); ++row)
     {
-        const auto at = static_cast<size_t> (column);
-        if (column > 0)
-            columnX[at] = columnX[at - 1] + columnWidth[at - 1] + sectionGap;
-        for (const auto& cell : grid.front())
-            if (cell.last == column)
-                for (const auto* section : cell.sections)
-                    columnWidth[at] = std::max (columnWidth[at], section->idealWidth());
+        const auto inRow = sectionsOf (grid[row]);
+        spreadRow (inRow, rows.removeFromTop (tallestOf (inRow)), dividers);
+        rows.removeFromTop (row + 1 < grid.size() ? sectionGap : advancedGap);
+        if (row + 1 == grid.size())
+            dividers.push_back ({ rows.getX(), rows.getY() - advancedGap / 2, rows.getWidth(), 1 });
     }
-    // Each section from its row's top at its own height (the Detection section collapsed is a strip), at its own width
-    // in its cell but for the cell's last, which reaches the cell's last column's right (or further, if it needs it).
-    // The advanced rows don't widen the front row's columns: they reach past them as far as they need.
-    int top = 0;
-    for (const auto& row : grid)
-    {
-        for (const auto& cell : row)
-        {
-            int x = columnX[static_cast<size_t> (cell.first)];
-            const int right = columnX[static_cast<size_t> (cell.last)] + columnWidth[static_cast<size_t> (cell.last)];
-            for (auto* section : cell.sections)
-            {
-                const int width = section == cell.sections.back() ? std::max (right - x, section->idealWidth()) : section->idealWidth();
-                section->setBounds (x, top, width, section->idealHeight());
-                x += width + sectionGap;
-            }
-        }
-        top += tallestOf (sectionsOf (row)) + sectionGap;
-    }
-    // At the front row's right end, level with its captions.
-    const int pillWidth = showAdvanced.idealWidth();
-    showAdvanced.setBounds (sections.getWidth() - pillWidth, 0, pillWidth, ControlSection::toggleHeight);
+    const auto front = sectionsOf (grid.front());
+    auto frontRow = rows.withHeight (tallestOf (front));
+    const auto side = frontRow.removeFromRight (std::max (sideColumn, showAdvanced.idealWidth()));
+    frontRow.removeFromRight (groupGap);
+    dividers.push_back ({ frontRow.getRight() + groupGap / 2, frontRow.getY() + 4, 1, frontRow.getHeight() - 8 });
+    spreadRow (front, frontRow, dividers);
+    showAdvanced.setBounds (side.withTop (side.getBottom() - staple::PillButton::height - 6).withHeight (staple::PillButton::height));
+    slab.setDividers (std::move (dividers));
 }
 
 } // namespace comp1

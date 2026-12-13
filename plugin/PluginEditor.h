@@ -10,6 +10,7 @@
 #include "Sections.h"
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/OutputMeter.h"
+#include "plugkit/ui/staple/controls/ControlSlab.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -28,13 +29,14 @@ namespace comp1
 // two meters at its right edge, the compressor's Gain Reduction and the Output Meter, each labelled on one line under
 // its bar (COMP, OUT; MeterLabel), the meters as tall as the display but for that line. The Gate shows on the display's
 // Level view and its State Light, the Limiter on its Limit light. Under the display the sections, in the suite's
-// readout look, on one grid of four columns: the front row, Compressor, Shape, Character and Gate, with the Show
-// advanced pill at its right end; and while Show advanced is open (PluginProcessor::advancedOpen, saved with the
-// session), a row of Compressor Detail, Saturation Detail and Gate Detail side by side, and under it the Detection
-// section, each spanning all four. Each column is as wide as the widest it holds, and each section takes its columns'
-// width (its controls from the left) and its own height, the Detection section's following its slide open or closed
-// (DetectionSection), the display taking up what they give. The display takes whatever the window grows by, and the
-// section rows its width. Stereo Placement and Stereo Link are in the footer's stereo popover (StereoItem), Lookahead
+// readout look, on one flat ControlSlab (plugkit), as delay1 and reverb1 lay theirs out: while Show advanced is open
+// (PluginProcessor::advancedOpen, saved with the session) the advanced rows on top, Compressor Detail, Saturation
+// Detail and Gate Detail side by side, and under them the Detection section, its height following its slide open or
+// closed (DetectionSection), a hairline under them; then the front row at the slab's foot, Compressor, Shape,
+// Character and Gate, with Show advanced at the foot of its own column at the right end. Each row spreads across the
+// slab's width, its sections a group gap apart with a hairline between, each taking a share of the spare width by
+// its ideal width and spreading its columns evenly (ControlSection). The display takes whatever the window grows by.
+// Stereo Placement and Stereo Link are in the footer's stereo popover (StereoItem), Lookahead
 // and Oversampling in its Processing Mode popover (ProcessingModePopover), Output Gain, Ceiling, Dry, Wet, Auto Gain and
 // the Limiter in its Output popover.
 //
@@ -61,7 +63,8 @@ public:
     View shownView() const { return shown; }
     // How much taller than the Expanded View's own minimum the window must be for the display to keep
     // minimumDisplayHeight with the advanced rows (and the Detection section, open) under it: none with them hidden.
-    // While it is more than none the window's minimum grows by it, and a smaller window grows to it.
+    // While it is more than none the window's minimum grows by it, and a smaller window grows to it. Rounded up to
+    // whole 4 px, the display may keep a little more than its minimum.
     int extraMinimumHeight();
     static constexpr int minimumDisplayHeight = 240;
     // The Compact View's body under the shared header and footer (CompactView).
@@ -90,6 +93,12 @@ private:
     // The section rows' height, together with the gap between them.
     int sectionRowsHeight();
     static constexpr int sectionGap = 12;
+    // Lays a row's sections across area, each wider than it needs by a share of what's spare, adding the hairlines
+    // between them to dividers.
+    static void spreadRow (const std::vector<Section*>& row, juce::Rectangle<int> area, std::vector<juce::Rectangle<int>>& dividers);
+    // The gap between the groups on the slab, a hairline in its middle; the gap over the front row, under the advanced
+    // rows, a hairline across in its middle; and the Show advanced pill's column at the front row's right end.
+    static constexpr int groupGap = 32, advancedGap = 24, sideColumn = 168;
     // The area last laid out, for laying it out again as the Detection section slides.
     juce::Rectangle<int> bodyArea;
     // The content's height outside the body (the header, the footer and the gaps and padding around them).
@@ -113,6 +122,8 @@ private:
     MeterLabel compLabel { "Comp" }, outputLabel { "Out" };
     // The sections, left to right in signal order. Named "Sections", as a test finds it.
     juce::Component sections;
+    // The slab the sections sit on, flat, as delay1's and reverb1's (plugkit's shared ControlSlab).
+    staple::ControlSlab slab { staple::ControlSlab::Shape::flat };
     CompressorSection compressor;
     ShapeSection shape;
     CharacterSection character;
