@@ -19,16 +19,6 @@ namespace
 namespace colour = staple::tokens::colour;
 namespace size = staple::tokens::size;
 
-const juce::String infinitySign { juce::CharPointer_UTF8 ("\xe2\x88\x9e") };
-
-// "4", "4.5", "4.29": Ratio to its parameter's two decimals, without the zeros they end in.
-juce::String withoutTrailingZeros (double value)
-{
-    auto text = juce::String (value, 2);
-    if (text.containsChar ('.'))
-        text = text.trimCharactersAtEnd ("0").trimCharactersAtEnd (".");
-    return text;
-}
 } // namespace
 
 namespace controls
@@ -38,7 +28,7 @@ juce::String spokenValue (const juce::RangedAudioParameter& parameter, double pl
 {
     const auto& id = parameter.getParameterID();
     if (id == parameters::ratioId)
-        return (std::isinf (plain) ? infinitySign : withoutTrailingZeros (plain)) + ":1";
+        return plugkit::ui::valueText::ratio (plain);
     if (id == parameters::ceilingId)
         return plugkit::ui::valueText::signedDb (plain, { .decimals = 2, .unit = false }) + " dBFS";
     return plugkit::ui::accessibility::spokenValue (parameter, parameter.convertTo0to1 (static_cast<float> (plain)));
