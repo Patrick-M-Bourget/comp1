@@ -19,10 +19,11 @@ const juce::StringArray popoverControls { "Saturation", "Saturation Position", "
 
 } // namespace
 
-TEST_CASE ("The Saturation readout reads SAT and Drive in whole dB, signed, in both views, dimmed while Saturation is off or Global Bypass on, as its tooltip says")
+TEST_CASE ("The Saturation readout reads SAT and Drive in whole dB, signed, in the Compact View, dimmed while Saturation is off or Global Bypass on, as its tooltip says")
 {
     host::EditorHost host;
-    const bool compact = GENERATE (false, true);
+    // The Expanded View has no Saturation readout: Saturation's controls are in its own sections.
+    const bool compact = true;
     CAPTURE (compact);
     host.showView (compact);
     auto& readout = host.saturationReadout();
@@ -53,10 +54,11 @@ TEST_CASE ("The Saturation readout reads SAT and Drive in whole dB, signed, in b
     CHECK (readout.getTooltip() == "Saturation: its Drive, dimmed while Saturation is off or Global Bypass on. Click for Saturation's controls");
 }
 
-TEST_CASE ("The Saturation readout sits just left of the Output readout, and Tab reaches it after the Processing Mode readout and the Stereo readout and before Output, in both views")
+TEST_CASE ("The Saturation readout sits just left of the Output readout, and Tab reaches it after the Processing Mode readout and the Stereo readout and before Output, in the Compact View")
 {
     host::EditorHost host;
-    const bool compact = GENERATE (false, true);
+    // The Expanded View has no Saturation readout: Saturation's controls are in its own sections.
+    const bool compact = true;
     CAPTURE (compact);
     host.showView (compact);
     auto& saturation = host.saturationReadout();
@@ -79,10 +81,11 @@ TEST_CASE ("The Saturation readout sits just left of the Output readout, and Tab
     CHECK (host.focused() == &output);
 }
 
-TEST_CASE ("The Saturation readout opens the Saturation popover above it by a click, and by Space or Return, in both views; Tab reaches its controls, and Escape closes it, focus back on the readout")
+TEST_CASE ("The Saturation readout opens the Saturation popover above it by a click, and by Space or Return, in the Compact View; Tab reaches its controls, and Escape closes it, focus back on the readout")
 {
     host::EditorHost host;
-    const bool compact = GENERATE (false, true);
+    // The Expanded View has no Saturation readout: Saturation's controls are in its own sections.
+    const bool compact = true;
     CAPTURE (compact);
     host.showView (compact);
     auto& readout = host.saturationReadout();
@@ -132,10 +135,11 @@ TEST_CASE ("The Saturation readout opens the Saturation popover above it by a cl
     CHECK (readout.hasKeyboardFocus (false));
 }
 
-TEST_CASE ("The Saturation popover's on switch, Drive and Saturation Position drive their parameters, one undo step each, and follow them, in both views")
+TEST_CASE ("The Saturation popover's on switch, Drive and Saturation Position drive their parameters, one undo step each, and follow them, in the Compact View")
 {
     host::EditorHost host;
-    const bool compact = GENERATE (false, true);
+    // The Expanded View has no Saturation readout: Saturation's controls are in its own sections.
+    const bool compact = true;
     CAPTURE (compact);
     host.showView (compact);
     auto& popover = host.openSaturationPopover();
@@ -172,10 +176,11 @@ TEST_CASE ("The Saturation popover's on switch, Drive and Saturation Position dr
     CHECK (host.settleUntil ([&] { return position.getSelectedItemIndex() == 0; }));
 }
 
-TEST_CASE ("A pick from the Saturation Position menu, a window of its own, leaves the Saturation popover open, in both views")
+TEST_CASE ("A pick from the Saturation Position menu, a window of its own, leaves the Saturation popover open, in the Compact View")
 {
     host::EditorHost host;
-    const bool compact = GENERATE (false, true);
+    // The Expanded View has no Saturation readout: Saturation's controls are in its own sections.
+    const bool compact = true;
     CAPTURE (compact);
     host.showView (compact);
     host.edit (parameters::saturationPositionId, 0.0f);
@@ -196,26 +201,39 @@ TEST_CASE ("A pick from the Saturation Position menu, a window of its own, leave
     CHECK (popover.isOpen());
 }
 
-TEST_CASE ("The Expanded View's Character section is titled Character and holds Colour alone: Saturation's controls are in the Saturation popover")
+TEST_CASE ("The Expanded View's Character section holds Colour, the Saturation switch and Drive, Drive reading Off, dimmed, while Saturation is off; Saturation Position is in Saturation Detail, in the advanced rows; the footer has no Saturation readout")
 {
     host::EditorHost host;
     const auto named = [&host] (const juce::String& name) {
         return host.findAll<comp1::Section> ([&name] (comp1::Section& s) { return s.getName() == name && s.isShowing(); });
     };
-    CHECK (named ("Character and Saturation").empty());
+    const auto titlesIn = [&host] (comp1::Section& section) {
+        juce::StringArray titles;
+        for (auto* c : host.findAll<juce::Component> ([&section] (juce::Component& c) { return section.isParentOf (&c) && c.isShowing() && c.getWantsKeyboardFocus(); }))
+            titles.add (c->getTitle());
+        return titles;
+    };
     REQUIRE (named ("Character").size() == 1);
-    auto& character = *named ("Character").front();
-    const auto controls = host.findAll<juce::Component> ([&character] (juce::Component& c) {
-        return character.isParentOf (&c) && c.isShowing() && c.getWantsKeyboardFocus();
-    });
-    juce::StringArray titles;
-    for (auto* c : controls)
-        titles.add (c->getTitle());
-    CHECK (titles == juce::StringArray { "Colour" });
-    // Nothing showing outside the footer and the popover (closed) is Saturation's.
-    for (const auto* title : { "Saturation Position", "Drive" })
-    {
-        CAPTURE (title);
-        CHECK (host.findAll<juce::Component> ([title] (juce::Component& c) { return c.getTitle() == title && c.isShowing(); }).empty());
-    }
+    CHECK (titlesIn (*named ("Character").front()) == juce::StringArray { "Colour", "Saturation", "Drive" });
+    CHECK (named ("Saturation Detail").empty());
+    auto& character = dynamic_cast<comp1::CharacterSection&> (*named ("Character").front());
+    const auto driveReadout = [&] {
+        for (const auto& control : character.knobControls())
+            if (control->parameter.getParameterID() == comp1::parameters::driveId)
+                return character.readoutOf (*control);
+        FAIL ("No Drive knob");
+        return staple::KnobReadout {};
+    };
+    host.edit (comp1::parameters::saturationId, 1.0f);
+    host.edit (comp1::parameters::driveId, 6.0f);
+    CHECK (driveReadout().value == "+6.0 dB");
+    CHECK (driveReadout().live);
+    host.edit (comp1::parameters::saturationId, 0.0f);
+    CHECK (driveReadout().value == "Off");
+    CHECK_FALSE (driveReadout().live);
+    CHECK (host.findAll<comp1::SaturationItem> ([] (comp1::SaturationItem& item) { return item.isShowing(); }).empty());
+
+    host::EditorHost::click (host.expandedView().advancedToggle());
+    REQUIRE (host.settleUntil ([&] { return named ("Saturation Detail").size() == 1; }));
+    CHECK (titlesIn (*named ("Saturation Detail").front()) == juce::StringArray { "Saturation Position" });
 }

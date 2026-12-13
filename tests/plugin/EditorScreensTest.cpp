@@ -133,6 +133,7 @@ TEST_CASE ("Snapshots: the Transfer Curve inset with a hard and a wide Knee (wit
     host.edit (comp1::parameters::compFollowId, 0.0f);
     host.edit (comp1::parameters::thresholdId, -30.0f);
     host.edit (comp1::parameters::ratioId, 4.0f);
+    host.processor.setDisplayTab (comp1::DisplayTab::curve);
     auto& inset = host.expandedView().display().transferCurveInset();
     auto& graph = inset.graph();
     REQUIRE (host.settleUntil ([&] { return inset.isShowing(); }));
@@ -148,7 +149,7 @@ TEST_CASE ("Snapshots: the Transfer Curve inset with a hard and a wide Knee (wit
     harness::writeSnapshot (inset, "inset-transfer-curve-wide-knee", {}, 2.0f);
 }
 
-TEST_CASE ("Expanded View snapshot: the Gate's, the compressor's and the Limiter's Gain Reduction meters all reading", "[.screens]")
+TEST_CASE ("Expanded View snapshots: the Gain Reduction meter reading with the LIMIT light lit, then the state light reading Gating", "[.screens]")
 {
     host::Playing host;
     // A loud passage the compressor takes 18 dB off (-30 dB at 4:1, a hard knee), which Output Gain then takes 12 dB
@@ -164,11 +165,11 @@ TEST_CASE ("Expanded View snapshot: the Gate's, the compressor's and the Limiter
     host.edit (comp1::parameters::gateThresholdId, -40.0f);
     host.edit (comp1::parameters::gateRangeId, 20.0f);
     host.edit (comp1::parameters::gateReleaseId, 20.0f);
-    host.playFor (1.0, host::steady (-6.0));
-    REQUIRE (host.keepPlayingUntil (host::steady (-60.0), [&] { return host.gateMeter().shownDb() >= 19.5; }));
-    CHECK (host.meter().shownDb() > 6.0);
-    CHECK (host.limiterMeter().shownDb() > 3.0);
+    REQUIRE (host.keepPlayingUntil (host::steady (-6.0), [&] { return host.meter().shownDb() > 6.0 && host.display().isLimitLit(); }));
+    CHECK (host.display().stateText() == "Compressing");
     harness::writeSnapshot (*host.editor, "expanded-gain-reduction-meters", {}, 1.0f);
+    REQUIRE (host.keepPlayingUntil (host::steady (-60.0), [&] { return host.display().stateText() == "Gating"; }));
+    harness::writeSnapshot (*host.editor, "expanded-gating", {}, 1.0f);
 }
 
 TEST_CASE ("Expanded View snapshot: the output popover open, its Ceiling ring filled with the Limiter's Gain Reduction", "[.screens]")
@@ -377,6 +378,7 @@ TEST_CASE ("Expanded View snapshots: the Transfer Curve inset's handles with sig
 TEST_CASE ("Snapshots: the Timing Response inset on Clean, FET and Opto (its attack band and slow part), the Attack handle dragged with its readout card, Auto Release on (its band), and the Expanded View with both insets while signal plays", "[.screens]")
 {
     host::Playing host;
+    host.processor.setDisplayTab (comp1::DisplayTab::curve);
     auto& inset = host.expandedView().display().timingResponseInset();
     const auto drawsWhatIsHeld = [&] {
         return host.settleUntil ([&] {
@@ -436,19 +438,26 @@ TEST_CASE ("Layout snapshots: the Expanded View at its default and minimum sizes
         host.edit (comp1::parameters::processingModeId, 1.0f);
     };
     const auto& window = comp1::PluginProcessor::expandedWindow;
+    const auto showAdvanced = [&host] (bool advanced, bool detectionOpen) {
+        host.processor.setAdvancedOpen (advanced);
+        host.processor.setDetectionOpen (detectionOpen);
+        REQUIRE (host.settleUntil ([&] {
+            return host.expandedView().showsAdvanced() == advanced && host.expandedView().detectionSection().isOpen() == detectionOpen;
+        }));
+    };
     for (const auto& [size, name] : { std::pair { window.defaultSize, "default" }, std::pair { window.minimum, "minimum" } })
     {
+        showAdvanced (false, false);
         host.editor->setSize (size.x, size.y);
-        host.processor.setDetectionOpen (false);
-        REQUIRE (host.settleUntil ([&] { return ! host.expandedView().detectionSection().isOpen(); }));
         snapshot (host, juce::String ("layout-expanded-") + name);
         footerCloseUps (juce::String ("expanded-") + name);
-        host.processor.setDetectionOpen (true);
-        REQUIRE (host.settleUntil ([&] { return host.expandedView().detectionSection().isOpen(); }));
-        snapshot (host, juce::String ("layout-expanded-") + name + "-detection-open");
+        showAdvanced (true, false);
+        snapshot (host, juce::String ("layout-expanded-") + name + "-advanced");
+        // The window grows as far as keeps the display at its minimum.
+        showAdvanced (true, true);
+        snapshot (host, juce::String ("layout-expanded-") + name + "-advanced-detection-open");
     }
-    host.processor.setDetectionOpen (false);
-    REQUIRE (host.settleUntil ([&] { return ! host.expandedView().detectionSection().isOpen(); }));
+    showAdvanced (false, false);
 
     // The Compact View opens at its minimum, which is its default too.
     host::EditorHost::click (host.expandedView().viewSwitch());

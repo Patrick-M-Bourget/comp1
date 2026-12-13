@@ -28,7 +28,7 @@ namespace
 
 struct TimingHost : host::Playing
 {
-    explicit TimingHost (double sampleRate = 48000.0) : host::Playing (sampleRate) { showTab (DisplayTab::level); }
+    explicit TimingHost (double sampleRate = 48000.0) : host::Playing (sampleRate) { showTab (DisplayTab::curve); }
 
     comp1::Display& display() { return expandedView().display(); }
     comp1::TimingResponseInset& inset() { return display().timingResponseInset(); }
@@ -95,23 +95,27 @@ double pixelsPerDecade (comp1::TimingResponseInset& inset, TimingHandle half)
 
 } // namespace
 
-TEST_CASE ("The Timing Response inset shows beside the Transfer Curve inset, 260 px wide and as tall, on the Level tab only, in the Expanded View only")
+TEST_CASE ("The Timing Response shows beside the Transfer Curve, as tall and wider, inside the Curve view, on it only, in the Expanded View only")
 {
     TimingHost host;
     auto& inset = host.inset();
     auto& curveInset = host.display().transferCurveInset();
-    auto& graph = host.display().levelGraph();
+    auto& curve = host.display().tabContent (DisplayTab::curve);
     CHECK (inset.isShowing());
-    CHECK (inset.getWidth() == 260);
-    CHECK (inset.getHeight() == comp1::insets::side);
-    // insetGap to the right of the Transfer Curve inset, level with it, inside the graph.
-    CHECK (inset.getX() == curveInset.getRight() + comp1::Display::insetGap);
+    CHECK (inset.getHeight() == curveInset.getHeight());
+    CHECK (curveInset.getWidth() == curveInset.getHeight());
+    CHECK (inset.getWidth() > curveInset.getWidth());
+    CHECK (curveInset.getHeight() > comp1::insets::side);
+    // curveGap to the right of the Transfer Curve, level with it, inside the view.
+    CHECK (inset.getX() == curveInset.getRight() + comp1::Display::curveGap);
     CHECK (inset.getY() == curveInset.getY());
-    CHECK (graph.getLocalBounds().contains (graph.getLocalArea (&inset, inset.getLocalBounds())));
+    CHECK (curve.getLocalBounds().contains (curve.getLocalArea (&inset, inset.getLocalBounds())));
 
     host.showTab (DisplayTab::spectrum);
     CHECK_FALSE (inset.isShowing());
     host.showTab (DisplayTab::level);
+    CHECK_FALSE (inset.isShowing());
+    host.showTab (DisplayTab::curve);
     CHECK (inset.isShowing());
 
     host::EditorHost::click (host.expandedView().viewSwitch());

@@ -36,25 +36,38 @@ ControlSection::KnobControl& addCompKnob (ControlSection& section,
                                           ControlSection::Place place = ControlSection::Place::ownColumn,
                                           float diameter = knobSize::large);
 
-// Gate: on/off, Gate Position, Gate Threshold, Gate Range, Gate Attack, Gate Release and Gate Hold.
-struct GateSection final : ControlSection
-{
-    explicit GateSection (PluginProcessor& processor);
-};
+// The Expanded View's sections, in the suite's readout look (ControlSection::useReadouts). The front row, in signal
+// order: Compressor, Shape, Character and Gate, the controls used most; under it, while Show advanced is open
+// (PluginProcessor::advancedOpen), Compressor Detail, Gate Detail and Saturation Detail, and the Detection section.
+// Each host parameter has one control among them, or in the footer's popovers.
 
-// Compressor: Comp Follow over Comp, Threshold (with the Detection Level ring), Ratio, Knee, Attack, Release, Auto
-// Release over Hold, and Range. Comp, Comp Follow, Threshold and Ratio follow ADR 0004:
-// - Comp, Threshold and Ratio are attached through CompFollowAttachment: grabbing Threshold or Ratio while Comp
-//   Follow is on stops following (stopFollowingComp), grabbing Comp while it is off follows (followComp), each with
-//   the edit that follows as one undo step; while following, Threshold and Ratio show the followed values.
-// - The Comp Follow toggle turns it on through followComp() and off through stopFollowingComp(), never by writing it
-//   alone, and shows the parameter, followed on the tick.
-// Auto Gain is in the output popover's OutputSection.
+// Compressor: Comp, its value a hero's, then Attack, and Release with the Auto Release pill ("Auto") over it. Comp is
+// attached through a CompFollowAttachment (addCompKnob): grabbing it while Comp Follow is off follows; while Comp
+// Follow is off its value reads "Manual", as Threshold and Ratio set it.
 class CompressorSection final : public ControlSection
 {
 public:
-    CompressorSection (PluginProcessor& processor, LevelHistory& history);
-    ~CompressorSection() override;
+    explicit CompressorSection (PluginProcessor& processor);
+    staple::KnobReadout readoutOf (const KnobControl& control) const override;
+
+private:
+    PluginProcessor& processor;
+    KnobControl* comp = nullptr;
+    std::optional<CompFollowAttachment> compAttachment;
+};
+
+// Shape: Threshold (with the Detection Level ring) and Ratio, with the Comp Follow pill ("Follows Comp") over Ratio,
+// on ADR 0004's terms:
+// - Threshold and Ratio are attached through CompFollowAttachment: grabbing either while Comp Follow is on stops
+//   following (stopFollowingComp), with the edit that follows as one undo step; while following they show the followed
+//   values.
+// - The pill turns Comp Follow on through followComp() and off through stopFollowingComp(), never by writing it alone,
+//   and shows the parameter, followed on the tick.
+class ShapeSection final : public ControlSection
+{
+public:
+    ShapeSection (PluginProcessor& processor, LevelHistory& history);
+    ~ShapeSection() override;
 
     LevelRing& detectionLevelRing() { return *ring; }
 
@@ -63,16 +76,52 @@ private:
     bool following() const;
 
     PluginProcessor& processor;
-    KnobControl *comp = nullptr, *threshold = nullptr, *ratio = nullptr;
-    juce::ToggleButton* compFollow = nullptr;
+    KnobControl *threshold = nullptr, *ratio = nullptr;
+    staple::PillButton* compFollow = nullptr;
     std::unique_ptr<LevelRing> ring;
-    std::optional<CompFollowAttachment> compAttachment, thresholdAttachment, ratioAttachment;
+    std::optional<CompFollowAttachment> thresholdAttachment, ratioAttachment;
 };
 
-// Character: Colour. Saturation's controls are the Saturation popover's (SaturationSection).
-struct CharacterSection final : ControlSection
+// Character: Colour, then Drive with the Saturation power switch over it; Drive reads "Off", dimmed, while Saturation
+// is off.
+class CharacterSection final : public ControlSection
 {
+public:
     explicit CharacterSection (PluginProcessor& processor);
+    staple::KnobReadout readoutOf (const KnobControl& control) const override;
+
+private:
+    PluginProcessor& processor;
+    const KnobControl* drive = nullptr;
+};
+
+// Gate: the Gate's power switch over Gate Threshold, which reads "Off", dimmed, while the Gate is off.
+class GateSection final : public ControlSection
+{
+public:
+    explicit GateSection (PluginProcessor& processor);
+    staple::KnobReadout readoutOf (const KnobControl& control) const override;
+
+private:
+    PluginProcessor& processor;
+};
+
+// Compressor Detail, under Show advanced: Knee, Hold and Range.
+struct CompressorDetailSection final : ControlSection
+{
+    explicit CompressorDetailSection (PluginProcessor& processor);
+};
+
+// Gate Detail, under Show advanced: Gate Position, then Gate Range, Gate Attack, Gate Release and Gate Hold.
+struct GateDetailSection final : ControlSection
+{
+    explicit GateDetailSection (PluginProcessor& processor);
+};
+
+// Saturation Detail, under Show advanced: Saturation Position.
+struct SaturationDetailSection final : ControlSection
+{
+    explicit SaturationDetailSection (PluginProcessor& processor);
 };
 
 // Saturation, the Saturation popover's (SaturationPopover), in both views: Saturation on/off and Saturation Position

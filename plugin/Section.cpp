@@ -21,6 +21,13 @@ Section::Section (const juce::String& title)
 void Section::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds();
+    if (captioned)
+    {
+        g.setFont (staple::captionFont());
+        g.setColour (colour::curveMain);
+        g.drawText (getName().toUpperCase(), bounds.withHeight (titleHeight), juce::Justification::centredLeft, true);
+        return;
+    }
     g.setFont (staple::sectionTitleFont());
     g.setColour (colour::text2);
     g.drawText (getName().toUpperCase(), bounds.withHeight (titleHeight), juce::Justification::centredLeft, true);
@@ -41,7 +48,7 @@ int tallestOf (std::span<Section* const> row)
 
 int Section::titleWidth() const
 {
-    return staple::textWidth (staple::sectionTitleFont(), getName().toUpperCase());
+    return staple::textWidth (captioned ? staple::captionFont() : staple::sectionTitleFont(), getName().toUpperCase());
 }
 
 } // namespace comp1

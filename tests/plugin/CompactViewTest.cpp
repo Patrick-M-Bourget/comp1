@@ -329,7 +329,7 @@ TEST_CASE ("A Style picked from the footer's chip in the Compact View writes tha
 
     host::EditorHost::click (host.expandedView().viewSwitch());
     CHECK (host.showing<staple::ChoiceChip> ("Style").getButtonText() == "Style: Drums");
-    REQUIRE (host.settleUntil ([&] { return host.showing<juce::ToggleButton> ("Comp Follow").getToggleState(); }));
+    REQUIRE (host.settleUntil ([&] { return host.showing<juce::Button> ("Comp Follow").getToggleState(); }));
     CHECK_THAT (host.knob ("Attack").getValue(), WithinAbs (5.0, 1.0e-4));
 
     history.undo();

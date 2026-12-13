@@ -43,24 +43,27 @@ std::vector<juce::Component*> controlsTitled (host::EditorHost& host, const juce
     });
 }
 
-// The Detection section open, its slide over, so its controls show.
+// The advanced rows open by the footer's Advanced toggle and the Detection section open under them, its slide over, so their controls show.
 void openDetection (host::EditorHost& host)
 {
+    if (! host.expandedView().showsAdvanced())
+        host::EditorHost::click (host.expandedView().advancedToggle());
+    REQUIRE (host.settleUntil ([&] { return host.expandedView().showsAdvanced(); }));
     host.processor.setDetectionOpen (true);
     REQUIRE (host.settleUntil ([&] { return host.expandedView().detectionSection().isOpen(); }));
     host.settleAnimations();
 }
 
-// Every control can be: the output popover, the Saturation popover, the stereo popover and the Processing Mode popover
-// open (so Output Gain, Auto Gain, the Limiter and Ceiling; Saturation, Saturation Position and Drive; Stereo
-// Placement and Stereo Link; and Lookahead and Oversampling show), the Detection section open (so its controls show),
-// Comp Follow off (so Threshold and Ratio are set directly), High Quality (so Lookahead and Oversampling are), on a
-// stereo track (so Stereo Placement and Stereo Link are).
+// Every control can be: the output popover, the stereo popover and the Processing Mode popover open (so Output Gain,
+// Auto Gain, the Limiter and Ceiling; Stereo Placement and Stereo Link; and Lookahead and Oversampling show), Show
+// advanced and the Detection section open (so Knee, Hold, Range, Saturation Position, the rest of the Gate and the
+// Detection controls show), Comp Follow off (so Threshold and Ratio are set directly), High Quality (so Lookahead and
+// Oversampling are), on a stereo track (so Stereo Placement and Stereo Link are). The Expanded View's Saturation and
+// Drive are the Character section's.
 void everythingAvailable (host::EditorHost& host)
 {
     openDetection (host);
     host.openOutputPopover();
-    host.openSaturationPopover();
     host.openStereoPopover();
     host.openProcessingModePopover();
     host.edit (parameters::processingModeId, 1.0f);
@@ -194,6 +197,12 @@ Glossary readGlossary()
     return glossary;
 }
 
+// The Factory Presets' groups, as the Preset browser lists them: each names a job ("Mix Bus"), as the Presets in it do,
+// so, like the Presets' own names, they are left out of the glossary's check.
+const std::vector<juce::String> factoryGroups { "Bass", "Drums", "Guitar", "Keys", "Master", "Mix Bus", "Utility", "Vocals" };
+
+bool isFactoryGroup (const juce::String& name) { return std::find (factoryGroups.begin(), factoryGroups.end(), name) != factoryGroups.end(); }
+
 // The avoided word name uses outside the glossary's own terms, or nothing.
 juce::String avoidedIn (const juce::String& name, const Glossary& glossary)
 {
@@ -256,7 +265,9 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     presets.onClick();
     host.settleAnimations();
 
-    // Collapsed, the Detection section shows its disclosure and none of its controls.
+    // With the advanced rows open, collapsed, the Detection section shows its disclosure and none of its controls.
+    host::EditorHost::click (host.expandedView().advancedToggle());
+    REQUIRE (host.settleUntil ([&] { return host.expandedView().showsAdvanced(); }));
     auto names = accessibleNames (*host.editor);
     CHECK (names.count ("Detection") == 1);
     CHECK (names.count ("Detection Source") == 0);
@@ -265,6 +276,14 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     openDetection (host);
     for (const auto& [name, components] : accessibleNames (*host.editor))
         names[name] = components;
+    // The Curve view's insets, then the Level view again.
+    auto& display = host.expandedView().display();
+    host::EditorHost::click (display.viewSwitch().segment (1));
+    host.settleAnimations();
+    for (const auto& [name, components] : accessibleNames (*host.editor))
+        names[name] = components;
+    host::EditorHost::click (display.viewSwitch().segment (0));
+    host.settleAnimations();
     // And the output popover's, the Saturation popover's, the stereo popover's and the Processing Mode popover's.
     host.openOutputPopover();
     host.openSaturationPopover();
@@ -279,7 +298,8 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     {
         CAPTURE (name, components.size());
         CHECK (name.isNotEmpty());
-        CHECK (avoidedIn (name, glossary).isEmpty());
+        if (! isFactoryGroup (name))
+            CHECK (avoidedIn (name, glossary).isEmpty());
         // Titled on purpose, not by JUCE falling back to a button's text.
         for (auto* c : components)
             CHECK (c->getTitle() == name);
@@ -288,9 +308,11 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     // Every name, for the reviewer to check against GLOSSARY.md, in order: one Clip Light on mono, two on stereo.
     std::vector<juce::String> expected;
     expected.push_back ("A/B Compare");
+    expected.push_back ("Advanced controls");
     expected.push_back ("Attack");
     expected.push_back ("Auto Gain");
     expected.push_back ("Auto Release");
+    expected.push_back ("Bass");
     expected.push_back ("Ceiling");
     if (channels == juce::AudioChannelSet::stereo())
     {
@@ -304,6 +326,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Comp");
     expected.push_back ("Comp Follow");
     expected.push_back ("Copy A to B");
+    expected.push_back ("Curve");
     expected.push_back ("Detection");
     expected.push_back ("Detection Audition");
     expected.push_back ("Detection Free Band");
@@ -319,26 +342,29 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Detection Low-Pass Slope");
     expected.push_back ("Detection Source");
     expected.push_back ("Drive");
+    expected.push_back ("Drums");
     expected.push_back ("Dry");
     expected.push_back ("Factory");
     expected.push_back ("Gain Reduction");
     expected.push_back ("Gate");
     expected.push_back ("Gate Attack");
-    expected.push_back ("Gate Gain Reduction");
     expected.push_back ("Gate Hold");
     expected.push_back ("Gate Position");
     expected.push_back ("Gate Range");
     expected.push_back ("Gate Release");
     expected.push_back ("Gate Threshold");
     expected.push_back ("Global Bypass");
+    expected.push_back ("Guitar");
     expected.push_back ("Hold");
+    expected.push_back ("Keys");
     expected.push_back ("Knee");
     expected.push_back ("Level");
     expected.push_back ("Level and Gain Reduction Graph");
     expected.push_back ("Limiter");
-    expected.push_back ("Limiter Gain Reduction");
     expected.push_back (juce::String (juce::CharPointer_UTF8 ("Load Preset File" "\xe2\x80\xa6")));
     expected.push_back ("Lookahead");
+    expected.push_back ("Master");
+    expected.push_back ("Mix Bus");
     expected.push_back ("Next Preset");
     expected.push_back ("Output");
     expected.push_back ("Output Gain");
@@ -362,11 +388,14 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Style");
     expected.push_back ("Switch to the Compact View");
     expected.push_back ("Threshold");
+    expected.push_back ("Threshold Line");
     expected.push_back ("Timing Response inset");
     expected.push_back ("Transfer Curve inset");
     expected.push_back ("UI Scale");
     expected.push_back ("Undo");
     expected.push_back ("User");
+    expected.push_back ("Utility");
+    expected.push_back ("Vocals");
     expected.push_back ("Wet");
     CHECK (listed == expected);
 }
@@ -403,7 +432,7 @@ TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Rat
     CHECK_THAT (host.value (parameters::ceilingId), Catch::Matchers::WithinAbs (-6.0f, 1.0e-4));
 }
 
-TEST_CASE ("Tab walks the header, the display's tabs, the Transfer Curve inset and the Timing Response inset, the Output Meter, the sections in signal order and the footer, reaching every enabled control once with a focus ring; Shift+Tab walks it back")
+TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, the Output Meter, the front row of sections and the advanced sections, and the footer with its Advanced toggle, reaching every enabled control once with a focus ring; Shift+Tab walks it back")
 {
     host::EditorHost host;
     everythingAvailable (host);
@@ -440,16 +469,17 @@ TEST_CASE ("Tab walks the header, the display's tabs, the Transfer Curve inset a
         CHECK (std::count (walked.begin(), walked.end(), control) == 1);
     }
     // In order: the header's first, then these.
-    juce::StringArray order { "Presets", "Level", "Spectrum", "Transfer Curve inset", "Timing Response inset", "Output Meter", "Gate", "Gate Position",
-                              "Gate Hold", "Comp Follow", "Comp", "Threshold", "Range", "Colour", "Detection" };
+    juce::StringArray order { "Presets", "Level", "Curve", "Spectrum", "Threshold Line", "Output Meter", "Comp", "Attack", "Auto Release", "Release",
+                              "Threshold", "Comp Follow", "Ratio", "Colour", "Saturation", "Drive", "Gate", "Gate Threshold", "Knee",
+                              "Hold", "Range", "Saturation Position", "Gate Position", "Gate Range", "Gate Attack", "Gate Hold", "Gate Release", "Detection" };
     const juce::StringArray detection { "Detection Source", "Detection Free Band Q", "Detection Audition" };
     if (open)
         order.addArray (detection);
     else
         for (const auto& title : detection)
             CHECK_FALSE (titles.contains (title));
-    order.addArray (juce::StringArray { "Global Bypass", "Style", "Processing Mode", "Stereo", "Saturation", "Output",
-                                        "UI Scale", "Switch to the Compact View" });
+    order.addArray (juce::StringArray { "Global Bypass", "Style", "Processing Mode", "Advanced controls", "Stereo", "Output", "UI Scale",
+                                        "Switch to the Compact View" });
     int last = -1;
     for (const auto& title : order)
     {
@@ -566,18 +596,37 @@ TEST_CASE ("Space and Return toggle a toggle, and up and down step a choice, one
     }
 }
 
-TEST_CASE ("Every section toggle is as wide as the kit's ideal width for its label, which draws it whole")
+TEST_CASE ("Every section toggle is as wide as the kit's ideal width for its label, which draws it whole: the Detection bands' stock toggles, and the pills (Auto, Follows Comp) at the kit's pill width; the footer's Advanced toggle at its own ideal width, titled Advanced controls")
 {
     host::EditorHost host;
     everythingAvailable (host);
-    // The sections' toggles are stock juce::ToggleButtons; the output popover's are the kit's own.
+    // The Detection section's band toggles are stock juce::ToggleButtons; the output popover's are the kit's own.
     const auto toggles = host.findAll<juce::ToggleButton> ([] (juce::ToggleButton& t) { return typeid (t) == typeid (juce::ToggleButton) && t.isShowing(); });
-    REQUIRE (toggles.size() >= 7);
+    REQUIRE (toggles.size() >= 3);
     for (auto* toggle : toggles)
     {
         CAPTURE (toggle->getButtonText());
         CHECK (toggle->getWidth() == staple::LookAndFeel::idealToggleWidth (toggle->getButtonText()));
     }
+    auto& sections = *host.expandedView().detectionSection().getParentComponent();
+    const auto pills = host.findAll<staple::PillButton> ([&sections] (staple::PillButton& p) { return p.isShowing() && sections.isParentOf (&p); });
+    juce::StringArray texts;
+    for (auto* pill : pills)
+    {
+        CAPTURE (pill->getButtonText());
+        texts.add (pill->getButtonText());
+        CHECK (pill->getWidth() == pill->idealWidth());
+    }
+    CHECK (texts.contains ("Auto"));
+    CHECK (texts.contains ("Follows Comp"));
+    CHECK_FALSE (texts.contains ("Show advanced"));
+    // The advanced rows open (everythingAvailable opens them), the footer's toggle shows it, as every plugin's does.
+    auto& advanced = host.expandedView().advancedToggle();
+    CHECK (advanced.isShowing());
+    CHECK (advanced.isOpen());
+    CHECK (advanced.getWidth() == advanced.getIdealWidth());
+    CHECK (advanced.getTitle() == "Advanced controls");
+    CHECK_FALSE (sections.isParentOf (&advanced));
 }
 
 TEST_CASE ("Up and down held on a choice chip (the Processing Mode popover's Oversampling) step its choice, one undo step with their repeats, as on a choice; left and right don't step it")
@@ -704,7 +753,8 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
     {
         CAPTURE (name, components.size());
         CHECK (name.isNotEmpty());
-        CHECK (avoidedIn (name, glossary).isEmpty());
+        if (! isFactoryGroup (name))
+            CHECK (avoidedIn (name, glossary).isEmpty());
         // Titled on purpose, not by JUCE falling back to a button's text.
         for (auto* c : components)
             CHECK (c->getTitle() == name);
@@ -715,19 +765,25 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "Attack",
                                                "Auto Gain",
                                                "Auto Release",
+                                               "Bass",
                                                "Ceiling",
                                                "Close Preset browser",
                                                "Comp",
                                                "Copy A to B",
                                                "Drive",
+                                               "Drums",
                                                "Dry",
                                                "Factory",
                                                "Gain Reduction",
                                                "Global Bypass",
+                                               "Guitar",
+                                               "Keys",
                                                "Knee",
                                                "Limiter",
                                                juce::String (juce::CharPointer_UTF8 ("Load Preset File" "\xe2\x80\xa6")),
                                                "Lookahead",
+                                               "Master",
+                                               "Mix Bus",
                                                "Next Preset",
                                                "Output",
                                                "Output Gain",
@@ -748,6 +804,8 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "UI Scale",
                                                "Undo",
                                                "User",
+                                               "Utility",
+                                               "Vocals",
                                                "Wet" };
     CHECK (listed == expected);
 }
@@ -806,4 +864,18 @@ TEST_CASE ("Tab walks the Compact View: the header, the Compact Slots and Comp, 
         back.push_back (juce::Component::getCurrentlyFocusedComponent());
     }
     CHECK (back == std::vector<juce::Component*> (walked.rbegin(), walked.rend()));
+}
+
+TEST_CASE ("The Expanded View's knob readouts write values as eq1 does: dB to a tenth with its sign, ms to a tenth under 100 ms and whole from there, seconds from 1 s, Ratio as 4:1, percent whole")
+{
+    host::EditorHost host;
+    const auto readout = [&host] (const juce::String& id, double plain) { return comp1::controls::readoutValue (host.parameter (id), plain); };
+    const juce::String minus { juce::CharPointer_UTF8 ("\xe2\x88\x92") };
+    CHECK (readout (parameters::thresholdId, -18.0) == minus + "18.0 dB");
+    CHECK (readout (parameters::driveId, 6.0) == "+6.0 dB");
+    CHECK (readout (parameters::attackId, 10.0) == "10.0 ms");
+    CHECK (readout (parameters::releaseId, 250.0) == "250 ms");
+    CHECK (readout (parameters::releaseId, 1200.0) == "1.20 s");
+    CHECK (readout (parameters::ratioId, 4.0) == "4:1");
+    CHECK (readout (parameters::colourId, 100.0) == "100%");
 }

@@ -23,7 +23,7 @@ namespace
 
 struct InsetHost : host::Playing
 {
-    InsetHost() { showTab (DisplayTab::level); }
+    InsetHost() { showTab (DisplayTab::curve); }
 
     comp1::Display& display() { return expandedView().display(); }
     comp1::TransferCurveInset& inset() { return display().transferCurveInset(); }
@@ -37,24 +37,23 @@ struct InsetHost : host::Playing
 
 } // namespace
 
-TEST_CASE ("The Transfer Curve inset shows in the Level graph's top-left corner on the Level tab only, in the Expanded View only, 160 px square at 100% and scaled with UI Scale")
+TEST_CASE ("The Transfer Curve shows square on the Curve view only, centred down it with the Timing Response, in the Expanded View only, scaled with UI Scale")
 {
     InsetHost host;
     auto& inset = host.inset();
-    auto& graph = host.display().levelGraph();
+    auto& curve = host.display().tabContent (DisplayTab::curve);
     CHECK (inset.isShowing());
-    CHECK (inset.getWidth() == comp1::insets::side);
-    CHECK (inset.getHeight() == comp1::insets::side);
-    CHECK (comp1::insets::side == 160);
-    // Over the graph's top-left corner, inside it.
-    const auto inGraph = graph.getLocalArea (&inset, inset.getLocalBounds());
-    CHECK (graph.getLocalBounds().contains (inGraph));
-    CHECK (inGraph.getX() < graph.getWidth() / 4);
-    CHECK (inGraph.getY() < graph.getHeight() / 4);
+    CHECK (inset.getWidth() == inset.getHeight());
+    CHECK (inset.getWidth() > comp1::insets::side);
+    const auto inCurve = curve.getLocalArea (&inset, inset.getLocalBounds());
+    CHECK (curve.getLocalBounds().contains (inCurve));
+    CHECK (std::abs (inCurve.getCentreY() - curve.getHeight() / 2) <= 1);
 
     host.showTab (DisplayTab::spectrum);
     CHECK_FALSE (inset.isShowing());
     host.showTab (DisplayTab::level);
+    CHECK_FALSE (inset.isShowing());
+    host.showTab (DisplayTab::curve);
     CHECK (inset.isShowing());
 
     // In the Compact View: not shown.
@@ -68,7 +67,7 @@ TEST_CASE ("The Transfer Curve inset shows in the Level graph's top-left corner 
     // At 200%, twice as big on screen.
     host.showing<plugkit::ui::UiScaleMenu> ("UI Scale").pick (200);
     host.settle();
-    CHECK (host.inset().getScreenBounds().getWidth() == 2 * comp1::insets::side);
+    CHECK (host.inset().getScreenBounds().getWidth() == 2 * host.inset().getWidth());
 }
 
 namespace
@@ -204,8 +203,8 @@ TEST_CASE ("Dragging the Transfer Curve inset's Threshold handle moves only Thre
     host.settle();
     auto& history = host.processor.session().editHistory();
     const int start = history.undoSteps();
-    // The curve's width spans the 60 dB input axis.
-    REQUIRE (inset.graph().getWidth() == comp1::insets::side - 2 * comp1::insets::padding);
+    // The curve's width, as the Curve view sizes it, spans the 60 dB input axis.
+    REQUIRE (inset.graph().getWidth() > 0);
     const double dbPerPixel = 60.0 / inset.graph().getWidth();
 
     host::GestureRecorder recorder;

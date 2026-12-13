@@ -25,7 +25,12 @@ constexpr float infinity = std::numeric_limits<float>::infinity();
 
 struct Graphing : host::Playing
 {
-    using Playing::Playing;
+    // On the Curve view, where the graph shows.
+    explicit Graphing (double sampleRate = 48000.0) : host::Playing (sampleRate)
+    {
+        processor.setDisplayTab (comp1::DisplayTab::curve);
+        settle();
+    }
 
     comp1::TransferCurveGraph& graph() { return expandedView().display().transferCurveInset().graph(); }
 
