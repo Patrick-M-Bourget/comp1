@@ -93,7 +93,7 @@ TEST_CASE ("A click on the switch, or Space or Return on it, shows the other vie
     }
 }
 
-TEST_CASE ("Switching back shows the Expanded View as it was, on the same display view, Show advanced open and the Detection section open")
+TEST_CASE ("Switching back shows the Expanded View as it was, on the same display view, the advanced rows open and the Detection section open")
 {
     host::EditorHost host;
     host.processor.setDisplayTab (comp1::DisplayTab::spectrum);
@@ -588,11 +588,11 @@ TEST_CASE ("At every UI Scale and at the Compact View's minimum, default and max
         }
 }
 
-TEST_CASE ("Show advanced is shut for a new instance; a click shows the advanced sections and lights the pill, and another hides them; whether it is open is saved with the session as advanced and restored, shut for a session saved without it, in no Preset and no undo step")
+TEST_CASE ("The advanced rows are shut for a new instance; a click on the footer's Advanced toggle shows them and opens the toggle, and another hides them; whether it is open is saved with the session as advanced and restored, shut for a session saved without it, in no Preset and no undo step")
 {
     host::EditorHost host;
     auto& editor = host.expandedView();
-    auto& pill = editor.showAdvancedPill();
+    auto& pill = editor.advancedToggle();
     auto& session = host.processor.session();
     auto& history = session.editHistory();
     const auto preset = session.presetState();

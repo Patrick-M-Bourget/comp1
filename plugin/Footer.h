@@ -4,6 +4,7 @@
 #include "OutputPopover.h"
 #include "PluginProcessor.h"
 #include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/FooterAdvanced.h"
 #include "plugkit/ui/Session.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
@@ -34,7 +35,8 @@ public:
 };
 
 // The footer both views share: Global Bypass at the far left, the power button showing Off while on; then Style, a chip
-// that opens a menu, and the Processing Mode readout (ProcessingModeItem); at the right the Stereo readout
+// that opens a menu, and the Processing Mode readout (ProcessingModeItem); at the right, in the Expanded View, the
+// Advanced toggle (plugkit-ui's FooterAdvanced), which opens and closes that view's advanced rows, then the Stereo readout
 // (StereoItem), the Saturation readout (SaturationItem), the Output readout (OutputItem), the UI Scale menu and the
 // switch between the views, in that order, which is Tab's order too. Each readout opens its popover (FooterItem).
 // Where the chip and the Processing Mode readout leave the row too little room for the Stereo and the Saturation
@@ -67,6 +69,8 @@ public:
     SaturationItem& saturation() { return saturationItem; }
     StereoItem& stereo() { return stereoItem; }
     AutoGainDot& autoGainDot() { return dot; }
+    // The Advanced toggle, shown in the Expanded View alone; the editor answers its onToggle.
+    plugkit::ui::FooterAdvanced& advancedToggle() { return advanced; }
 
     // The switch between the views, at the far right after the UI Scale menu, last in Tab's order: Staple icon buttons
     // titled by what they do, the collapse arrow "Switch to the Compact View" in the Expanded View, the expand arrow
@@ -87,6 +91,7 @@ private:
     juce::AudioProcessorValueTreeState::ButtonAttachment globalBypassAttachment;
     staple::ChoiceChip style;
     ProcessingModeItem processingModeItem;
+    plugkit::ui::FooterAdvanced advanced;
     StereoItem stereoItem;
     SaturationItem saturationItem;
     OutputItem outputItem;

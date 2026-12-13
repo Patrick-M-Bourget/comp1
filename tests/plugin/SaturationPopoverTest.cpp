@@ -201,7 +201,7 @@ TEST_CASE ("A pick from the Saturation Position menu, a window of its own, leave
     CHECK (popover.isOpen());
 }
 
-TEST_CASE ("The Expanded View's Character section holds Colour, the Saturation switch and Drive, Drive reading Off, dimmed, while Saturation is off; Saturation Position is in Saturation Detail, under Show advanced; the footer has no Saturation readout")
+TEST_CASE ("The Expanded View's Character section holds Colour, the Saturation switch and Drive, Drive reading Off, dimmed, while Saturation is off; Saturation Position is in Saturation Detail, in the advanced rows; the footer has no Saturation readout")
 {
     host::EditorHost host;
     const auto named = [&host] (const juce::String& name) {
@@ -233,7 +233,7 @@ TEST_CASE ("The Expanded View's Character section holds Colour, the Saturation s
     CHECK_FALSE (driveReadout().live);
     CHECK (host.findAll<comp1::SaturationItem> ([] (comp1::SaturationItem& item) { return item.isShowing(); }).empty());
 
-    host::EditorHost::click (host.expandedView().showAdvancedPill());
+    host::EditorHost::click (host.expandedView().advancedToggle());
     REQUIRE (host.settleUntil ([&] { return named ("Saturation Detail").size() == 1; }));
     CHECK (titlesIn (*named ("Saturation Detail").front()) == juce::StringArray { "Saturation Position" });
 }

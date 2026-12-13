@@ -19,16 +19,6 @@ namespace
 namespace colour = staple::tokens::colour;
 namespace size = staple::tokens::size;
 
-const juce::String infinitySign { juce::CharPointer_UTF8 ("\xe2\x88\x9e") };
-
-// "4", "4.5", "4.29": Ratio to its parameter's two decimals, without the zeros they end in.
-juce::String withoutTrailingZeros (double value)
-{
-    auto text = juce::String (value, 2);
-    if (text.containsChar ('.'))
-        text = text.trimCharactersAtEnd ("0").trimCharactersAtEnd (".");
-    return text;
-}
 } // namespace
 
 namespace controls
@@ -38,7 +28,8 @@ juce::String spokenValue (const juce::RangedAudioParameter& parameter, double pl
 {
     const auto& id = parameter.getParameterID();
     if (id == parameters::ratioId)
-        return (std::isinf (plain) ? infinitySign : withoutTrailingZeros (plain)) + ":1";
+        // "4:1", "4.5:1", "4.29:1", "∞:1": to the parameter's two decimals, without the zeros they end in.
+        return plugkit::ui::valueText::ratio (plain);
     if (id == parameters::ceilingId)
         return plugkit::ui::valueText::signedDb (plain, { .decimals = 2, .unit = false }) + " dBFS";
     return plugkit::ui::accessibility::spokenValue (parameter, parameter.convertTo0to1 (static_cast<float> (plain)));
@@ -65,9 +56,8 @@ juce::String readoutValue (const juce::RangedAudioParameter& parameter, double p
         return valueText::signedDb (plain);
     if (unit == "ms")
     {
-        if (plain >= 1000.0)
-            return juce::String (plain / 1000.0, 2) + " s";
-        return juce::String (plain, plain < 100.0 ? 1 : 0) + " ms";
+        // "10.0 ms" under 100 ms, then whole ms, then seconds to 2 decimals, as eq1's readouts read.
+        return valueText::time (plain, { .belowTenMs = 1, .ms = plain < 100.0 ? 1 : 0, .s = 2, .fromTenS = 2 });
     }
     if (unit == "Hz")
         return valueText::frequency (plain);
@@ -393,25 +383,14 @@ void ControlSection::resized()
 {
     const auto area = controlArea();
     const int top = knobTop();
-    // Wider than it needs (the editor spreads the sections across its width), the columns share what's spare evenly,
-    // each control centred in its column, as delay1's and reverb1's groups spread across their slab.
-    int natural = -columnGap;
-    for (const auto& column : columns)
-        natural += columnWidth (column) + columnGap;
-    const int count = static_cast<int> (columns.size());
-    const int spare = count > 0 ? std::max (0, area.getWidth() - reservedRight() - natural) : 0;
-    int x = area.getX(), given = 0, index = 0;
+    int x = area.getX();
     for (const auto& column : columns)
     {
-        const int share = (spare * (index + 1)) / count - given;
-        given += share;
-        ++index;
-        const int width = columnWidth (column) + share;
+        const int width = columnWidth (column);
         int y = area.getY();
         for (const auto& item : column.stack)
         {
-            const int itemWidth = std::min (width, item.width);
-            item.component->setBounds (x + (width - itemWidth) / 2, y, itemWidth, item.height);
+            item.component->setBounds (x, y, std::min (width, item.width), item.height);
             y += item.height + rowGap;
         }
         if (auto* control = column.knob)

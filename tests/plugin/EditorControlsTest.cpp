@@ -43,11 +43,11 @@ std::vector<juce::Component*> controlsTitled (host::EditorHost& host, const juce
     });
 }
 
-// Show advanced open and the Detection section open under it, its slide over, so their controls show.
+// The advanced rows open by the footer's Advanced toggle and the Detection section open under them, its slide over, so their controls show.
 void openDetection (host::EditorHost& host)
 {
     if (! host.expandedView().showsAdvanced())
-        host::EditorHost::click (host.expandedView().showAdvancedPill());
+        host::EditorHost::click (host.expandedView().advancedToggle());
     REQUIRE (host.settleUntil ([&] { return host.expandedView().showsAdvanced(); }));
     host.processor.setDetectionOpen (true);
     REQUIRE (host.settleUntil ([&] { return host.expandedView().detectionSection().isOpen(); }));
@@ -265,8 +265,8 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     presets.onClick();
     host.settleAnimations();
 
-    // Under Show advanced, collapsed, the Detection section shows its disclosure and none of its controls.
-    host::EditorHost::click (host.expandedView().showAdvancedPill());
+    // With the advanced rows open, collapsed, the Detection section shows its disclosure and none of its controls.
+    host::EditorHost::click (host.expandedView().advancedToggle());
     REQUIRE (host.settleUntil ([&] { return host.expandedView().showsAdvanced(); }));
     auto names = accessibleNames (*host.editor);
     CHECK (names.count ("Detection") == 1);
@@ -308,6 +308,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     // Every name, for the reviewer to check against GLOSSARY.md, in order: one Clip Light on mono, two on stereo.
     std::vector<juce::String> expected;
     expected.push_back ("A/B Compare");
+    expected.push_back ("Advanced controls");
     expected.push_back ("Attack");
     expected.push_back ("Auto Gain");
     expected.push_back ("Auto Release");
@@ -380,7 +381,6 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back (juce::String (juce::CharPointer_UTF8 ("Save as" "\xe2\x80\xa6")));
     expected.push_back ("Search Presets");
     expected.push_back ("Show User Presets Folder");
-    expected.push_back ("Show advanced");
     expected.push_back ("Spectrum");
     expected.push_back ("Stereo");
     expected.push_back ("Stereo Link");
@@ -432,7 +432,7 @@ TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Rat
     CHECK_THAT (host.value (parameters::ceilingId), Catch::Matchers::WithinAbs (-6.0f, 1.0e-4));
 }
 
-TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, the Output Meter, the front row of sections, Show advanced and the advanced sections, and the footer, reaching every enabled control once with a focus ring; Shift+Tab walks it back")
+TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, the Output Meter, the front row of sections and the advanced sections, and the footer with its Advanced toggle, reaching every enabled control once with a focus ring; Shift+Tab walks it back")
 {
     host::EditorHost host;
     everythingAvailable (host);
@@ -470,7 +470,7 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
     }
     // In order: the header's first, then these.
     juce::StringArray order { "Presets", "Level", "Curve", "Spectrum", "Threshold Line", "Output Meter", "Comp", "Attack", "Auto Release", "Release",
-                              "Threshold", "Comp Follow", "Ratio", "Colour", "Saturation", "Drive", "Gate", "Gate Threshold", "Show advanced", "Knee",
+                              "Threshold", "Comp Follow", "Ratio", "Colour", "Saturation", "Drive", "Gate", "Gate Threshold", "Knee",
                               "Hold", "Range", "Saturation Position", "Gate Position", "Gate Range", "Gate Attack", "Gate Hold", "Gate Release", "Detection" };
     const juce::StringArray detection { "Detection Source", "Detection Free Band Q", "Detection Audition" };
     if (open)
@@ -478,7 +478,8 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
     else
         for (const auto& title : detection)
             CHECK_FALSE (titles.contains (title));
-    order.addArray (juce::StringArray { "Global Bypass", "Style", "Processing Mode", "Stereo", "Output", "UI Scale", "Switch to the Compact View" });
+    order.addArray (juce::StringArray { "Global Bypass", "Style", "Processing Mode", "Advanced controls", "Stereo", "Output", "UI Scale",
+                                        "Switch to the Compact View" });
     int last = -1;
     for (const auto& title : order)
     {
@@ -595,7 +596,7 @@ TEST_CASE ("Space and Return toggle a toggle, and up and down step a choice, one
     }
 }
 
-TEST_CASE ("Every section toggle is as wide as the kit's ideal width for its label, which draws it whole: the Detection bands' stock toggles, and the pills (Auto, Follows Comp) at the kit's pill width, Show advanced filling its column, reading Hide advanced while open")
+TEST_CASE ("Every section toggle is as wide as the kit's ideal width for its label, which draws it whole: the Detection bands' stock toggles, and the pills (Auto, Follows Comp) at the kit's pill width; the footer's Advanced toggle at its own ideal width, titled Advanced controls")
 {
     host::EditorHost host;
     everythingAvailable (host);
@@ -607,25 +608,25 @@ TEST_CASE ("Every section toggle is as wide as the kit's ideal width for its lab
         CAPTURE (toggle->getButtonText());
         CHECK (toggle->getWidth() == staple::LookAndFeel::idealToggleWidth (toggle->getButtonText()));
     }
-    auto& sections = *host.expandedView().showAdvancedPill().getParentComponent();
+    auto& sections = *host.expandedView().detectionSection().getParentComponent();
     const auto pills = host.findAll<staple::PillButton> ([&sections] (staple::PillButton& p) { return p.isShowing() && sections.isParentOf (&p); });
     juce::StringArray texts;
-    auto& showAdvanced = host.expandedView().showAdvancedPill();
     for (auto* pill : pills)
     {
         CAPTURE (pill->getButtonText());
         texts.add (pill->getButtonText());
-        // Show advanced fills its column at the front row's right end, as delay1's and reverb1's do.
-        if (pill == &showAdvanced)
-            CHECK (pill->getWidth() >= pill->idealWidth());
-        else
-            CHECK (pill->getWidth() == pill->idealWidth());
+        CHECK (pill->getWidth() == pill->idealWidth());
     }
     CHECK (texts.contains ("Auto"));
     CHECK (texts.contains ("Follows Comp"));
-    // Open (everythingAvailable shows the advanced rows), its words say what a click does; its title stays.
-    CHECK (texts.contains ("Hide advanced"));
-    CHECK (showAdvanced.getTitle() == "Show advanced");
+    CHECK_FALSE (texts.contains ("Show advanced"));
+    // The advanced rows open (everythingAvailable opens them), the footer's toggle shows it, as every plugin's does.
+    auto& advanced = host.expandedView().advancedToggle();
+    CHECK (advanced.isShowing());
+    CHECK (advanced.isOpen());
+    CHECK (advanced.getWidth() == advanced.getIdealWidth());
+    CHECK (advanced.getTitle() == "Advanced controls");
+    CHECK_FALSE (sections.isParentOf (&advanced));
 }
 
 TEST_CASE ("Up and down held on a choice chip (the Processing Mode popover's Oversampling) step its choice, one undo step with their repeats, as on a choice; left and right don't step it")

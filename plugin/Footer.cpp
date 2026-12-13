@@ -64,7 +64,8 @@ Footer::Footer (PluginProcessor& p, LevelHistory& history)
     // Left to right.
     int order = 0;
     for (juce::Component* child :
-         std::initializer_list<juce::Component*> { &globalBypass, &style, &processingModeItem, &stereoItem, &saturationItem, &outputItem, &uiScale })
+         std::initializer_list<juce::Component*> { &globalBypass, &style, &processingModeItem, &advanced, &stereoItem, &saturationItem, &outputItem,
+                                                   &uiScale })
     {
         addAndMakeVisible (*child);
         child->setExplicitFocusOrder (++order);
@@ -105,9 +106,11 @@ void Footer::showSwitchFor (View shown)
 {
     // The Expanded View has Saturation's controls in its Character section and Saturation Detail, so its readout is the
     // Compact View's alone.
-    if (const bool compact = shown == View::compact; saturationItem.isVisible() != compact)
+    // The Advanced toggle opens the Expanded View's advanced rows, so it is that view's alone.
+    if (const bool compact = shown == View::compact; saturationItem.isVisible() != compact || advanced.isVisible() == compact)
     {
         saturationItem.setVisible (compact);
+        advanced.setVisible (! compact);
         resized();
     }
     auto& showing = shown == View::compact ? toExpanded : toCompact;
@@ -141,17 +144,25 @@ void Footer::resized()
     row.removeFromLeft (chipGap);
     processingModeItem.setBounds (row.removeFromLeft (processingModeItem.idealWidth()));
     row.removeFromLeft (chipGap);
-    // What the chip and the Processing Mode readout leave holds the Stereo readout then the Saturation readout, a gap apart: at full length where it
+    // What the chip and the Processing Mode readout leave holds Advanced, the Stereo readout then the Saturation readout, a gap apart: at full length where it
     // can, else Stereo shrunk to its label, else both.
+    // The Advanced toggle, where it shows, first on the right-hand side, before the Stereo readout.
+    const int advancedWidth = advanced.isVisible() ? advanced.getIdealWidth() + chipGap : 0;
+    const int room = row.getWidth() - advancedWidth;
     const int fullStereo = stereoItem.idealWidth(), fullSaturation = saturationItem.isVisible() ? saturationItem.idealWidth() : -chipGap;
-    const int stereoWidth = row.getWidth() >= fullStereo + chipGap + fullSaturation ? fullStereo : stereoItem.shrunkWidth();
+    const int stereoWidth = room >= fullStereo + chipGap + fullSaturation ? fullStereo : stereoItem.shrunkWidth();
     if (saturationItem.isVisible())
     {
-        const int saturationWidth = row.getWidth() >= stereoWidth + chipGap + fullSaturation ? fullSaturation : saturationItem.shrunkWidth();
+        const int saturationWidth = room >= stereoWidth + chipGap + fullSaturation ? fullSaturation : saturationItem.shrunkWidth();
         saturationItem.setBounds (row.removeFromRight (saturationWidth));
         row.removeFromRight (chipGap);
     }
     stereoItem.setBounds (row.removeFromRight (stereoWidth));
+    if (advanced.isVisible())
+    {
+        row.removeFromRight (chipGap);
+        advanced.setBounds (row.removeFromRight (advanced.getIdealWidth()).withSizeKeepingCentre (advanced.getIdealWidth(), plugkit::ui::FooterAdvanced::height));
+    }
 }
 
 } // namespace comp1

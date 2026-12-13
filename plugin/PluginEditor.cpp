@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 
 #include "Parameters.h"
+#include "plugkit/ui/staple/Layout.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <algorithm>
@@ -20,22 +21,13 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     detection.useReadouts();
     // Behind the sections, painting only.
     sections.addAndMakeVisible (slab);
-    // Tab's order within: the front row, the Show advanced pill, then the advanced rows.
+    // Tab's order within: the front row, then the advanced rows.
     int sectionOrder = 0;
     for (Section* section : std::initializer_list<Section*> { &compressor, &shape, &character, &gate })
     {
         sections.addAndMakeVisible (*section);
         section->setExplicitFocusOrder (++sectionOrder);
     }
-    showAdvanced.setTitle ("Show advanced");
-    showAdvanced.setTooltip ("Show advanced: Knee, Hold, Range, the rest of the Gate, Saturation Position and Detection");
-    showAdvanced.setClickingTogglesState (false);
-    showAdvanced.onClick = [this, &p] {
-        p.setAdvancedOpen (! p.advancedOpen());
-        followAdvanced();
-    };
-    showAdvanced.setExplicitFocusOrder (++sectionOrder);
-    sections.addAndMakeVisible (showAdvanced);
     for (Section* section : std::initializer_list<Section*> { &compressorDetail, &saturationDetail, &gateDetail, &detection })
     {
         sections.addChildComponent (*section);
@@ -64,6 +56,11 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     };
     content().addChildComponent (compactBody);
     compactBody.setExplicitFocusOrder (order);
+    // The footer's Advanced toggle (plugkit-ui's FooterAdvanced) opens and closes the advanced rows, as in every plugin.
+    footer.advancedToggle().onToggle = [this, &p] (bool open) {
+        p.setAdvancedOpen (open);
+        followAdvanced();
+    };
     footer.onSwitchView = [this, &p] {
         p.setView (shown == View::expanded ? View::compact : View::expanded);
         followView();
@@ -77,12 +74,10 @@ PluginEditor::PluginEditor (PluginProcessor& p)
 void PluginEditor::followAdvanced()
 {
     const bool open = static_cast<PluginProcessor&> (processor).advancedOpen();
-    if (open == advancedShown && showAdvanced.getToggleState() == open)
+    if (open == advancedShown && footer.advancedToggle().isOpen() == open)
         return;
     advancedShown = open;
-    showAdvanced.setToggleState (open, juce::dontSendNotification);
-    // Its words say what a click does, as delay1's and reverb1's do; its title stays Show advanced for screen readers.
-    showAdvanced.setButtonText (open ? "Hide advanced" : "Show advanced");
+    footer.advancedToggle().setOpen (open);
     for (Section* section : std::initializer_list<Section*> { &compressorDetail, &saturationDetail, &gateDetail, &detection })
         section->setVisible (open);
     if (! open)
@@ -144,7 +139,7 @@ std::array<std::pair<juce::Component*, MeterLabel*>, 2> PluginEditor::labelledMe
 
 std::vector<PluginEditor::GridRow> PluginEditor::sectionGrid()
 {
-    // The front row, a column each; while Show advanced is open, the details side by side and Detection under them,
+    // The front row, a column each; while the advanced rows are open, the details side by side and Detection under them,
     // each spanning all four.
     std::vector<GridRow> grid { { { 0, 0, { &compressor } }, { 1, 1, { &shape } }, { 2, 2, { &character } }, { 3, 3, { &gate } } } };
     if (advancedShown)
@@ -170,34 +165,27 @@ int PluginEditor::sectionRowsHeight()
     const auto grid = sectionGrid();
     int height = staple::ControlSlab::paddingTop + staple::ControlSlab::paddingBottom;
     for (size_t row = 0; row < grid.size(); ++row)
-        height += tallestOf (sectionsOf (grid[row])) + (row == 0 ? 0 : row == 1 ? advancedGap : sectionGap);
+        height += tallestOf (sectionsOf (grid[row])) + (row == 0 ? 0 : row == 1 ? layout::advancedGap : sectionGap);
     return height;
 }
 
 void PluginEditor::spreadRow (const std::vector<Section*>& row, juce::Rectangle<int> area, std::vector<juce::Rectangle<int>>& dividers)
 {
-    // Each section its own width and a share of what's spare in proportion to it, a group gap apart with a hairline in
-    // the middle of each gap, as delay1's and reverb1's groups sit on their slab.
-    int natural = 0;
+    // Each section at its own width, the row's spare width shared equally between them and at its two ends
+    // (staple::spreadEvenly), so the row sits centred with its controls close, a hairline in the middle of each gap,
+    // as every plugin's control row sits on its slab.
+    std::vector<int> widths;
     for (const auto* section : row)
-        natural += section->idealWidth();
-    const int count = static_cast<int> (row.size());
-    const int spare = std::max (0, area.getWidth() - (count - 1) * groupGap - natural);
+        widths.push_back (section->idealWidth());
+    const auto lefts = staple::spreadEvenly (area.getWidth(), widths, layout::groupGap);
     const int height = tallestOf (row);
-    int x = area.getX(), given = 0, sum = 0;
-    for (int i = 0; i < count; ++i)
+    for (size_t i = 0; i < row.size(); ++i)
     {
-        auto* section = row[static_cast<size_t> (i)];
-        sum += section->idealWidth();
-        const int share = natural > 0 ? static_cast<int> ((static_cast<long long> (spare) * sum) / natural) - given : 0;
-        given += share;
-        const int width = section->idealWidth() + share;
-        section->setBounds (x, area.getY(), width, section->idealHeight());
-        x += width;
-        if (i < count - 1)
+        row[i]->setBounds (area.getX() + lefts[i], area.getY(), widths[i], row[i]->idealHeight());
+        if (i + 1 < row.size())
         {
-            dividers.push_back ({ x + groupGap / 2, area.getY() + 4, 1, height - 8 });
-            x += groupGap;
+            const int end = area.getX() + lefts[i] + widths[i], next = area.getX() + lefts[i + 1];
+            dividers.push_back ({ (end + next) / 2, area.getY() + 4, 1, height - 8 });
         }
     }
 }
@@ -235,8 +223,8 @@ void PluginEditor::layOutBody (juce::Rectangle<int> area)
     displaySlot.setBounds (area);
 
     // The sections on one slab across the body's width: the advanced rows on top while they show, a hairline, then
-    // the front row with the Show advanced pill in a column of its own at its right end, at the foot of the row, as
-    // delay1 and reverb1 lay out theirs.
+    // the front row at the slab's foot, each row centred with its groups evenly apart, as every plugin lays out its
+    // control row (plugkit's design-system README).
     slab.setBounds (sections.getLocalBounds());
     auto rows = sections.getLocalBounds()
                     .withTrimmedTop (staple::ControlSlab::paddingTop)
@@ -248,17 +236,12 @@ void PluginEditor::layOutBody (juce::Rectangle<int> area)
     {
         const auto inRow = sectionsOf (grid[row]);
         spreadRow (inRow, rows.removeFromTop (tallestOf (inRow)), dividers);
-        rows.removeFromTop (row + 1 < grid.size() ? sectionGap : advancedGap);
+        rows.removeFromTop (row + 1 < grid.size() ? sectionGap : layout::advancedGap);
         if (row + 1 == grid.size())
-            dividers.push_back ({ rows.getX(), rows.getY() - advancedGap / 2, rows.getWidth(), 1 });
+            dividers.push_back ({ rows.getX(), rows.getY() - layout::advancedGap / 2, rows.getWidth(), 1 });
     }
     const auto front = sectionsOf (grid.front());
-    auto frontRow = rows.withHeight (tallestOf (front));
-    const auto side = frontRow.removeFromRight (std::max (sideColumn, showAdvanced.idealWidth()));
-    frontRow.removeFromRight (groupGap);
-    dividers.push_back ({ frontRow.getRight() + groupGap / 2, frontRow.getY() + 4, 1, frontRow.getHeight() - 8 });
-    spreadRow (front, frontRow, dividers);
-    showAdvanced.setBounds (side.withTop (side.getBottom() - staple::PillButton::height - 6).withHeight (staple::PillButton::height));
+    spreadRow (front, rows.withHeight (tallestOf (front)), dividers);
     slab.setDividers (std::move (dividers));
 }
 
