@@ -4,6 +4,7 @@
 #include "plugkit/ui/Accessibility.h"
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/Fonts.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/ParseValue.h"
@@ -82,10 +83,11 @@ void showRangeOf (juce::Slider& knob, const juce::RangedAudioParameter& paramete
     knob.setDoubleClickReturnValue (true, parameter.convertFrom0to1 (parameter.getDefaultValue()));
 }
 
-void describe (staple::Knob& knob, const juce::RangedAudioParameter& parameter)
+void describe (plugkit::ui::KeyboardSlider& knob, const juce::RangedAudioParameter& parameter)
 {
     knob.setTitle (parameter.getName (100));
-    knob.spokenValue = [&parameter] (double plain) { return spokenValue (parameter, plain); };
+    // As its Knob Readout shows it, in eq1's look, the same in both views.
+    knob.spokenValue = [&parameter] (double plain) { return readoutValue (parameter, plain); };
     knob.valueFromTextFunction = [&parameter] (const juce::String& text) { return valueFromText (parameter, text); };
 }
 
@@ -251,45 +253,42 @@ void ControlSection::useReadouts()
     readouts = true;
     setCaptioned (true);
     for (auto& control : knobs)
+    {
+        // The label stays as the spot the Knob Readout covers, hidden, its name drawn by paint (staple::paintKnobName).
+        // A section already showing its controls (the Detection section, open as its editor opens) would otherwise keep
+        // it visible.
         control->label.setVisible (false);
-    shownReadouts = readoutsNow();
+        auto* c = control.get();
+        control->knob.spokenValue = [this, c] (double plain) { return wordsOf (*c, plain).value; };
+        staple::setHelp (control->knob, control->hint);
+    }
+    shownLiveness = livenessNow();
+    resized();
 }
 
-staple::KnobReadout ControlSection::readoutOf (const KnobControl& control) const
+ControlSection::KnobWords ControlSection::wordsOf (const KnobControl& control, double plain) const
 {
-    return { control.label.getText(),
-             controls::readoutValue (control.parameter, control.knob.getValue()),
-             control.hint,
-             control.knob.isEnabled(),
-             control.hero ? staple::KnobReadout::Size::hero : staple::KnobReadout::Size::small };
+    return { controls::readoutValue (control.parameter, plain), control.knob.isEnabled() };
 }
 
-juce::String ControlSection::readoutsNow() const
+juce::String ControlSection::livenessNow() const
 {
     juce::String all;
     for (const auto& control : knobs)
-    {
-        const auto readout = readoutOf (*control);
-        all << readout.label << '|' << readout.value << '|' << readout.hint << '|' << (readout.live ? 1 : 0) << '\n';
-    }
+        all << (wordsOf (*control, control->knob.getValue()).live ? '1' : '0');
     return all;
 }
 
 int ControlSection::readoutWidth (const KnobControl& control) const
 {
-    const auto readout = readoutOf (control);
-    const auto& valueFont = readout.size == staple::KnobReadout::Size::hero ? staple::readoutHeroValueFont() : staple::readoutValueFont();
     return std::max ({ readoutColumn,
                        juce::roundToInt (control.knob.getDiameter()) + 2 * knobExtent (control) + knobSidePadding,
-                       staple::textWidth (staple::readoutLabelFont(), readout.hint) + knobSidePadding,
-                       staple::textWidth (valueFont, readout.value) + knobSidePadding });
+                       staple::textWidth (staple::readoutLabelFont(), control.label.getText()) + knobSidePadding });
 }
-
-int ControlSection::overFace() const { return readouts ? readoutLabelHeight + readoutGap : 0; }
 
 int ControlSection::underFace() const
 {
-    return readouts ? readoutGap + readoutValueHeight + readoutHintHeight : labelGap + labelHeight;
+    return readouts ? staple::LabelledKnob::gap + staple::LabelledKnob::labelHeight : labelGap + labelHeight;
 }
 
 void ControlSection::paint (juce::Graphics& g)
@@ -298,21 +297,8 @@ void ControlSection::paint (juce::Graphics& g)
     if (! readouts)
         return;
     for (const auto& control : knobs)
-    {
-        if (! control->knob.isVisible())
-            continue;
-        const int diameter = juce::roundToInt (control->knob.getDiameter());
-        const int extent = knobExtent (*control);
-        const auto centre = control->knob.getBounds().getCentre();
-        const int width = readoutWidth (*control);
-        const int faceTop = centre.y - diameter / 2 - extent;
-        const int faceBottom = centre.y + diameter / 2 + extent;
-        const auto column = juce::Rectangle<int> (centre.x - width / 2, 0, width, 0);
-        const auto labelArea = column.withY (faceTop - readoutGap - readoutLabelHeight).withHeight (readoutLabelHeight);
-        const auto valueArea = column.withY (faceBottom + readoutGap).withHeight (readoutValueHeight);
-        const auto hintArea = column.withY (valueArea.getBottom()).withHeight (readoutHintHeight);
-        staple::paintKnobReadout (g, readoutOf (*control), labelArea, valueArea, hintArea);
-    }
+        if (control->knob.isVisible())
+            staple::paintKnobName (g, { control->label.getText(), wordsOf (*control, control->knob.getValue()).live }, control->label.getBounds());
 }
 
 void ControlSection::KnobControl::setRing (staple::Knob::RingHandler& handler)
@@ -352,7 +338,7 @@ int ControlSection::knobTop() const
     int top = 0;
     for (const auto& column : columns)
         if (column.knob != nullptr)
-            top = std::max (top, stackHeight (column) + overFace() + knobExtent (*column.knob));
+            top = std::max (top, stackHeight (column) + knobExtent (*column.knob));
     return top;
 }
 
@@ -401,7 +387,10 @@ void ControlSection::resized()
             const juce::Point<int> centre { x + width / 2, area.getY() + top + diameter / 2 };
             const int side = control->knob.getIdealSize();
             control->knob.setBounds (juce::Rectangle<int> (side, side).withCentre (centre));
-            control->label.setBounds (x, centre.y + diameter / 2 + extent + labelGap, width, labelHeight);
+            if (readouts)
+                control->label.setBounds (x, centre.y + diameter / 2 + extent + staple::LabelledKnob::gap, width, staple::LabelledKnob::labelHeight);
+            else
+                control->label.setBounds (x, centre.y + diameter / 2 + extent + labelGap, width, labelHeight);
         }
         x += width + columnGap;
     }
@@ -415,9 +404,9 @@ void ControlSection::tick (double)
         if (const bool enabled = available && isControlEnabled (*child); child->isEnabled() != enabled)
             child->setEnabled (enabled);
     if (readouts)
-        if (auto now = readoutsNow(); now != shownReadouts)
+        if (auto now = livenessNow(); now != shownLiveness)
         {
-            shownReadouts = std::move (now);
+            shownLiveness = std::move (now);
             repaint();
         }
 }

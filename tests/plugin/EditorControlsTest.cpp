@@ -43,6 +43,17 @@ std::vector<juce::Component*> controlsTitled (host::EditorHost& host, const juce
     });
 }
 
+// The controls titled title outside the Compressor's panel. The panel's Detection Source switch is the one second
+// control in the editor: it sits beside Threshold as eq1's dynamics panel has it, as well as the Detection section's
+// choice.
+std::vector<juce::Component*> controlsOutsidePanel (host::EditorHost& host, const juce::String& title)
+{
+    auto& panel = host.expandedView().mainPanel().compressorPanel().panel();
+    auto controls = controlsTitled (host, title);
+    std::erase_if (controls, [&panel] (juce::Component* c) { return panel.isParentOf (c); });
+    return controls;
+}
+
 // The advanced rows open by the footer's Advanced toggle and the Detection section open under them, its slide over, so their controls show.
 void openDetection (host::EditorHost& host)
 {
@@ -62,6 +73,7 @@ void openDetection (host::EditorHost& host)
 // Drive are the Character section's.
 void everythingAvailable (host::EditorHost& host)
 {
+    host.openCompressorPanel();
     openDetection (host);
     host.openOutputPopover();
     host.openStereoPopover();
@@ -81,11 +93,13 @@ bool pressIn (host::EditorHost& host, juce::Component& control, const juce::KeyP
     return host.press (key);
 }
 
-// Changes parameter's control by the mouse, as the user does: a drag, a click, a pick from its menu.
+// Changes parameter's control by the mouse, as the user does: a drag (a knob, Threshold's fader), a click, a pick from its menu.
 void changeByMouse (juce::Component& control, juce::RangedAudioParameter& parameter)
 {
     if (auto* knob = dynamic_cast<staple::Knob*> (&control))
         host::EditorHost::drag (*knob, parameter.getValue() < 0.5f ? 60.0f : -60.0f);
+    else if (auto* fader = dynamic_cast<staple::ThresholdFader*> (&control))
+        host::EditorHost::drag (*fader, parameter.getValue() < 0.5f ? 30.0f : -30.0f);
     else if (auto* slider = dynamic_cast<plugkit::ui::PopoverSlider*> (&control))
     {
         // A click on its track, at the end away from where it is.
@@ -220,7 +234,7 @@ juce::String avoidedIn (const juce::String& name, const Glossary& glossary)
 
 } // namespace
 
-TEST_CASE ("Every host parameter has exactly one control, titled with its name, that changes it by mouse and by keys")
+TEST_CASE ("Every host parameter has exactly one control (Detection Source a second, in the Compressor's panel), titled with its name, that changes it by mouse and by keys")
 {
     host::EditorHost host;
     everythingAvailable (host);
@@ -229,7 +243,11 @@ TEST_CASE ("Every host parameter has exactly one control, titled with its name, 
         auto& parameter = dynamic_cast<juce::RangedAudioParameter&> (*each);
         const auto name = parameter.getName (100);
         CAPTURE (name);
-        const auto controls = controlsTitled (host, name);
+        // The panel's Detection Source switch is the only second control; the Detection section's choice is the one
+        // tested here.
+        const bool mirrored = name == "Detection Source";
+        CHECK (controlsTitled (host, name).size() == (mirrored ? 2u : 1u));
+        const auto controls = mirrored ? controlsOutsidePanel (host, name) : controlsTitled (host, name);
         REQUIRE (controls.size() == 1);
         auto& control = *controls.front();
         REQUIRE (control.isShowing());
@@ -272,6 +290,8 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     CHECK (names.count ("Detection") == 1);
     CHECK (names.count ("Detection Source") == 0);
     CHECK (names.count ("Detection Audition") == 0);
+    // The Compressor's panel open beside Comp, its controls too.
+    host.openCompressorPanel();
     // Open, its controls too, Detection Audition among them.
     openDetection (host);
     for (const auto& [name, components] : accessibleNames (*host.editor))
@@ -325,6 +345,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Colour");
     expected.push_back ("Comp");
     expected.push_back ("Comp Follow");
+    expected.push_back ("Compressor Panel");
     expected.push_back ("Copy A to B");
     expected.push_back ("Curve");
     expected.push_back ("Detection");
@@ -355,6 +376,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Gate Threshold");
     expected.push_back ("Global Bypass");
     expected.push_back ("Guitar");
+    expected.push_back ("Hide help");
     expected.push_back ("Hold");
     expected.push_back ("Keys");
     expected.push_back ("Knee");
@@ -432,7 +454,7 @@ TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Rat
     CHECK_THAT (host.value (parameters::ceilingId), Catch::Matchers::WithinAbs (-6.0f, 1.0e-4));
 }
 
-TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, the Output Meter, the front row of sections and the advanced sections, and the footer with its Advanced toggle, reaching every enabled control once with a focus ring; Shift+Tab walks it back")
+TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, the Output Meter, the main panel with the Compressor's panel open and the advanced sections, and the footer with its Advanced toggle, reaching every enabled control once with a focus ring; Shift+Tab walks it back")
 {
     host::EditorHost host;
     everythingAvailable (host);
@@ -469,10 +491,13 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
         CHECK (std::count (walked.begin(), walked.end(), control) == 1);
     }
     // In order: the header's first, then these.
-    juce::StringArray order { "Presets", "Level", "Curve", "Spectrum", "Threshold Line", "Output Meter", "Comp", "Attack", "Auto Release", "Release",
-                              "Threshold", "Comp Follow", "Ratio", "Colour", "Saturation", "Drive", "Gate", "Gate Threshold", "Knee",
-                              "Hold", "Range", "Saturation Position", "Gate Position", "Gate Range", "Gate Attack", "Gate Hold", "Gate Release", "Detection" };
-    const juce::StringArray detection { "Detection Source", "Detection Free Band Q", "Detection Audition" };
+    // The main panel left to right, the Compressor's panel open beside Comp, then the advanced rows.
+    juce::StringArray order { "Presets", "Level", "Curve", "Spectrum", "Threshold Line", "Output Meter", "Comp", "Compressor Panel",
+                              "Threshold", "Comp Follow", "Ratio", "Knee", "Attack", "Release", "Auto Release", "Colour", "Drive",
+                              "Saturation", "Hold", "Range", "Saturation Position", "Gate", "Gate Threshold", "Gate Position", "Gate Range",
+                              "Gate Attack", "Gate Hold", "Gate Release", "Detection" };
+    // The Detection section's own (its Detection Source and Detection Audition are the Compressor panel's too).
+    const juce::StringArray detection { "Detection High-Pass", "Detection Low-Pass", "Detection Free Band Q" };
     if (open)
         order.addArray (detection);
     else
@@ -582,7 +607,7 @@ TEST_CASE ("Space and Return toggle a toggle, and up and down step a choice, one
                    : choice == "Processing Mode"         ? parameters::processingModeId
                                                          : parameters::oversamplingId;
         auto& parameter = host.parameter (id);
-        auto& control = *controlsTitled (host, choice).front();
+        auto& control = *controlsOutsidePanel (host, choice).front();
         // From its first choice, down to the next and back up.
         host.edit (id, 0.0f);
         host.settle();
@@ -596,7 +621,7 @@ TEST_CASE ("Space and Return toggle a toggle, and up and down step a choice, one
     }
 }
 
-TEST_CASE ("Every section toggle is as wide as the kit's ideal width for its label, which draws it whole: the Detection bands' stock toggles, and the pills (Auto, Follows Comp) at the kit's pill width; the footer's Advanced toggle at its own ideal width, titled Advanced controls")
+TEST_CASE ("Every section toggle is as wide as the kit's ideal width for its label, which draws it whole: the Detection bands' stock toggles, and the pills at the kit's pill width (Follow across the Compressor panel's column); the footer's Advanced toggle at its own ideal width, titled Advanced controls")
 {
     host::EditorHost host;
     everythingAvailable (host);
@@ -610,15 +635,21 @@ TEST_CASE ("Every section toggle is as wide as the kit's ideal width for its lab
     }
     auto& sections = *host.expandedView().detectionSection().getParentComponent();
     const auto pills = host.findAll<staple::PillButton> ([&sections] (staple::PillButton& p) { return p.isShowing() && sections.isParentOf (&p); });
+    // The Compressor's panel's Follow (Comp Follow) spans its column (staple::SlideOutPanel's middle control), wide enough for its
+    // label; the rest at their ideal width.
+    auto& panel = host.expandedView().mainPanel().compressorPanel().panel();
     juce::StringArray texts;
     for (auto* pill : pills)
     {
         CAPTURE (pill->getButtonText());
         texts.add (pill->getButtonText());
-        CHECK (pill->getWidth() == pill->idealWidth());
+        if (panel.isParentOf (pill))
+            CHECK (pill->getWidth() >= pill->idealWidth());
+        else
+            CHECK (pill->getWidth() == pill->idealWidth());
     }
     CHECK (texts.contains ("Auto"));
-    CHECK (texts.contains ("Follows Comp"));
+    CHECK (texts.contains ("Follow"));
     CHECK_FALSE (texts.contains ("Show advanced"));
     // The advanced rows open (everythingAvailable opens them), the footer's toggle shows it, as every plugin's does.
     auto& advanced = host.expandedView().advancedToggle();
@@ -777,6 +808,7 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "Gain Reduction",
                                                "Global Bypass",
                                                "Guitar",
+                                               "Hide help",
                                                "Keys",
                                                "Knee",
                                                "Limiter",

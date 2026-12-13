@@ -2,6 +2,7 @@
 
 #include "Parameters.h"
 #include "plugkit/ui/staple/Layout.h"
+#include "plugkit/ui/staple/controls/MainPanelRow.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <algorithm>
@@ -13,7 +14,7 @@ namespace layout = staple::tokens::layout;
 
 PluginEditor::PluginEditor (PluginProcessor& p)
     : EditorShell (p, p.session(), { "comp1", parameters::globalBypassId }), history (*this, p), displaySlot (p, history),
-      outputMeter (p), compressor (p, history), shape (p, history), character (p), gate (p), compressorDetail (p), saturationDetail (p),
+      outputMeter (p), main (p, history), gate (p), compressorDetail (p), saturationDetail (p),
       gateDetail (p), detection (p), footer (p, history), compactBody (p, history)
 {
     editorTick().add (history);
@@ -21,17 +22,12 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     detection.useReadouts();
     // Behind the sections, painting only.
     sections.addAndMakeVisible (slab);
-    // Tab's order within: the front row, then the advanced rows.
+    // Tab's order within: the main panel, then the advanced rows.
     int sectionOrder = 0;
-    for (Section* section : std::initializer_list<Section*> { &compressor, &character, &gate })
-    {
-        sections.addAndMakeVisible (*section);
-        section->setExplicitFocusOrder (++sectionOrder);
-    }
-    // Threshold and Ratio are in the Compressor's panel now; the Shape section stays out of view, its Detection Level
-    // ring read by what still asks for it.
-    sections.addChildComponent (shape);
-    for (Section* section : std::initializer_list<Section*> { &compressorDetail, &saturationDetail, &gateDetail, &detection })
+    sections.addAndMakeVisible (main);
+    main.setExplicitFocusOrder (++sectionOrder);
+    // Threshold, Ratio and Comp Follow are in the main panel's Compressor panel.
+    for (Section* section : std::initializer_list<Section*> { &compressorDetail, &saturationDetail, &gate, &gateDetail, &detection })
     {
         sections.addChildComponent (*section);
         section->setExplicitFocusOrder (++sectionOrder);
@@ -53,8 +49,8 @@ PluginEditor::PluginEditor (PluginProcessor& p)
             layOutBody (bodyArea);
         applyViewWindow();
     };
-    // The Compressor's panel slides open within the front row: the row is laid out again each frame.
-    compressor.onWidthChange = [this] {
+    // The Compressor's panel slides open within the main panel: the slab is laid out again each frame.
+    main.onWidthChange = [this] {
         if (! bodyArea.isEmpty())
             layOutBody (bodyArea);
     };
@@ -86,12 +82,12 @@ void PluginEditor::followAdvanced()
         return;
     advancedShown = open;
     footer.advancedToggle().setOpen (open);
-    for (Section* section : std::initializer_list<Section*> { &compressorDetail, &saturationDetail, &gateDetail, &detection })
+    for (Section* section : std::initializer_list<Section*> { &compressorDetail, &saturationDetail, &gate, &gateDetail, &detection })
         section->setVisible (open);
     if (! open)
     {
         detection.letGoOfDetectionAudition();
-        compressor.panel().letGoOfDetectionAudition();
+        main.compressorPanel().letGoOfDetectionAudition();
     }
     if (! bodyArea.isEmpty())
         layOutBody (bodyArea);
@@ -120,7 +116,7 @@ void PluginEditor::show (View view)
     if (! expanded)
     {
         detection.letGoOfDetectionAudition();
-        compressor.panel().letGoOfDetectionAudition();
+        main.compressorPanel().letGoOfDetectionAudition();
     }
 }
 
@@ -151,35 +147,21 @@ std::array<std::pair<juce::Component*, MeterLabel*>, 2> PluginEditor::labelledMe
     return { { { &gainReduction, &compLabel }, { &outputMeter, &outputLabel } } };
 }
 
-std::vector<PluginEditor::GridRow> PluginEditor::sectionGrid()
+std::vector<std::vector<Section*>> PluginEditor::advancedRows()
 {
-    // The front row, Compressor across the first two columns (its panel slides open within it), then a column each; while the advanced rows are open, the details side by side and Detection under them,
-    // each spanning all four.
-    std::vector<GridRow> grid { { { 0, 1, { &compressor } }, { 2, 2, { &character } }, { 3, 3, { &gate } } } };
-    if (advancedShown)
-    {
-        grid.push_back ({ { 0, gridColumns - 1, { &compressorDetail, &saturationDetail, &gateDetail } } });
-        grid.push_back ({ { 0, gridColumns - 1, { &detection } } });
-    }
-    return grid;
+    if (! advancedShown)
+        return {};
+    return { { &compressorDetail, &saturationDetail, &gate, &gateDetail }, { &detection } };
 }
 
-std::vector<Section*> PluginEditor::sectionsOf (const GridRow& row)
+int PluginEditor::slabHeight()
 {
-    std::vector<Section*> sectionsInRow;
-    for (const auto& cell : row)
-        sectionsInRow.insert (sectionsInRow.end(), cell.sections.begin(), cell.sections.end());
-    return sectionsInRow;
-}
-
-int PluginEditor::sectionRowsHeight()
-{
-    // The slab's padding round the rows; the advanced rows over the front row, a gap apart, and the hairline's gap
-    // between them and the front row.
-    const auto grid = sectionGrid();
-    int height = staple::ControlSlab::paddingTop + staple::ControlSlab::paddingBottom;
-    for (size_t row = 0; row < grid.size(); ++row)
-        height += tallestOf (sectionsOf (grid[row])) + (row == 0 ? 0 : row == 1 ? layout::advancedGap : sectionGap);
+    // The bell, the padding round the rows, the advanced rows a gap apart over the main panel with the hairline's gap
+    // between them, and the main panel.
+    int height = slab.bellHeight() + staple::ControlSlab::paddingTop + main.idealHeight() + staple::ControlSlab::paddingBottom;
+    const auto rows = advancedRows();
+    for (size_t row = 0; row < rows.size(); ++row)
+        height += tallestOf (rows[row]) + (row + 1 < rows.size() ? sectionGap : layout::advancedGap);
     return height;
 }
 
@@ -208,7 +190,8 @@ int PluginEditor::extraMinimumHeight()
 {
     if (! advancedShown || bodyArea.isEmpty())
         return 0;
-    const int displayAtMinimum = PluginProcessor::expandedWindow.minimum.y - chromeHeight - layout::gap - sectionRowsHeight();
+    // With the advanced rows open the display ends where the slab's bell starts.
+    const int displayAtMinimum = PluginProcessor::expandedWindow.minimum.y - chromeHeight - (slabHeight() - slab.bellHeight());
     // Rounded up to whole 4 px, so the window's height is whole at every UI Scale (75 %, 125 %, 150 %).
     const int extra = std::max (0, minimumDisplayHeight - displayAtMinimum);
     return (extra + 3) / 4 * 4;
@@ -219,12 +202,32 @@ void PluginEditor::layOutBody (juce::Rectangle<int> area)
     bodyArea = area;
     chromeHeight = std::max (0, content().getHeight() - area.getHeight());
     compactBody.setBounds (area);
-    sections.setBounds (area.removeFromBottom (sectionRowsHeight()));
-    area.removeFromBottom (layout::gap);
+
     const auto meters = labelledMeters();
     const int count = static_cast<int> (meters.size());
-    auto meterArea = area.removeFromRight (count * layout::meterWidth + (count - 1) * layout::gap);
-    area.removeFromRight (layout::gap);
+    const int metersWidth = count * layout::meterWidth + (count - 1) * layout::gap;
+    const int bell = slab.bellHeight();
+    const int height = slabHeight();
+
+    // The slab: with the advanced rows hidden it floats over the display's foot, centred under the display and as wide as
+    // the main panel's row (staple::mainPanel::slabWidth); with them open it spans the body, and the display and meters
+    // end where its bell starts.
+    juce::Rectangle<int> slabBounds;
+    if (advancedShown)
+        slabBounds = area.withTop (area.getBottom() - height);
+    else
+    {
+        const int width = std::min (area.getWidth(), main.idealWidth() + 2 * staple::ControlSlab::paddingSide + staple::mainPanel::extraRoom);
+        const int displayWidth = area.getWidth() - metersWidth - layout::gap;
+        slabBounds = juce::Rectangle<int> (width, height).withCentre ({ area.getX() + displayWidth / 2, 0 }).withY (area.getBottom() - height);
+    }
+    sections.setBounds (slabBounds);
+
+    auto top = advancedShown ? area.withBottom (slabBounds.getY() + bell) : area;
+    auto meterArea = top.removeFromRight (metersWidth);
+    if (advancedShown)
+        meterArea.removeFromBottom (bell + layout::gap);
+    top.removeFromRight (layout::gap);
     // Each meter's label on the line under it: the meters give up only that line.
     auto labelLine = meterArea.removeFromBottom (MeterLabel::lineHeight);
     for (auto& [meter, label] : meters)
@@ -234,28 +237,27 @@ void PluginEditor::layOutBody (juce::Rectangle<int> area)
         meterArea.removeFromLeft (layout::gap);
         labelLine.removeFromLeft (layout::gap);
     }
-    displaySlot.setBounds (area);
+    // The slab floats over the display: it comes after it among the content's children.
+    displaySlot.setBounds (top);
 
-    // The sections on one slab across the body's width: the advanced rows on top while they show, a hairline, then
-    // the front row at the slab's foot, each row centred with its groups evenly apart, as every plugin lays out its
-    // control row (plugkit's design-system README).
+    // On the slab: the advanced rows on top while they show, a hairline, then the main panel at its foot.
     slab.setBounds (sections.getLocalBounds());
     auto rows = sections.getLocalBounds()
-                    .withTrimmedTop (staple::ControlSlab::paddingTop)
+                    .withTrimmedTop (bell + staple::ControlSlab::paddingTop)
                     .withTrimmedBottom (staple::ControlSlab::paddingBottom)
                     .reduced (staple::ControlSlab::paddingSide, 0);
     std::vector<juce::Rectangle<int>> dividers;
-    const auto grid = sectionGrid();
-    for (size_t row = 1; row < grid.size(); ++row)
+    const auto advanced = advancedRows();
+    for (size_t row = 0; row < advanced.size(); ++row)
     {
-        const auto inRow = sectionsOf (grid[row]);
-        spreadRow (inRow, rows.removeFromTop (tallestOf (inRow)), dividers);
-        rows.removeFromTop (row + 1 < grid.size() ? sectionGap : layout::advancedGap);
-        if (row + 1 == grid.size())
+        spreadRow (advanced[row], rows.removeFromTop (tallestOf (advanced[row])), dividers);
+        rows.removeFromTop (row + 1 < advanced.size() ? sectionGap : layout::advancedGap);
+        if (row + 1 == advanced.size())
             dividers.push_back ({ rows.getX(), rows.getY() - layout::advancedGap / 2, rows.getWidth(), 1 });
     }
-    const auto front = sectionsOf (grid.front());
-    spreadRow (front, rows.withHeight (tallestOf (front)), dividers);
+    main.setBounds (rows.withHeight (main.idealHeight()));
+    for (const auto& line : main.dividers())
+        dividers.push_back (line + main.getPosition());
     slab.setDividers (std::move (dividers));
 }
 

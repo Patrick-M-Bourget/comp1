@@ -17,10 +17,14 @@ namespace comp1
 
 // The Compressor's slide-out panel, the suite's (staple::SlideOutPanel, eq1's dynamics section), opened by the » beside
 // Comp: Threshold as the fader at its left, over the Detection Level; at the column's top Detection Source (lit while
-// External) and the held Detection Audition; the Follows Comp pill under them; and Ratio and Knee as its two small
+// External) and the held Detection Audition; the Follow pill (Comp Follow) under them; and Ratio and Knee as its two small
 // knobs ("R", "K"). Threshold and Ratio are attached on ADR 0004's terms (CompFollowAttachment): grabbing either while
 // Comp Follow is on stops following, and while following they show the followed values; the pill turns Comp Follow on
-// through followComp() and off through stopFollowingComp(), as the Shape section's did.
+// through followComp() and off through stopFollowingComp().
+//
+// The panel itself (panel()) is placed by whatever holds it: the main panel's hero row (staple::HeroRow), which opens it
+// beside Comp. This component holds its controls and their attachments, out of view, and follows the processor on the
+// editor's tick while it is in the editor.
 class CompressorPanel final : public juce::Component, private LevelHistory::Subscriber, private plugkit::ui::EditorTick::Client
 {
 public:
@@ -36,8 +40,6 @@ public:
     staple::IconButton& detectionAudition() { return audition; }
     // Lets go of Detection Audition if this panel's button holds it.
     void letGoOfDetectionAudition();
-
-    void resized() override;
 
 private:
     void levelsRead (std::span<const LevelRecord> records) override;

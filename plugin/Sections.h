@@ -29,106 +29,25 @@ inline constexpr float hero = staple::tokens::knob::hero, large = staple::tokens
 
 // Comp's knob, diameter across (large unless given) and labelled "Comp", added to section where place puts it and
 // attached through attachment, a CompFollowAttachment (ADR 0004): grabbing it while Comp Follow is off follows
-// (followComp), with the edit that follows as one undo step. What the Compact View's Comp and the Compressor
-// section's are.
+// (followComp), with the edit that follows as one undo step. What the Compact View's Comp is.
 ControlSection::KnobControl& addCompKnob (ControlSection& section,
                                           PluginProcessor& processor,
                                           std::optional<CompFollowAttachment>& attachment,
                                           ControlSection::Place place = ControlSection::Place::ownColumn,
                                           float diameter = knobSize::large);
 
-// The Expanded View's sections, in the suite's readout look (ControlSection::useReadouts). The front row, in signal
-// order: Compressor, Shape, Character and Gate, the controls used most; under it, while Show advanced is open
-// (PluginProcessor::advancedOpen), Compressor Detail, Gate Detail and Saturation Detail, and the Detection section.
-// Each host parameter has one control among them, or in the footer's popovers.
-
-// Compressor: Comp, its value a hero's, then Attack, and Release with the Auto Release pill ("Auto") over it, the three
-// main knobs. Comp is attached through a CompFollowAttachment (addCompKnob): grabbing it while Comp Follow is off
-// follows; while Comp Follow is off its value reads "Manual", as Threshold and Ratio set it.
-//
-// The » beside Comp's name slides the Compressor's panel open between Comp and Attack (CompressorPanel, the suite's
-// slide-out panel, as eq1's » opens a Band's dynamics): Threshold over the Detection Level, Detection Source and
-// Detection Audition, Follows Comp, Ratio and Knee. The chevron turns half a turn and lights while open; Attack and
-// Release move aside as it slides, and the section's width (idealWidth) follows the slide, so onWidthChange asks the
-// editor to lay the row out again. Closing lets go of Detection Audition. Whether it is open is the editor's alone,
-// closed for a new editor.
-class CompressorSection final : public ControlSection
-{
-public:
-    CompressorSection (PluginProcessor& processor, LevelHistory& history);
-    ~CompressorSection() override;
-    staple::KnobReadout readoutOf (const KnobControl& control) const override;
-
-    CompressorPanel& panel() { return *compressorPanel; }
-    staple::IconButton& panelToggle() { return chevron; }
-    bool isPanelOpen() const { return slide.target() > 0.0f; }
-    // Opens or closes the panel, sliding there if animate.
-    void showPanel (bool open, bool animate);
-
-    // Called as the width changes, each frame of the slide.
-    std::function<void()> onWidthChange;
-
-    int idealWidth() const override;
-    void resized() override;
-
-    // The room the open panel takes between Comp and Attack: its width and a gap each side.
-    static constexpr int panelGap = 10;
-    static int openPanelWidth() { return staple::tokens::slideOut::width + 2 * panelGap; }
-
-private:
-    PluginProcessor& processor;
-    KnobControl* comp = nullptr;
-    std::optional<CompFollowAttachment> compAttachment;
-    staple::IconButton chevron { "Compressor Panel", staple::Icon::dynamicsOpen };
-    std::unique_ptr<CompressorPanel> compressorPanel;
-    staple::Tween slide { staple::tokens::motion::dur3Ms, 0.0f };
-};
-
-// Shape: Threshold (with the Detection Level ring) and Ratio, with the Comp Follow pill ("Follows Comp") over Ratio,
-// on ADR 0004's terms:
-// - Threshold and Ratio are attached through CompFollowAttachment: grabbing either while Comp Follow is on stops
-//   following (stopFollowingComp), with the edit that follows as one undo step; while following they show the followed
-//   values.
-// - The pill turns Comp Follow on through followComp() and off through stopFollowingComp(), never by writing it alone,
-//   and shows the parameter, followed on the tick.
-class ShapeSection final : public ControlSection
-{
-public:
-    ShapeSection (PluginProcessor& processor, LevelHistory& history);
-    ~ShapeSection() override;
-
-    LevelRing& detectionLevelRing() { return *ring; }
-
-private:
-    void follow() override;
-    bool following() const;
-
-    PluginProcessor& processor;
-    KnobControl *threshold = nullptr, *ratio = nullptr;
-    staple::PillButton* compFollow = nullptr;
-    std::unique_ptr<LevelRing> ring;
-    std::optional<CompFollowAttachment> thresholdAttachment, ratioAttachment;
-};
-
-// Character: Colour, then Drive with the Saturation power switch over it; Drive reads "Off", dimmed, while Saturation
-// is off.
-class CharacterSection final : public ControlSection
-{
-public:
-    explicit CharacterSection (PluginProcessor& processor);
-    staple::KnobReadout readoutOf (const KnobControl& control) const override;
-
-private:
-    PluginProcessor& processor;
-    const KnobControl* drive = nullptr;
-};
+// The Expanded View's advanced sections, in the suite's readout look (ControlSection::useReadouts), which show while
+// the footer's Advanced has them open (PluginProcessor::advancedOpen): Compressor Detail, Saturation Detail, the Gate and
+// Gate Detail side by side, and the Detection section under them. The controls used most are the main panel's
+// (MainPanel.h), Threshold, Ratio and Comp Follow in its Compressor panel (CompressorPanel.h). Each host parameter has
+// one control among them, or in the footer's popovers.
 
 // Gate: the Gate's power switch over Gate Threshold, which reads "Off", dimmed, while the Gate is off.
 class GateSection final : public ControlSection
 {
 public:
     explicit GateSection (PluginProcessor& processor);
-    staple::KnobReadout readoutOf (const KnobControl& control) const override;
+    KnobWords wordsOf (const KnobControl& control, double plain) const override;
 
 private:
     PluginProcessor& processor;

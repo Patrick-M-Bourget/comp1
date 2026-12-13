@@ -104,8 +104,8 @@ void Footer::tick (double)
 
 void Footer::showSwitchFor (View shown)
 {
-    // The Expanded View has Saturation's controls in its Character section and Saturation Detail, so its readout is the
-    // Compact View's alone.
+    // The Expanded View has Saturation's controls in its main panel (Drive and its switch) and Saturation Detail, so its
+    // readout is the Compact View's alone.
     // The Advanced toggle opens the Expanded View's advanced rows, so it is that view's alone.
     if (const bool compact = shown == View::compact; saturationItem.isVisible() != compact || advanced.isVisible() == compact)
     {

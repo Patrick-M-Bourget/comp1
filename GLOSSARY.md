@@ -258,7 +258,7 @@ The footer's reading of Output Gain plus Auto Gain's estimate while Auto Gain is
 _Avoid_: Output display, gain readout
 
 **Saturation readout**:
-The footer's reading of Drive, "SAT +6 dB", dimmed while Saturation is off or Global Bypass on, in both views, left of the Output readout; short of room, once the Stereo readout has shrunk, it shows only "SAT". A click opens the Saturation popover, which holds Saturation's on switch, Saturation Position and Drive. The Expanded View's body has no Saturation controls: its Character section holds Colour alone.
+The footer's reading of Drive, "SAT +6 dB", dimmed while Saturation is off or Global Bypass on, in both views, left of the Output readout; short of room, once the Stereo readout has shrunk, it shows only "SAT". A click opens the Saturation popover, which holds Saturation's on switch, Saturation Position and Drive. The Expanded View shows Drive and Saturation's on switch in its main panel, beside Colour.
 _Avoid_: Drive readout, SAT chip
 
 **Stereo readout**:

@@ -40,6 +40,7 @@ target_sources(comp1 PRIVATE
     Footer.cpp
     HeroComp.cpp
     InsetEdit.cpp
+    MainPanel.cpp
     OutputPopover.cpp
     Parameters.cpp
     PluginEditor.cpp

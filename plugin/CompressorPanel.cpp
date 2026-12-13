@@ -15,7 +15,7 @@ namespace colour = staple::tokens::colour;
 
 CompressorPanel::CompressorPanel (PluginProcessor& p, LevelHistory& h)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)), processor (p), history (h),
-      slideOut (parameterRanges::threshold.low, parameterRanges::threshold.high, "Ratio", "R", "Knee", "K"), follows ("Follows Comp"),
+      slideOut (parameterRanges::threshold.low, parameterRanges::threshold.high, "Ratio", "R", "Knee", "K"), follows ("Follow"),
       detectionLevel (plugkit::levelFloorDb)
 {
     auto& state = processor.parameterState();
@@ -24,7 +24,7 @@ CompressorPanel::CompressorPanel (PluginProcessor& p, LevelHistory& h)
 
     // Threshold, over the Detection Level.
     auto& fader = slideOut.threshold();
-    fader.setTitle (parameter (parameters::thresholdId).getName (100));
+    controls::describe (fader, parameter (parameters::thresholdId));
     fader.readLevel = [this] { return detectionLevel; };
     thresholdAttachment.emplace (fader, parameter (parameters::thresholdId), edits, [this] { processor.stopFollowingComp(); },
                                  [this]() -> std::optional<double> {
@@ -77,7 +77,7 @@ CompressorPanel::CompressorPanel (PluginProcessor& p, LevelHistory& h)
         processor.setDetectionAudition (down);
     };
 
-    // Follows Comp: on through followComp(), off through stopFollowingComp(), never written alone (ADR 0004).
+    // Follow (Comp Follow, its label short enough to draw whole across the column): on through followComp(), off through stopFollowingComp(), never written alone (ADR 0004).
     follows.setTitle (parameter (parameters::compFollowId).getName (100));
     follows.setClickingTogglesState (false);
     follows.onClick = [this] {
@@ -90,9 +90,7 @@ CompressorPanel::CompressorPanel (PluginProcessor& p, LevelHistory& h)
 
     slideOut.setIcons (&source, &audition);
     slideOut.setMiddle (&follows);
-    addAndMakeVisible (slideOut);
     tick (0.0);
-    setSize (slideOut.getWidth(), slideOut.getHeight());
 }
 
 CompressorPanel::~CompressorPanel()
@@ -128,12 +126,6 @@ void CompressorPanel::tick (double)
     // A restore, or the Detection section, may have let go of Detection Audition.
     if (holdingAudition && ! processor.detectionAudition())
         letGoOfDetectionAudition();
-}
-
-void CompressorPanel::resized()
-{
-    // Laid out at its full size; while it slides open or closed its own bounds clip it.
-    slideOut.setBounds (0, 0, staple::tokens::slideOut::width, staple::tokens::slideOut::height);
 }
 
 } // namespace comp1

@@ -32,156 +32,6 @@ ControlSection::KnobControl& addCompKnob (ControlSection& section, PluginProcess
     return comp;
 }
 
-CompressorSection::CompressorSection (PluginProcessor& p, LevelHistory& history) : ControlSection ("Compressor", p), processor (p)
-{
-    comp = &addCompKnob (*this, processor, compAttachment);
-    comp->hero = true;
-    comp->hint = "How much it squeezes";
-    // The » and the panel come next in Tab's order, before Attack.
-    chevron.setTooltip ("Threshold, Ratio and Knee");
-    chevron.setIconSize (14.0f);
-    chevron.setRestColour (staple::tokens::colour::text3);
-    chevron.onClick = [this] { showPanel (! isPanelOpen(), true); };
-    addSelfPlaced (chevron);
-    compressorPanel = std::make_unique<CompressorPanel> (processor, history);
-    addSelfPlaced (*compressorPanel);
-    addKnob (parameters::attackId, knobSize::medium, "Attack").hint = "How fast it grabs";
-    addPill (parameters::autoReleaseId, "Auto", true);
-    addKnob (parameters::releaseId, knobSize::medium, "Release", Place::underStack).hint = "How fast it lets go";
-    useReadouts();
-
-    slide.apply = [this] (float) {
-        compressorPanel->setVisible (slide.value() > 0.0f || slide.target() > 0.0f);
-        chevron.setIconRotation (slide.value() * juce::MathConstants<float>::pi);
-        resized();
-        repaint();
-        if (onWidthChange != nullptr)
-            onWidthChange();
-    };
-    showPanel (false, false);
-}
-
-CompressorSection::~CompressorSection()
-{
-    slide.apply = nullptr;
-}
-
-void CompressorSection::showPanel (bool open, bool animate)
-{
-    if (! open)
-        compressorPanel->letGoOfDetectionAudition();
-    chevron.setRestColour (open ? staple::tokens::colour::text1 : staple::tokens::colour::text3);
-    chevron.setToggleState (open, juce::dontSendNotification);
-    if (open)
-        compressorPanel->setVisible (true);
-    if (animate)
-        slide.towards (open ? 1.0f : 0.0f);
-    else
-    {
-        slide.jump (open ? 1.0f : 0.0f);
-        if (slide.apply != nullptr)
-            slide.apply (slide.value());
-    }
-}
-
-int CompressorSection::idealWidth() const
-{
-    return ControlSection::idealWidth() + juce::roundToInt (slide.value() * static_cast<float> (openPanelWidth()));
-}
-
-void CompressorSection::resized()
-{
-    ControlSection::resized();
-    // The panel opens between Comp's column and Attack's: everything right of the midpoint between their faces moves
-    // aside by the panel's share of the slide.
-    const auto compCentre = comp->knob.getBounds().getCentre();
-    const auto& attack = knobControls()[1]->knob;
-    const int split = (compCentre.x + attack.getBounds().getCentreX()) / 2;
-    const int shift = juce::roundToInt (slide.value() * static_cast<float> (openPanelWidth()));
-    for (auto* child : getChildren())
-        if (child != compressorPanel.get() && child != &chevron && child->getBounds().getCentreX() > split)
-            child->setTopLeftPosition (child->getX() + shift, child->getY());
-    // The panel, its full height centred on Comp's face, its width growing from the left as it slides.
-    const int height = staple::tokens::slideOut::height;
-    compressorPanel->setBounds (split + panelGap, compCentre.y - height / 2,
-                                std::max (0, shift - 2 * panelGap), height);
-    // The » beside Comp's name, over the face's right edge.
-    const int side = staple::tokens::slideOut::icon;
-    const int faceRadius = juce::roundToInt (comp->knob.getDiameter() / 2.0f);
-    chevron.setBounds (compCentre.x + faceRadius - side / 2, compCentre.y - faceRadius - readoutGap - readoutLabelHeight + (readoutLabelHeight - side) / 2,
-                       side, side);
-}
-
-staple::KnobReadout CompressorSection::readoutOf (const KnobControl& control) const
-{
-    auto readout = ControlSection::readoutOf (control);
-    if (&control == comp && ! isOn (processor, parameters::compFollowId))
-        readout.value = "Manual";
-    return readout;
-}
-
-ShapeSection::ShapeSection (PluginProcessor& p, LevelHistory& history) : ControlSection ("Shape", p), processor (p)
-{
-    threshold = &addKnob (parameters::thresholdId, knobSize::large, "Threshold", Place::ownColumn, false);
-    threshold->hint = "Where it starts";
-    compFollow = &addPill (parameters::compFollowId, "Follows Comp", true, false);
-    ratio = &addKnob (parameters::ratioId, knobSize::medium, "Ratio", Place::underStack, false);
-    ratio->hint = "How hard";
-
-    ring = std::make_unique<LevelRing> (threshold->knob, threshold->parameter, history, LevelRing::detectionLevel());
-    threshold->setRing (ring->handler());
-
-    auto& edits = processor.session().editHistory();
-    thresholdAttachment.emplace (threshold->knob, threshold->parameter, edits, [this] { processor.stopFollowingComp(); }, [this]() -> std::optional<double> {
-        return following() ? std::optional (processor.followedThresholdDb()) : std::nullopt;
-    });
-    ratioAttachment.emplace (ratio->knob, ratio->parameter, edits, [this] { processor.stopFollowingComp(); }, [this]() -> std::optional<double> {
-        return following() ? std::optional (processor.followedRatio()) : std::nullopt;
-    });
-
-    compFollow->setClickingTogglesState (false);
-    compFollow->onClick = [this] {
-        if (following())
-            processor.stopFollowingComp();
-        else
-            processor.followComp();
-        follow();
-    };
-    follow();
-    useReadouts();
-}
-
-ShapeSection::~ShapeSection()
-{
-    // Before the knobs the ring is drawn in go.
-    threshold->knob.setRing (nullptr);
-}
-
-bool ShapeSection::following() const { return isOn (processor, parameters::compFollowId); }
-
-void ShapeSection::follow() { compFollow->setToggleState (following(), juce::dontSendNotification); }
-
-CharacterSection::CharacterSection (PluginProcessor& p) : ControlSection ("Character", p), processor (p)
-{
-    addKnob (parameters::colourId, knobSize::medium, "Colour").hint = "Its own grit";
-    addPower (parameters::saturationId, true);
-    auto& driveKnob = addKnob (parameters::driveId, knobSize::medium, "Drive", Place::underStack);
-    driveKnob.hint = "Saturation";
-    drive = &driveKnob;
-    useReadouts();
-}
-
-staple::KnobReadout CharacterSection::readoutOf (const KnobControl& control) const
-{
-    auto readout = ControlSection::readoutOf (control);
-    if (&control == drive && ! isOn (processor, parameters::saturationId))
-    {
-        readout.value = "Off";
-        readout.live = false;
-    }
-    return readout;
-}
-
 GateSection::GateSection (PluginProcessor& p) : ControlSection ("Gate", p), processor (p)
 {
     addPower (parameters::gateId, true);
@@ -189,15 +39,11 @@ GateSection::GateSection (PluginProcessor& p) : ControlSection ("Gate", p), proc
     useReadouts();
 }
 
-staple::KnobReadout GateSection::readoutOf (const KnobControl& control) const
+ControlSection::KnobWords GateSection::wordsOf (const KnobControl& control, double plain) const
 {
-    auto readout = ControlSection::readoutOf (control);
     if (! isOn (processor, parameters::gateId))
-    {
-        readout.value = "Off";
-        readout.live = false;
-    }
-    return readout;
+        return { "Off", false };
+    return ControlSection::wordsOf (control, plain);
 }
 
 CompressorDetailSection::CompressorDetailSection (PluginProcessor& p) : ControlSection ("Compressor Detail", p)

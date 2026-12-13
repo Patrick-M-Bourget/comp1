@@ -1,8 +1,9 @@
-// The Expanded View's Gain Reduction meter and its display's State Light and Limit light, the Detection Level ring on
-// Threshold and the Ceiling ring, which read the editor's level history.
+// The Expanded View's Gain Reduction meter and its display's State Light and Limit light, the Detection Level in
+// Threshold's fader and the Ceiling ring, which read the editor's level history.
 
 #include "Measure.h"
 #include "Playing.h"
+#include "plugkit/OutputLevel.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -163,26 +164,16 @@ TEST_CASE ("With no audio the State Light reads Listening, and under Global Bypa
     CHECK (host.display().stateText() == "Bypassed");
 }
 
-TEST_CASE ("The Detection Level ring fills Threshold's lane to the Detection Level on Threshold's scale, and falls at 20 dB/s after")
+TEST_CASE ("Threshold's fader, in the Compressor's panel, fills its track to the Detection Level, and falls at 20 dB/s after")
 {
     Playing host;
-    CHECK (host.ring().shownDb() == -60.0);
+    auto& fader = host.threshold();
+    CHECK (host.detectionLevelShown() == plugkit::levelFloorDb);
     host.playFor (0.3, sine (std::pow (10.0, -12.0 / 20.0)));
-    CHECK (host.keepPlayingUntil (sine (std::pow (10.0, -12.0 / 20.0)), [&] { return std::abs (host.ring().shownDb() + 12.0) <= 0.5; }));
-    checkFallsAt20DbPerSecond (host, [&] { return host.ring().shownDb(); }, -60.0);
-
-    // Display only: a press on the lane leaves Threshold where it was, and its tooltip lines are empty.
-    auto& knob = host.knob ("Threshold");
-    const float threshold = host.value (parameters::thresholdId);
-    const auto onLane = knob.getFaceCentre().translated (0.0f, -(knob.getFaceRadius() + staple::tokens::knob::ringOffset));
-    REQUIRE (knob.isOnRing (onLane));
-    const auto mods = juce::ModifierKeys::leftButtonModifier;
-    knob.mouseDown (harness::mouseEvent (knob, onLane, mods));
-    knob.mouseDrag (harness::mouseEvent (knob, onLane.translated (0.0f, -40.0f), mods, onLane));
-    knob.mouseUp (harness::mouseEvent (knob, onLane.translated (0.0f, -40.0f), {}, onLane));
-    CHECK (host.value (parameters::thresholdId) == threshold);
-    CHECK (host.ring().ringTitle().isEmpty());
-    CHECK (host.ring().ringValue().isEmpty());
+    CHECK (host.keepPlayingUntil (sine (std::pow (10.0, -12.0 / 20.0)), [&] { return std::abs (host.detectionLevelShown() + 12.0) <= 0.5; }));
+    // The fill reaches the thumb's place for the Threshold that equals it.
+    CHECK_THAT (fader.levelTopY (host.detectionLevelShown()), WithinAbs (fader.thumbCentreY (host.detectionLevelShown()), 1.0));
+    checkFallsAt20DbPerSecond (host, [&] { return host.detectionLevelShown(); }, plugkit::levelFloorDb);
 }
 
 TEST_CASE ("The Ceiling ring, in the output popover, fills Ceiling's lane down from its top by the Limiter's Gain Reduction, on Ceiling's scale, and falls at 20 dB/s after")
@@ -227,10 +218,11 @@ TEST_CASE ("With the Limiter off the Ceiling ring stays empty and repaints nothi
     host.knob ("Ceiling").setCachedComponentImage (nullptr);
 }
 
-TEST_CASE ("With Detection Source External and no Sidechain, the Detection Level ring stays at the floor")
+TEST_CASE ("With Detection Source External and no Sidechain, Threshold's fader shows no Detection Level")
 {
     Playing host;
     host.edit (parameters::detectionSourceId, 1.0f);
+    host.threshold();
     host.playFor (0.3, sine (0.5));
-    CHECK (host.ring().shownDb() == -60.0);
+    CHECK (host.detectionLevelShown() == plugkit::levelFloorDb);
 }

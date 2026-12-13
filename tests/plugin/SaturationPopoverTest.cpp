@@ -201,7 +201,7 @@ TEST_CASE ("A pick from the Saturation Position menu, a window of its own, leave
     CHECK (popover.isOpen());
 }
 
-TEST_CASE ("The Expanded View's Character section holds Colour, the Saturation switch and Drive, Drive reading Off, dimmed, while Saturation is off; Saturation Position is in Saturation Detail, in the advanced rows; the footer has no Saturation readout")
+TEST_CASE ("The Expanded View's main panel holds Colour, Drive and the Saturation switch, Drive reading Off, dimmed, while Saturation is off; Saturation Position is in Saturation Detail, in the advanced rows; the footer has no Saturation readout")
 {
     host::EditorHost host;
     const auto named = [&host] (const juce::String& name) {
@@ -213,24 +213,22 @@ TEST_CASE ("The Expanded View's Character section holds Colour, the Saturation s
             titles.add (c->getTitle());
         return titles;
     };
-    REQUIRE (named ("Character").size() == 1);
-    CHECK (titlesIn (*named ("Character").front()) == juce::StringArray { "Colour", "Saturation", "Drive" });
+    auto& main = host.expandedView().mainPanel();
+    CHECK (main.colourKnob().isShowing());
+    CHECK (main.driveKnob().isShowing());
+    CHECK (main.saturationSwitch().isShowing());
+    CHECK (main.saturationSwitch().getTitle() == "Saturation");
     CHECK (named ("Saturation Detail").empty());
-    auto& character = dynamic_cast<comp1::CharacterSection&> (*named ("Character").front());
-    const auto driveReadout = [&] {
-        for (const auto& control : character.knobControls())
-            if (control->parameter.getParameterID() == comp1::parameters::driveId)
-                return character.readoutOf (*control);
-        FAIL ("No Drive knob");
-        return staple::KnobReadout {};
-    };
+    auto& drive = main.driveKnob();
     host.edit (comp1::parameters::saturationId, 1.0f);
     host.edit (comp1::parameters::driveId, 6.0f);
-    CHECK (driveReadout().value == "+6.0 dB");
-    CHECK (driveReadout().live);
+    CHECK (drive.valueText() == "+6.0 dB");
+    CHECK_FALSE (drive.off());
+    CHECK (main.saturationSwitch().getToggleState());
     host.edit (comp1::parameters::saturationId, 0.0f);
-    CHECK (driveReadout().value == "Off");
-    CHECK_FALSE (driveReadout().live);
+    CHECK (drive.valueText() == "Off");
+    CHECK (drive.off());
+    CHECK_FALSE (main.saturationSwitch().getToggleState());
     CHECK (host.findAll<comp1::SaturationItem> ([] (comp1::SaturationItem& item) { return item.isShowing(); }).empty());
 
     host::EditorHost::click (host.expandedView().advancedToggle());
