@@ -5,7 +5,7 @@
 
 #include "comp1/AutoGain.h"
 #include "comp1/Latency.h"
-#include "plugkit/ui/SetTogether.h"
+#include "plugkit/ui/EditHistory.h"
 
 #include <algorithm>
 #include <utility>
@@ -114,8 +114,8 @@ std::vector<std::pair<juce::String, float>> styleWrites (Style style, const Sett
     };
 }
 
-// writes as one undo step inside gestures, as the editor's own edits are: one transaction around them, so the edit is
-// one step however the host orders the gestures, and one step with the editor's own when it holds a transaction too.
+// writes as one undo step, as the editor's own edits are: plugkit's EditHistory::setAsOneEdit, with each write's
+// parameter looked up by its ID and its plain value converted.
 void setAsOneEdit (juce::AudioProcessorValueTreeState& parameters,
                    plugkit::ui::EditHistory& history,
                    const std::vector<std::pair<juce::String, float>>& writes)
@@ -126,9 +126,7 @@ void setAsOneEdit (juce::AudioProcessorValueTreeState& parameters,
         auto* parameter = parameters.getParameter (id);
         values.push_back ({ parameter, parameter->convertTo0to1 (plain) });
     }
-    history.beginTransaction();
-    plugkit::ui::setTogether (values);
-    history.endTransaction();
+    history.setAsOneEdit (values);
 }
 
 // Each Factory Preset's group in the Preset browser (Factory/Group) and its one-line Try note, shown under the

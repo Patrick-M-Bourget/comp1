@@ -56,7 +56,7 @@ inline TransferCurveGraph makeTransferCurveGraph (PluginProcessor& processor, Le
                  };
                  return "Threshold " + spoken (parameters::thresholdId, drawn.thresholdDb) + ", Ratio "
                         + spoken (parameters::ratioId, drawn.inverseRatio <= 0.0 ? std::numeric_limits<double>::infinity() : 1.0 / drawn.inverseRatio)
-                        + ", Knee " + plugkit::ui::valueText::signedDb (drawn.kneeDb, { .plus = false });
+                        + ", Knee " + plugkit::ui::valueText::signedDb (drawn.kneeDb, { .decimals = 1, .plus = false });
              } };
 }
 
