@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CompFollowAttachment.h"
+#include "CompressorPanel.h"
 #include "Controls.h"
 #include "LevelHistory.h"
 #include "LevelRing.h"
@@ -41,19 +42,46 @@ ControlSection::KnobControl& addCompKnob (ControlSection& section,
 // (PluginProcessor::advancedOpen), Compressor Detail, Gate Detail and Saturation Detail, and the Detection section.
 // Each host parameter has one control among them, or in the footer's popovers.
 
-// Compressor: Comp, its value a hero's, then Attack, and Release with the Auto Release pill ("Auto") over it. Comp is
-// attached through a CompFollowAttachment (addCompKnob): grabbing it while Comp Follow is off follows; while Comp
-// Follow is off its value reads "Manual", as Threshold and Ratio set it.
+// Compressor: Comp, its value a hero's, then Attack, and Release with the Auto Release pill ("Auto") over it, the three
+// main knobs. Comp is attached through a CompFollowAttachment (addCompKnob): grabbing it while Comp Follow is off
+// follows; while Comp Follow is off its value reads "Manual", as Threshold and Ratio set it.
+//
+// The » beside Comp's name slides the Compressor's panel open between Comp and Attack (CompressorPanel, the suite's
+// slide-out panel, as eq1's » opens a Band's dynamics): Threshold over the Detection Level, Detection Source and
+// Detection Audition, Follows Comp, Ratio and Knee. The chevron turns half a turn and lights while open; Attack and
+// Release move aside as it slides, and the section's width (idealWidth) follows the slide, so onWidthChange asks the
+// editor to lay the row out again. Closing lets go of Detection Audition. Whether it is open is the editor's alone,
+// closed for a new editor.
 class CompressorSection final : public ControlSection
 {
 public:
-    explicit CompressorSection (PluginProcessor& processor);
+    CompressorSection (PluginProcessor& processor, LevelHistory& history);
+    ~CompressorSection() override;
     staple::KnobReadout readoutOf (const KnobControl& control) const override;
+
+    CompressorPanel& panel() { return *compressorPanel; }
+    staple::IconButton& panelToggle() { return chevron; }
+    bool isPanelOpen() const { return slide.target() > 0.0f; }
+    // Opens or closes the panel, sliding there if animate.
+    void showPanel (bool open, bool animate);
+
+    // Called as the width changes, each frame of the slide.
+    std::function<void()> onWidthChange;
+
+    int idealWidth() const override;
+    void resized() override;
+
+    // The room the open panel takes between Comp and Attack: its width and a gap each side.
+    static constexpr int panelGap = 10;
+    static int openPanelWidth() { return staple::tokens::slideOut::width + 2 * panelGap; }
 
 private:
     PluginProcessor& processor;
     KnobControl* comp = nullptr;
     std::optional<CompFollowAttachment> compAttachment;
+    staple::IconButton chevron { "Compressor Panel", staple::Icon::dynamicsOpen };
+    std::unique_ptr<CompressorPanel> compressorPanel;
+    staple::Tween slide { staple::tokens::motion::dur3Ms, 0.0f };
 };
 
 // Shape: Threshold (with the Detection Level ring) and Ratio, with the Comp Follow pill ("Follows Comp") over Ratio,
@@ -106,7 +134,7 @@ private:
     PluginProcessor& processor;
 };
 
-// Compressor Detail, under Show advanced: Knee, Hold and Range.
+// Compressor Detail, under Show advanced: Hold and Range (Knee is in the Compressor's panel).
 struct CompressorDetailSection final : ControlSection
 {
     explicit CompressorDetailSection (PluginProcessor& processor);

@@ -13,7 +13,7 @@ namespace layout = staple::tokens::layout;
 
 PluginEditor::PluginEditor (PluginProcessor& p)
     : EditorShell (p, p.session(), { "comp1", parameters::globalBypassId }), history (*this, p), displaySlot (p, history),
-      outputMeter (p), compressor (p), shape (p, history), character (p), gate (p), compressorDetail (p), saturationDetail (p),
+      outputMeter (p), compressor (p, history), shape (p, history), character (p), gate (p), compressorDetail (p), saturationDetail (p),
       gateDetail (p), detection (p), footer (p, history), compactBody (p, history)
 {
     editorTick().add (history);
@@ -23,11 +23,14 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     sections.addAndMakeVisible (slab);
     // Tab's order within: the front row, then the advanced rows.
     int sectionOrder = 0;
-    for (Section* section : std::initializer_list<Section*> { &compressor, &shape, &character, &gate })
+    for (Section* section : std::initializer_list<Section*> { &compressor, &character, &gate })
     {
         sections.addAndMakeVisible (*section);
         section->setExplicitFocusOrder (++sectionOrder);
     }
+    // Threshold and Ratio are in the Compressor's panel now; the Shape section stays out of view, its Detection Level
+    // ring read by what still asks for it.
+    sections.addChildComponent (shape);
     for (Section* section : std::initializer_list<Section*> { &compressorDetail, &saturationDetail, &gateDetail, &detection })
     {
         sections.addChildComponent (*section);
@@ -49,6 +52,11 @@ PluginEditor::PluginEditor (PluginProcessor& p)
         if (! bodyArea.isEmpty())
             layOutBody (bodyArea);
         applyViewWindow();
+    };
+    // The Compressor's panel slides open within the front row: the row is laid out again each frame.
+    compressor.onWidthChange = [this] {
+        if (! bodyArea.isEmpty())
+            layOutBody (bodyArea);
     };
     footer.uiScaleMenu().onPicked = [this] (int) {
         applyUiScale();
@@ -81,7 +89,10 @@ void PluginEditor::followAdvanced()
     for (Section* section : std::initializer_list<Section*> { &compressorDetail, &saturationDetail, &gateDetail, &detection })
         section->setVisible (open);
     if (! open)
+    {
         detection.letGoOfDetectionAudition();
+        compressor.panel().letGoOfDetectionAudition();
+    }
     if (! bodyArea.isEmpty())
         layOutBody (bodyArea);
     applyViewWindow();
@@ -107,7 +118,10 @@ void PluginEditor::show (View view)
     compactBody.setVisible (! expanded);
     footer.showSwitchFor (view);
     if (! expanded)
+    {
         detection.letGoOfDetectionAudition();
+        compressor.panel().letGoOfDetectionAudition();
+    }
 }
 
 void PluginEditor::applyViewWindow()
@@ -139,9 +153,9 @@ std::array<std::pair<juce::Component*, MeterLabel*>, 2> PluginEditor::labelledMe
 
 std::vector<PluginEditor::GridRow> PluginEditor::sectionGrid()
 {
-    // The front row, a column each; while the advanced rows are open, the details side by side and Detection under them,
+    // The front row, Compressor across the first two columns (its panel slides open within it), then a column each; while the advanced rows are open, the details side by side and Detection under them,
     // each spanning all four.
-    std::vector<GridRow> grid { { { 0, 0, { &compressor } }, { 1, 1, { &shape } }, { 2, 2, { &character } }, { 3, 3, { &gate } } } };
+    std::vector<GridRow> grid { { { 0, 1, { &compressor } }, { 2, 2, { &character } }, { 3, 3, { &gate } } } };
     if (advancedShown)
     {
         grid.push_back ({ { 0, gridColumns - 1, { &compressorDetail, &saturationDetail, &gateDetail } } });

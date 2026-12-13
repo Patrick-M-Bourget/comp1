@@ -32,15 +32,84 @@ ControlSection::KnobControl& addCompKnob (ControlSection& section, PluginProcess
     return comp;
 }
 
-CompressorSection::CompressorSection (PluginProcessor& p) : ControlSection ("Compressor", p), processor (p)
+CompressorSection::CompressorSection (PluginProcessor& p, LevelHistory& history) : ControlSection ("Compressor", p), processor (p)
 {
     comp = &addCompKnob (*this, processor, compAttachment);
     comp->hero = true;
     comp->hint = "How much it squeezes";
+    // The » and the panel come next in Tab's order, before Attack.
+    chevron.setTooltip ("Threshold, Ratio and Knee");
+    chevron.setIconSize (14.0f);
+    chevron.setRestColour (staple::tokens::colour::text3);
+    chevron.onClick = [this] { showPanel (! isPanelOpen(), true); };
+    addSelfPlaced (chevron);
+    compressorPanel = std::make_unique<CompressorPanel> (processor, history);
+    addSelfPlaced (*compressorPanel);
     addKnob (parameters::attackId, knobSize::medium, "Attack").hint = "How fast it grabs";
     addPill (parameters::autoReleaseId, "Auto", true);
     addKnob (parameters::releaseId, knobSize::medium, "Release", Place::underStack).hint = "How fast it lets go";
     useReadouts();
+
+    slide.apply = [this] (float) {
+        compressorPanel->setVisible (slide.value() > 0.0f || slide.target() > 0.0f);
+        chevron.setIconRotation (slide.value() * juce::MathConstants<float>::pi);
+        resized();
+        repaint();
+        if (onWidthChange != nullptr)
+            onWidthChange();
+    };
+    showPanel (false, false);
+}
+
+CompressorSection::~CompressorSection()
+{
+    slide.apply = nullptr;
+}
+
+void CompressorSection::showPanel (bool open, bool animate)
+{
+    if (! open)
+        compressorPanel->letGoOfDetectionAudition();
+    chevron.setRestColour (open ? staple::tokens::colour::text1 : staple::tokens::colour::text3);
+    chevron.setToggleState (open, juce::dontSendNotification);
+    if (open)
+        compressorPanel->setVisible (true);
+    if (animate)
+        slide.towards (open ? 1.0f : 0.0f);
+    else
+    {
+        slide.jump (open ? 1.0f : 0.0f);
+        if (slide.apply != nullptr)
+            slide.apply (slide.value());
+    }
+}
+
+int CompressorSection::idealWidth() const
+{
+    return ControlSection::idealWidth() + juce::roundToInt (slide.value() * static_cast<float> (openPanelWidth()));
+}
+
+void CompressorSection::resized()
+{
+    ControlSection::resized();
+    // The panel opens between Comp's column and Attack's: everything right of the midpoint between their faces moves
+    // aside by the panel's share of the slide.
+    const auto compCentre = comp->knob.getBounds().getCentre();
+    const auto& attack = knobControls()[1]->knob;
+    const int split = (compCentre.x + attack.getBounds().getCentreX()) / 2;
+    const int shift = juce::roundToInt (slide.value() * static_cast<float> (openPanelWidth()));
+    for (auto* child : getChildren())
+        if (child != compressorPanel.get() && child != &chevron && child->getBounds().getCentreX() > split)
+            child->setTopLeftPosition (child->getX() + shift, child->getY());
+    // The panel, its full height centred on Comp's face, its width growing from the left as it slides.
+    const int height = staple::tokens::slideOut::height;
+    compressorPanel->setBounds (split + panelGap, compCentre.y - height / 2,
+                                std::max (0, shift - 2 * panelGap), height);
+    // The » beside Comp's name, over the face's right edge.
+    const int side = staple::tokens::slideOut::icon;
+    const int faceRadius = juce::roundToInt (comp->knob.getDiameter() / 2.0f);
+    chevron.setBounds (compCentre.x + faceRadius - side / 2, compCentre.y - faceRadius - readoutGap - readoutLabelHeight + (readoutLabelHeight - side) / 2,
+                       side, side);
 }
 
 staple::KnobReadout CompressorSection::readoutOf (const KnobControl& control) const
@@ -133,7 +202,6 @@ staple::KnobReadout GateSection::readoutOf (const KnobControl& control) const
 
 CompressorDetailSection::CompressorDetailSection (PluginProcessor& p) : ControlSection ("Compressor Detail", p)
 {
-    addKnob (parameters::kneeId, knobSize::small, "Knee").hint = "How softly";
     addKnob (parameters::holdId, knobSize::small, "Hold").hint = "Wait first";
     addKnob (parameters::rangeId, knobSize::small, "Range").hint = "Most it takes";
     useReadouts();
