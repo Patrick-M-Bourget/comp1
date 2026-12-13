@@ -76,6 +76,23 @@ jobs:
           # A miss starts from the last saved dependencies (and the juceaide built in them), not from nothing.
           restore-keys: deps-v1-${{ runner.os }}-
 
+      # plugkit is private, so every git fetch of it (the harness here, FetchContent in Build) signs in with
+      # PLUGKIT_READ_TOKEN, a read-only token for plugkit alone saved as this repo's Actions secret. Git reads the
+      # rewrite from the environment, so nothing is written to the runner's git config.
+      # With no secret set, nothing changes and plugkit is fetched without signing in, as while it was public.
+      - name: Sign in to plugkit
+        env:
+          PLUGKIT_READ_TOKEN: ${{ secrets.PLUGKIT_READ_TOKEN }}
+        run: |
+          if [ -n "$PLUGKIT_READ_TOKEN" ]; then
+              echo "::add-mask::$PLUGKIT_READ_TOKEN"
+              {
+                  echo "GIT_CONFIG_COUNT=1"
+                  echo "GIT_CONFIG_KEY_0=url.https://x-access-token:$PLUGKIT_READ_TOKEN@github.com/Patrick-M-Bourget/plugkit.insteadOf"
+                  echo "GIT_CONFIG_VALUE_0=https://github.com/Patrick-M-Bourget/plugkit"
+              } >> "$GITHUB_ENV"
+          fi
+
       # The harness has to be here before anything is configured: Doc references runs before Build.
       # A job's env can't read the runner context, so the later steps find the checkout through GITHUB_ENV, as a
       # path Git Bash runs scripts from on Windows too.
