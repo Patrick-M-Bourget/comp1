@@ -197,6 +197,12 @@ Glossary readGlossary()
     return glossary;
 }
 
+// The Factory Presets' groups, as the Preset browser lists them: each names a job ("Mix Bus"), as the Presets in it do,
+// so, like the Presets' own names, they are left out of the glossary's check.
+const std::vector<juce::String> factoryGroups { "Bass", "Drums", "Guitar", "Keys", "Master", "Mix Bus", "Utility", "Vocals" };
+
+bool isFactoryGroup (const juce::String& name) { return std::find (factoryGroups.begin(), factoryGroups.end(), name) != factoryGroups.end(); }
+
 // The avoided word name uses outside the glossary's own terms, or nothing.
 juce::String avoidedIn (const juce::String& name, const Glossary& glossary)
 {
@@ -259,7 +265,9 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     presets.onClick();
     host.settleAnimations();
 
-    // Collapsed, the Detection section shows its disclosure and none of its controls.
+    // Under Show advanced, collapsed, the Detection section shows its disclosure and none of its controls.
+    host::EditorHost::click (host.expandedView().showAdvancedPill());
+    REQUIRE (host.settleUntil ([&] { return host.expandedView().showsAdvanced(); }));
     auto names = accessibleNames (*host.editor);
     CHECK (names.count ("Detection") == 1);
     CHECK (names.count ("Detection Source") == 0);
@@ -268,6 +276,14 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     openDetection (host);
     for (const auto& [name, components] : accessibleNames (*host.editor))
         names[name] = components;
+    // The Curve view's insets, then the Level view again.
+    auto& display = host.expandedView().display();
+    host::EditorHost::click (display.viewSwitch().segment (1));
+    host.settleAnimations();
+    for (const auto& [name, components] : accessibleNames (*host.editor))
+        names[name] = components;
+    host::EditorHost::click (display.viewSwitch().segment (0));
+    host.settleAnimations();
     // And the output popover's, the Saturation popover's, the stereo popover's and the Processing Mode popover's.
     host.openOutputPopover();
     host.openSaturationPopover();
@@ -282,7 +298,8 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     {
         CAPTURE (name, components.size());
         CHECK (name.isNotEmpty());
-        CHECK (avoidedIn (name, glossary).isEmpty());
+        if (! isFactoryGroup (name))
+            CHECK (avoidedIn (name, glossary).isEmpty());
         // Titled on purpose, not by JUCE falling back to a button's text.
         for (auto* c : components)
             CHECK (c->getTitle() == name);
@@ -294,6 +311,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Attack");
     expected.push_back ("Auto Gain");
     expected.push_back ("Auto Release");
+    expected.push_back ("Bass");
     expected.push_back ("Ceiling");
     if (channels == juce::AudioChannelSet::stereo())
     {
@@ -307,6 +325,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Comp");
     expected.push_back ("Comp Follow");
     expected.push_back ("Copy A to B");
+    expected.push_back ("Curve");
     expected.push_back ("Detection");
     expected.push_back ("Detection Audition");
     expected.push_back ("Detection Free Band");
@@ -322,26 +341,29 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Detection Low-Pass Slope");
     expected.push_back ("Detection Source");
     expected.push_back ("Drive");
+    expected.push_back ("Drums");
     expected.push_back ("Dry");
     expected.push_back ("Factory");
     expected.push_back ("Gain Reduction");
     expected.push_back ("Gate");
     expected.push_back ("Gate Attack");
-    expected.push_back ("Gate Gain Reduction");
     expected.push_back ("Gate Hold");
     expected.push_back ("Gate Position");
     expected.push_back ("Gate Range");
     expected.push_back ("Gate Release");
     expected.push_back ("Gate Threshold");
     expected.push_back ("Global Bypass");
+    expected.push_back ("Guitar");
     expected.push_back ("Hold");
+    expected.push_back ("Keys");
     expected.push_back ("Knee");
     expected.push_back ("Level");
     expected.push_back ("Level and Gain Reduction Graph");
     expected.push_back ("Limiter");
-    expected.push_back ("Limiter Gain Reduction");
     expected.push_back (juce::String (juce::CharPointer_UTF8 ("Load Preset File" "\xe2\x80\xa6")));
     expected.push_back ("Lookahead");
+    expected.push_back ("Master");
+    expected.push_back ("Mix Bus");
     expected.push_back ("Next Preset");
     expected.push_back ("Output");
     expected.push_back ("Output Gain");
@@ -358,6 +380,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back (juce::String (juce::CharPointer_UTF8 ("Save as" "\xe2\x80\xa6")));
     expected.push_back ("Search Presets");
     expected.push_back ("Show User Presets Folder");
+    expected.push_back ("Show advanced");
     expected.push_back ("Spectrum");
     expected.push_back ("Stereo");
     expected.push_back ("Stereo Link");
@@ -365,11 +388,14 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Style");
     expected.push_back ("Switch to the Compact View");
     expected.push_back ("Threshold");
+    expected.push_back ("Threshold Line");
     expected.push_back ("Timing Response inset");
     expected.push_back ("Transfer Curve inset");
     expected.push_back ("UI Scale");
     expected.push_back ("Undo");
     expected.push_back ("User");
+    expected.push_back ("Utility");
+    expected.push_back ("Vocals");
     expected.push_back ("Wet");
     CHECK (listed == expected);
 }
@@ -719,7 +745,8 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
     {
         CAPTURE (name, components.size());
         CHECK (name.isNotEmpty());
-        CHECK (avoidedIn (name, glossary).isEmpty());
+        if (! isFactoryGroup (name))
+            CHECK (avoidedIn (name, glossary).isEmpty());
         // Titled on purpose, not by JUCE falling back to a button's text.
         for (auto* c : components)
             CHECK (c->getTitle() == name);
@@ -730,19 +757,25 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "Attack",
                                                "Auto Gain",
                                                "Auto Release",
+                                               "Bass",
                                                "Ceiling",
                                                "Close Preset browser",
                                                "Comp",
                                                "Copy A to B",
                                                "Drive",
+                                               "Drums",
                                                "Dry",
                                                "Factory",
                                                "Gain Reduction",
                                                "Global Bypass",
+                                               "Guitar",
+                                               "Keys",
                                                "Knee",
                                                "Limiter",
                                                juce::String (juce::CharPointer_UTF8 ("Load Preset File" "\xe2\x80\xa6")),
                                                "Lookahead",
+                                               "Master",
+                                               "Mix Bus",
                                                "Next Preset",
                                                "Output",
                                                "Output Gain",
@@ -763,6 +796,8 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "UI Scale",
                                                "Undo",
                                                "User",
+                                               "Utility",
+                                               "Vocals",
                                                "Wet" };
     CHECK (listed == expected);
 }
