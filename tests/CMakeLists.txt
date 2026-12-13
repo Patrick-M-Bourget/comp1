@@ -182,6 +182,9 @@ if(COMP1_BUILD_PLUGIN)
         $<$<CXX_COMPILER_ID:AppleClang,Clang>:-Wno-float-equal>)
     catch_discover_tests(comp1_plugin_tests)
 
+    # Every parameter's text reads back through the CLAP, as a host converts it (Ratio's "∞" included).
+    plugkit_add_clap_text_test(comp1)
+
     # Hosts the built plugin through its VST3 or AU wrapper (the check harness's validate stage).
     juce_add_console_app(comp1_sidechain_routing_check PRODUCT_NAME "comp1_sidechain_routing_check")
     target_sources(comp1_sidechain_routing_check PRIVATE host/SidechainRoutingCheck.cpp)
