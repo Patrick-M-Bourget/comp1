@@ -193,8 +193,8 @@ TEST_CASE ("A Gain Reduction over the meters' scale fills the bar, and a screen 
     REQUIRE (handler != nullptr);
     host.playFor (0.5, steady (-60.0));
     CHECK (host.keepPlayingUntil (steady (-60.0), [&] { return handler->getValueInterface()->getCurrentValueAsString() == "30.0 dB"; }));
-    CHECK (comp1::GainReductionMeter::scaleDb == 24.0);
-    CHECK (comp1::GainReductionMeter::position (gate.shownDb()) == 1.0);
+    CHECK (gate.scaleDb() == 24.0);
+    CHECK (gate.position (gate.shownDb()) == 1.0);
 }
 
 TEST_CASE ("With no audio the Gate's and the Limiter's Gain Reduction meters read 0 and ticks repaint neither")
