@@ -3,6 +3,7 @@
 
 #include "Playing.h"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -74,6 +75,20 @@ namespace
 
 comp1::DetectionSection& section (host::EditorHost& host) { return host.expandedView().detectionSection(); }
 
+// Shows the advanced sections, where the Detection section lives, as a click on Show advanced does.
+void showAdvanced (host::EditorHost& host)
+{
+    if (! host.expandedView().showsAdvanced())
+        host::EditorHost::click (host.expandedView().showAdvancedPill());
+    REQUIRE (host.settleUntil ([&] { return host.expandedView().showsAdvanced(); }));
+}
+
+// The editor, Show advanced open.
+struct DetectionHost : host::EditorHost
+{
+    DetectionHost() { showAdvanced (*this); }
+};
+
 // What a screen reader reads as the disclosure's value.
 juce::String disclosureValue (host::EditorHost& host)
 {
@@ -83,12 +98,13 @@ juce::String disclosureValue (host::EditorHost& host)
     return handler->getValueInterface()->getCurrentValueAsString();
 }
 
-// The section's controls under its title: everything but the disclosure.
+// The section's controls under its title: everything but the disclosure and, as the section draws its knobs' names
+// and values itself (the readout look), the labels it keeps hidden.
 std::vector<juce::Component*> controlsOf (host::EditorHost& host)
 {
     std::vector<juce::Component*> controls;
     for (auto* c : section (host).getChildren())
-        if (c != &section (host).disclosure())
+        if (c != &section (host).disclosure() && ! (section (host).usesReadouts() && dynamic_cast<juce::Label*> (c) != nullptr))
             controls.push_back (c);
     return controls;
 }
@@ -105,14 +121,19 @@ void checkOpen (host::EditorHost& host, bool open)
         CAPTURE (c->getTitle(), c->getName());
         CHECK (c->isShowing() == open);
     }
+    // In the readout look the knobs' own labels stay hidden open too: the readouts draw their names.
+    if (section (host).usesReadouts())
+        for (auto* c : section (host).getChildren())
+            if (dynamic_cast<juce::Label*> (c) != nullptr)
+                CHECK_FALSE (c->isVisible());
     CHECK (section (host).getHeight() == (open ? section (host).ControlSection::idealHeight() : comp1::Section::titleHeight));
 }
 
 } // namespace
 
-TEST_CASE ("The Detection section opens collapsed, its title a disclosure titled Detection; a click slides it open and closed, the display taking the height it gives up, the window keeping its size")
+TEST_CASE ("The Detection section opens collapsed under Show advanced, its title a disclosure titled Detection; a click slides it open and closed, the display taking the height it gives up down to its minimum, the window growing only by what keeps the display at its minimum")
 {
-    host::EditorHost host;
+    DetectionHost host;
     auto& disclosure = section (host).disclosure();
     CHECK (disclosure.getTitle() == "Detection");
     CHECK (disclosure.isShowing());
@@ -130,23 +151,28 @@ TEST_CASE ("The Detection section opens collapsed, its title a disclosure titled
     host.settleAnimations();
     checkOpen (host, true);
     const int grown = section (host).getHeight() - comp1::Section::titleHeight;
-    CHECK (host.editor->getBounds() == window);
-    // The display gives up what the section's row grew by: the row's height is its tallest section's.
+    // The window only as much taller as keeps the display at its minimum.
+    const int windowGrew = host.editor->getHeight() - window.getHeight();
+    CHECK (host.editor->getWidth() == window.getWidth());
+    CHECK (host.editor->getHeight() == std::max (window.getHeight(), comp1::PluginProcessor::expandedWindow.minimum.y + host.expandedView().extraMinimumHeight()));
+    // The display gives up what the section grew by, less what the window grew by.
     const auto opened = host.expandedView().display().getBounds();
     CHECK (opened.getHeight() < display.getHeight());
-    CHECK (opened.getHeight() >= display.getHeight() - grown);
+    CHECK (opened.getHeight() == display.getHeight() - grown + windowGrew);
+    CHECK (opened.getHeight() >= comp1::PluginEditor::minimumDisplayHeight);
     CHECK (opened.getWidth() == display.getWidth());
 
     host::EditorHost::click (disclosure);
     host.settleAnimations();
     checkOpen (host, false);
-    CHECK (host.editor->getBounds() == window);
-    CHECK (host.expandedView().display().getBounds() == display);
+    // Collapsed, the window keeps its size, and the display has all of it back.
+    CHECK (host.editor->getHeight() == window.getHeight() + windowGrew);
+    CHECK (host.expandedView().display().getHeight() == display.getHeight() + windowGrew);
 }
 
 TEST_CASE ("Return or Space on the focused disclosure toggles the Detection section, and its press action does")
 {
-    host::EditorHost host;
+    DetectionHost host;
     auto& disclosure = section (host).disclosure();
     disclosure.grabKeyboardFocus();
     REQUIRE (disclosure.hasKeyboardFocus (false));
@@ -165,7 +191,7 @@ TEST_CASE ("Return or Space on the focused disclosure toggles the Detection sect
 
 TEST_CASE ("An open editor follows a restored Detection section, and it stays open across a view switch and a reopened editor")
 {
-    host::EditorHost host;
+    DetectionHost host;
     host.processor.setDetectionOpen (true);
     const auto saved = host::saved (host.processor);
     host.processor.setDetectionOpen (false);
@@ -191,7 +217,7 @@ TEST_CASE ("An open editor follows a restored Detection section, and it stays op
 
 TEST_CASE ("Collapsed, the Detection section's summary names the Detection Source and each band's Frequency, off for a band that is, and follows Host Automation")
 {
-    host::EditorHost host;
+    DetectionHost host;
     const juce::String dot { juce::CharPointer_UTF8 (" \xc2\xb7 ") };
     const auto summary = [&host] { return section (host).summary(); };
     CHECK (summary() == "Internal" + dot + "HP off" + dot + "LP off" + dot + "Free band off");
@@ -211,9 +237,9 @@ TEST_CASE ("Collapsed, the Detection section's summary names the Detection Sourc
     REQUIRE (host.settleUntil ([&] { return summary() == after; }));
 }
 
-TEST_CASE ("Tab reaches the disclosure after the Character section's Colour, then the Detection section's controls only while it is open, then the footer's Global Bypass")
+TEST_CASE ("Under Show advanced, Tab reaches the disclosure after the Gate Detail section's Gate Release, then the Detection section's controls only while it is open, then the footer's Global Bypass")
 {
-    host::EditorHost host;
+    DetectionHost host;
     const bool open = GENERATE (false, true);
     CAPTURE (open);
     host.processor.setDetectionOpen (open);
@@ -231,12 +257,12 @@ TEST_CASE ("Tab reaches the disclosure after the Character section's Colour, the
     REQUIRE (host.press (juce::KeyPress (juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0)));
     auto* before = juce::Component::getCurrentlyFocusedComponent();
     REQUIRE (before != nullptr);
-    CHECK (before->getTitle() == "Colour");
+    CHECK (before->getTitle() == "Gate Release");
 }
 
 TEST_CASE ("Open, the Detection section shows its controls and Detection Audition after them: Tab reaches Detection Audition after Detection Free Band Q, then the footer's Global Bypass")
 {
-    host::EditorHost host;
+    DetectionHost host;
     host.processor.setDetectionOpen (true);
     REQUIRE (host.settleUntil ([&] { return section (host).isOpen(); }));
     host.settleAnimations();
@@ -289,7 +315,11 @@ double sine (double frequency, double amplitude, int n)
 // The editor playing (Playing.h) on a stereo track with a stereo Sidechain, the Detection section open.
 struct OpenDetectionHost : host::Playing
 {
-    OpenDetectionHost() : host::Playing (testRate, juce::AudioChannelSet::stereo()) { openDetection (true); }
+    OpenDetectionHost() : host::Playing (testRate, juce::AudioChannelSet::stereo())
+    {
+        showAdvanced (*this);
+        openDetection (true);
+    }
 
     // Opens or collapses the Detection section, as a click on its disclosure does, and waits for the slide's end.
     void openDetection (bool open)
@@ -394,7 +424,7 @@ TEST_CASE ("Detection Audition, held by the mouse or Space, plays the detection 
 TEST_CASE ("Expanded View snapshots of the Detection section: collapsed, open with bands on, and open with Detection Audition held", "[.screens]")
 {
     {
-        host::EditorHost host;
+        DetectionHost host;
         host.settleAnimations();
         harness::writeSnapshot (*host.editor, "expanded-detection-collapsed", {}, 1.0f);
     }

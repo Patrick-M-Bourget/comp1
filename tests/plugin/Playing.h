@@ -99,8 +99,7 @@ struct Playing : EditorHost
     }
 
     comp1::GainReductionMeter& meter() { return expandedView().gainReductionMeter(); }
-    comp1::GainReductionMeter& gateMeter() { return expandedView().gateGainReductionMeter(); }
-    comp1::GainReductionMeter& limiterMeter() { return expandedView().limiterGainReductionMeter(); }
+    comp1::Display& display() { return expandedView().display(); }
     comp1::LevelRing& ring() { return expandedView().detectionLevelRing(); }
     comp1::LevelRing& ceilingRing() { return expandedView().ceilingRing(); }
 

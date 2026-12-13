@@ -32,29 +32,32 @@ ControlSection::KnobControl& addCompKnob (ControlSection& section, PluginProcess
     return comp;
 }
 
-GateSection::GateSection (PluginProcessor& p) : ControlSection ("Gate", p)
+CompressorSection::CompressorSection (PluginProcessor& p) : ControlSection ("Compressor", p), processor (p)
 {
-    addToggle (parameters::gateId, "Gate", true);
-    addChoice (parameters::gatePositionId, 64, false);
-    addKnob (parameters::gateThresholdId, knobSize::medium, "Threshold", Place::underStack);
-    addKnob (parameters::gateRangeId, knobSize::small, "Range");
-    addKnob (parameters::gateAttackId, knobSize::small, "Attack");
-    addKnob (parameters::gateReleaseId, knobSize::small, "Release");
-    addKnob (parameters::gateHoldId, knobSize::small, "Hold");
+    comp = &addCompKnob (*this, processor, compAttachment);
+    comp->hero = true;
+    comp->hint = "How much it squeezes";
+    addKnob (parameters::attackId, knobSize::medium, "Attack").hint = "How fast it grabs";
+    addPill (parameters::autoReleaseId, "Auto", true);
+    addKnob (parameters::releaseId, knobSize::medium, "Release", Place::underStack).hint = "How fast it lets go";
+    useReadouts();
 }
 
-CompressorSection::CompressorSection (PluginProcessor& p, LevelHistory& history) : ControlSection ("Compressor", p), processor (p)
+staple::KnobReadout CompressorSection::readoutOf (const KnobControl& control) const
 {
-    compFollow = &addToggle (parameters::compFollowId, "Comp Follow", true, false);
-    comp = &addCompKnob (*this, processor, compAttachment, Place::underStack);
+    auto readout = ControlSection::readoutOf (control);
+    if (&control == comp && ! isOn (processor, parameters::compFollowId))
+        readout.value = "Manual";
+    return readout;
+}
+
+ShapeSection::ShapeSection (PluginProcessor& p, LevelHistory& history) : ControlSection ("Shape", p), processor (p)
+{
     threshold = &addKnob (parameters::thresholdId, knobSize::large, "Threshold", Place::ownColumn, false);
-    ratio = &addKnob (parameters::ratioId, knobSize::medium, "Ratio", Place::ownColumn, false);
-    addKnob (parameters::kneeId, knobSize::small, "Knee");
-    addKnob (parameters::attackId, knobSize::medium, "Attack");
-    addKnob (parameters::releaseId, knobSize::medium, "Release");
-    addToggle (parameters::autoReleaseId, "Auto Release", true);
-    addKnob (parameters::holdId, knobSize::small, "Hold", Place::underStack);
-    addKnob (parameters::rangeId, knobSize::small, "Range");
+    threshold->hint = "Where it starts";
+    compFollow = &addPill (parameters::compFollowId, "Follows Comp", true, false);
+    ratio = &addKnob (parameters::ratioId, knobSize::medium, "Ratio", Place::underStack, false);
+    ratio->hint = "How hard";
 
     ring = std::make_unique<LevelRing> (threshold->knob, threshold->parameter, history, LevelRing::detectionLevel());
     threshold->setRing (ring->handler());
@@ -76,21 +79,80 @@ CompressorSection::CompressorSection (PluginProcessor& p, LevelHistory& history)
         follow();
     };
     follow();
+    useReadouts();
 }
 
-CompressorSection::~CompressorSection()
+ShapeSection::~ShapeSection()
 {
     // Before the knobs the ring is drawn in go.
     threshold->knob.setRing (nullptr);
 }
 
-bool CompressorSection::following() const { return isOn (processor, parameters::compFollowId); }
+bool ShapeSection::following() const { return isOn (processor, parameters::compFollowId); }
 
-void CompressorSection::follow() { compFollow->setToggleState (following(), juce::dontSendNotification); }
+void ShapeSection::follow() { compFollow->setToggleState (following(), juce::dontSendNotification); }
 
-CharacterSection::CharacterSection (PluginProcessor& p) : ControlSection ("Character", p)
+CharacterSection::CharacterSection (PluginProcessor& p) : ControlSection ("Character", p), processor (p)
 {
-    addKnob (parameters::colourId, knobSize::medium, "Colour");
+    addKnob (parameters::colourId, knobSize::medium, "Colour").hint = "Its own grit";
+    addPower (parameters::saturationId, true);
+    auto& driveKnob = addKnob (parameters::driveId, knobSize::medium, "Drive", Place::underStack);
+    driveKnob.hint = "Saturation";
+    drive = &driveKnob;
+    useReadouts();
+}
+
+staple::KnobReadout CharacterSection::readoutOf (const KnobControl& control) const
+{
+    auto readout = ControlSection::readoutOf (control);
+    if (&control == drive && ! isOn (processor, parameters::saturationId))
+    {
+        readout.value = "Off";
+        readout.live = false;
+    }
+    return readout;
+}
+
+GateSection::GateSection (PluginProcessor& p) : ControlSection ("Gate", p), processor (p)
+{
+    addPower (parameters::gateId, true);
+    addKnob (parameters::gateThresholdId, knobSize::medium, "Threshold", Place::underStack).hint = "Quiet below this";
+    useReadouts();
+}
+
+staple::KnobReadout GateSection::readoutOf (const KnobControl& control) const
+{
+    auto readout = ControlSection::readoutOf (control);
+    if (! isOn (processor, parameters::gateId))
+    {
+        readout.value = "Off";
+        readout.live = false;
+    }
+    return readout;
+}
+
+CompressorDetailSection::CompressorDetailSection (PluginProcessor& p) : ControlSection ("Compressor Detail", p)
+{
+    addKnob (parameters::kneeId, knobSize::small, "Knee").hint = "How softly";
+    addKnob (parameters::holdId, knobSize::small, "Hold").hint = "Wait first";
+    addKnob (parameters::rangeId, knobSize::small, "Range").hint = "Most it takes";
+    useReadouts();
+}
+
+GateDetailSection::GateDetailSection (PluginProcessor& p) : ControlSection ("Gate Detail", p)
+{
+    addChoice (parameters::gatePositionId, 84, true);
+    addKnob (parameters::gateRangeId, knobSize::small, "Range").hint = "How quiet";
+    addKnob (parameters::gateAttackId, knobSize::small, "Attack").hint = "How fast it opens";
+    addKnob (parameters::gateHoldId, knobSize::small, "Hold").hint = "Stays open";
+    addKnob (parameters::gateReleaseId, knobSize::small, "Release").hint = "How fast it shuts";
+    useReadouts();
+}
+
+SaturationDetailSection::SaturationDetailSection (PluginProcessor& p) : ControlSection ("Saturation Detail", p)
+{
+    addChoice (parameters::saturationPositionId, 84, true);
+    useReadouts();
 }
 
 SaturationSection::SaturationSection (PluginProcessor& p) : ControlSection ("Saturation", p)
@@ -292,7 +354,8 @@ void DetectionSection::show (bool open, bool animate)
 {
     if (open)
         for (auto* c : body())
-            c->setVisible (true);
+            // In the readout look a knob's own label stays hidden: the readout draws its name.
+            c->setVisible (! (usesReadouts() && dynamic_cast<juce::Label*> (c) != nullptr));
     else
         letGoOfDetectionAudition();
     if (animate)

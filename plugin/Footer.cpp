@@ -103,6 +103,13 @@ void Footer::tick (double)
 
 void Footer::showSwitchFor (View shown)
 {
+    // The Expanded View has Saturation's controls in its Character section and Saturation Detail, so its readout is the
+    // Compact View's alone.
+    if (const bool compact = shown == View::compact; saturationItem.isVisible() != compact)
+    {
+        saturationItem.setVisible (compact);
+        resized();
+    }
     auto& showing = shown == View::compact ? toExpanded : toCompact;
     auto& hiding = &showing == &toCompact ? toExpanded : toCompact;
     if (showing.isVisible() && ! hiding.isVisible())
@@ -136,11 +143,14 @@ void Footer::resized()
     row.removeFromLeft (chipGap);
     // What the chip and the Processing Mode readout leave holds the Stereo readout then the Saturation readout, a gap apart: at full length where it
     // can, else Stereo shrunk to its label, else both.
-    const int fullStereo = stereoItem.idealWidth(), fullSaturation = saturationItem.idealWidth();
+    const int fullStereo = stereoItem.idealWidth(), fullSaturation = saturationItem.isVisible() ? saturationItem.idealWidth() : -chipGap;
     const int stereoWidth = row.getWidth() >= fullStereo + chipGap + fullSaturation ? fullStereo : stereoItem.shrunkWidth();
-    const int saturationWidth = row.getWidth() >= stereoWidth + chipGap + fullSaturation ? fullSaturation : saturationItem.shrunkWidth();
-    saturationItem.setBounds (row.removeFromRight (saturationWidth));
-    row.removeFromRight (chipGap);
+    if (saturationItem.isVisible())
+    {
+        const int saturationWidth = row.getWidth() >= stereoWidth + chipGap + fullSaturation ? fullSaturation : saturationItem.shrunkWidth();
+        saturationItem.setBounds (row.removeFromRight (saturationWidth));
+        row.removeFromRight (chipGap);
+    }
     stereoItem.setBounds (row.removeFromRight (stereoWidth));
 }
 

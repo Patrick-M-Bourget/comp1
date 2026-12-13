@@ -1,4 +1,4 @@
-// The Expanded View's Gain Reduction meters (the Gate's, the compressor's and the Limiter's), the Detection Level ring on
+// The Expanded View's Gain Reduction meter and its display's State Light and Limit light, the Detection Level ring on
 // Threshold and the Ceiling ring, which read the editor's level history.
 
 #include "Measure.h"
@@ -84,77 +84,48 @@ TEST_CASE ("On a steady level above Threshold the Gain Reduction meter reads the
     checkFallsAt20DbPerSecond (host, [&] { return host.meter().shownDb(); }, 0.0);
 }
 
-TEST_CASE ("With the Gate closed on a quiet passage the Gate Gain Reduction meter reads Gate Range, and only it; opened, it falls at 20 dB/s")
+TEST_CASE ("With the Gate closed on a quiet passage the display's State Light reads Gating, and the compressor's meter 0")
 {
     Playing host;
     host.edit (parameters::gateId, 1.0f);
     host.edit (parameters::gateThresholdId, -20.0f);
     host.edit (parameters::gateRangeId, 20.0f);
-    auto& gate = host.gateMeter();
-    auto& repaints = harness::countRepaintsOf (gate);
+    auto& display = host.display();
     // A steady -50 dB, 30 dB under Gate Threshold, closes the Gate by all of Gate Range. It is under the compressor's
     // Threshold, and the Limiter is off: only the Gate acts.
     host.playFor (0.5, steady (-50.0));
-    CHECK (host.keepPlayingUntil (steady (-50.0), [&] { return std::abs (gate.shownDb() - 20.0) <= 0.5; }));
-    CHECK (repaints.count > 0);
-    gate.setCachedComponentImage (nullptr);
+    CHECK (host.keepPlayingUntil (steady (-50.0), [&] { return display.stateText() == "Gating"; }));
     CHECK (host.meter().shownDb() == 0.0);
-    CHECK (host.limiterMeter().shownDb() == 0.0);
+    CHECK_FALSE (display.showsLimitLight());
 
-    // Read as a meter, titled and valued; no stop for Tab, and no taker of the mouse.
-    auto* handler = gate.getAccessibilityHandler();
-    REQUIRE (handler != nullptr);
-    CHECK (handler->getRole() == juce::AccessibilityRole::progressBar);
-    CHECK (handler->getTitle() == "Gate Gain Reduction");
-    CHECK (gate.getName() == "Gate Gain Reduction");
-    CHECK (gate.getTooltip() == "Gate Gain Reduction");
-    CHECK (handler->getValueInterface()->isReadOnly());
-    CHECK (host.keepPlayingUntil (steady (-50.0), [&] { return handler->getValueInterface()->getCurrentValueAsString() == "20.0 dB"; }));
-    CHECK_FALSE (gate.getWantsKeyboardFocus());
-    bool clicks = true, childClicks = true;
-    gate.getInterceptsMouseClicks (clicks, childClicks);
-    CHECK_FALSE (clicks);
-    CHECK_FALSE (childClicks);
-
-    // A steady -6 dB opens the Gate: its meter falls as the compressor's does, though the tone plays on.
-    checkFallsAt20DbPerSecond (host, [&] { return gate.shownDb(); }, 0.0, steady (-6.0));
+    // A steady -6 dB opens the Gate: the light stops reading Gating once it has been held.
+    CHECK (host.keepPlayingUntil (steady (-6.0), [&] { return display.stateText() != "Gating"; }));
 }
 
-TEST_CASE ("In Zero Latency the Limiter Gain Reduction meter reads how far Output Gain takes a steady level over Ceiling, and only it")
+TEST_CASE ("In Zero Latency the Limit light shows while the Limiter is on, and lights while it takes a level over Ceiling")
 {
     Playing host;
     host.edit (parameters::processingModeId, 0.0f);
     // The compressor at 1:1, so that only the Limiter acts.
     host.edit (parameters::ratioId, 1.0f);
-    host.edit (parameters::limiterId, 1.0f);
     host.edit (parameters::ceilingId, 0.0f);
-    auto& limiter = host.limiterMeter();
-    // A steady -6 dB with Output Gain +6 dB reaches Ceiling: about nothing to take off.
+    auto& display = host.display();
+    host.playFor (0.3, steady (-6.0));
+    CHECK_FALSE (display.showsLimitLight());
+    host.edit (parameters::limiterId, 1.0f);
     host.edit (parameters::outputGainId, 6.0f);
     host.playFor (0.5, steady (-6.0));
-    CHECK (limiter.shownDb() <= 0.5);
+    CHECK (display.showsLimitLight());
     // With +12 dB it is 6 dB over.
     host.edit (parameters::outputGainId, 12.0f);
-    CHECK (host.keepPlayingUntil (steady (-6.0), [&] { return std::abs (limiter.shownDb() - 6.0) <= 0.5; }));
-    CHECK (host.meter().shownDb() == 0.0);
-    CHECK (host.gateMeter().shownDb() == 0.0);
-
-    auto* handler = limiter.getAccessibilityHandler();
-    REQUIRE (handler != nullptr);
-    CHECK (handler->getRole() == juce::AccessibilityRole::progressBar);
-    CHECK (handler->getTitle() == "Limiter Gain Reduction");
-    CHECK (limiter.getName() == "Limiter Gain Reduction");
-    CHECK (limiter.getTooltip() == "Limiter Gain Reduction");
-    CHECK (handler->getValueInterface()->isReadOnly());
-    CHECK (handler->getValueInterface()->getCurrentValueAsString().endsWith (" dB"));
-    CHECK_FALSE (limiter.getWantsKeyboardFocus());
-    bool clicks = true, childClicks = true;
-    limiter.getInterceptsMouseClicks (clicks, childClicks);
-    CHECK_FALSE (clicks);
-    CHECK_FALSE (childClicks);
+    CHECK (host.keepPlayingUntil (steady (-6.0), [&] { return display.isLimitLit(); }));
+    CHECK (display.stateText() == "Listening");
+    // Back under Ceiling, it goes dark once it has been held.
+    host.edit (parameters::outputGainId, -12.0f);
+    CHECK (host.keepPlayingUntil (steady (-6.0), [&] { return ! display.isLimitLit(); }));
 }
 
-TEST_CASE ("With only the compressor acting, the Gate's and the Limiter's Gain Reduction meters read 0")
+TEST_CASE ("With the compressor acting the State Light reads Compressing, over the Gate")
 {
     Playing host;
     host.edit (parameters::thresholdId, -30.0f);
@@ -162,11 +133,10 @@ TEST_CASE ("With only the compressor acting, the Gate's and the Limiter's Gain R
     host.edit (parameters::kneeId, 0.0f);
     host.playFor (0.5, steady (-6.0));
     CHECK (host.keepPlayingUntil (steady (-6.0), [&] { return std::abs (host.meter().shownDb() - 18.0) <= 0.5; }));
-    CHECK (host.gateMeter().shownDb() == 0.0);
-    CHECK (host.limiterMeter().shownDb() == 0.0);
+    CHECK (host.display().stateText() == "Compressing");
 }
 
-TEST_CASE ("With the Gate or the Limiter off its Gain Reduction meter reads 0, on a level that would have it act")
+TEST_CASE ("With the Gate and the Limiter off, a level that would have them act lights neither")
 {
     Playing host;
     host.edit (parameters::gateThresholdId, -20.0f);
@@ -175,43 +145,22 @@ TEST_CASE ("With the Gate or the Limiter off its Gain Reduction meter reads 0, o
     host.edit (parameters::ceilingId, 0.0f);
     // Under Gate Threshold.
     host.playFor (0.5, steady (-50.0));
-    CHECK (host.gateMeter().shownDb() == 0.0);
+    CHECK (host.display().stateText() == "Listening");
     // 6 dB over Ceiling.
     host.edit (parameters::outputGainId, 12.0f);
     host.playFor (0.5, steady (-6.0));
-    CHECK (host.limiterMeter().shownDb() == 0.0);
+    CHECK_FALSE (host.display().showsLimitLight());
+    CHECK_FALSE (host.display().isLimitLit());
 }
 
-TEST_CASE ("A Gain Reduction over the meters' scale fills the bar, and a screen reader reads the true dB")
+TEST_CASE ("With no audio the State Light reads Listening, and under Global Bypass Bypassed")
 {
     Playing host;
-    host.edit (parameters::gateId, 1.0f);
-    host.edit (parameters::gateThresholdId, -20.0f);
-    host.edit (parameters::gateRangeId, 30.0f);
-    auto& gate = host.gateMeter();
-    auto* handler = gate.getAccessibilityHandler();
-    REQUIRE (handler != nullptr);
-    host.playFor (0.5, steady (-60.0));
-    CHECK (host.keepPlayingUntil (steady (-60.0), [&] { return handler->getValueInterface()->getCurrentValueAsString() == "30.0 dB"; }));
-    CHECK (comp1::GainReductionMeter::scaleDb == 24.0);
-    CHECK (comp1::GainReductionMeter::position (gate.shownDb()) == 1.0);
-}
-
-TEST_CASE ("With no audio the Gate's and the Limiter's Gain Reduction meters read 0 and ticks repaint neither")
-{
-    Playing host;
-    host.playFor (0.2, silence());
-    auto& gate = host.gateMeter();
-    auto& limiter = host.limiterMeter();
-    auto& gateRepaints = harness::countRepaintsOf (gate);
-    auto& limiterRepaints = harness::countRepaintsOf (limiter);
     host.playFor (0.3, silence());
-    CHECK (gate.shownDb() == 0.0);
-    CHECK (limiter.shownDb() == 0.0);
-    CHECK (gateRepaints.count == 0);
-    CHECK (limiterRepaints.count == 0);
-    gate.setCachedComponentImage (nullptr);
-    limiter.setCachedComponentImage (nullptr);
+    CHECK (host.display().stateText() == "Listening");
+    host.edit (parameters::globalBypassId, 1.0f);
+    host.playFor (0.1, silence());
+    CHECK (host.display().stateText() == "Bypassed");
 }
 
 TEST_CASE ("The Detection Level ring fills Threshold's lane to the Detection Level on Threshold's scale, and falls at 20 dB/s after")

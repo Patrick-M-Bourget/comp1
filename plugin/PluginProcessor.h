@@ -20,11 +20,13 @@
 namespace comp1
 {
 
-// The Expanded View's two display tabs: the scrolling level and Gain Reduction graph, with the Transfer Curve inset over
-// it, and the Spectrum. count isn't a tab: it is how many there are, for the tables' checks, and no list the user sees has it.
+// The Expanded View's three display tabs: the scrolling level and Gain Reduction graph with the Threshold line on it,
+// the Curve (the Transfer Curve and the Timing Response side by side, each with its handles), and the Spectrum. count
+// isn't a tab: it is how many there are, for the tables' checks, and no list the user sees has it.
 enum class DisplayTab
 {
     level,
+    curve,
     spectrum,
     count,
 };
@@ -43,6 +45,7 @@ struct DisplayTabRow
 // Level.
 inline constexpr DisplayTabRow displayTabs[] {
     { DisplayTab::level, "level" },
+    { DisplayTab::curve, "curve" },
     { DisplayTab::spectrum, "spectrum" },
 };
 
@@ -232,6 +235,12 @@ public:
     bool detectionOpen() const { return openDetection.load (std::memory_order_relaxed); }
     void setDetectionOpen (bool open) { openDetection.store (open, std::memory_order_relaxed); }
 
+    // Whether the Expanded View's advanced row shows (its Show advanced button): closed for a new instance; saved with
+    // the session, read back on restore (closed for a session saved without it), and in no Preset; not an undo step,
+    // and it makes no side Modified. Any thread.
+    bool advancedOpen() const { return openAdvanced.load (std::memory_order_relaxed); }
+    void setAdvancedOpen (bool open) { openAdvanced.store (open, std::memory_order_relaxed); }
+
     // Detection Audition, while the editor holds it: not a host parameter, and never saved. Any thread.
     void setDetectionAudition (bool held) { heldDetectionAudition.store (held, std::memory_order_relaxed); }
     bool detectionAudition() const { return heldDetectionAudition.load (std::memory_order_relaxed); }
@@ -255,6 +264,7 @@ private:
     // The hidden view's size in logical pixels, 0 by 0 until it has one.
     std::atomic<int> hiddenWidth { 0 }, hiddenHeight { 0 };
     std::atomic<bool> openDetection { false };
+    std::atomic<bool> openAdvanced { false };
 
     // Reports to the host the latency of the Processing Mode the host parameter holds (comp1/Latency.h), at the
     // sample rate last prepared: at prepareToPlay(), whenever Processing Mode changes (from the editor, or a host that

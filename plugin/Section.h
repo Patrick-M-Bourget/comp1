@@ -25,7 +25,19 @@ public:
     virtual int idealWidth() const = 0;
     virtual int idealHeight() const = 0;
 
+    // Draws the title as a caption in the suite's readout look (staple::captionFont in curveMain, as delay1's and
+    // reverb1's groups are captioned), with no divider under it.
+    void setCaptioned (bool captionedNow)
+    {
+        captioned = captionedNow;
+        repaint();
+    }
+    bool isCaptioned() const { return captioned; }
+
     static constexpr int titleHeight = 16, dividerGap = 8;
+
+private:
+    bool captioned = false;
 };
 
 // The height of a row of sections: its tallest's.

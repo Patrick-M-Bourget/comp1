@@ -33,8 +33,7 @@ std::vector<juce::Component*> expandedParts (host::EditorHost& host)
     auto* sections = harness::findChild<juce::Component> (editor, [] (juce::Component& c) { return c.getName() == "Sections"; });
     REQUIRE (outputMeter != nullptr);
     REQUIRE (sections != nullptr);
-    return { &editor.display(),          &editor.gateGainReductionMeter(), &editor.gainReductionMeter(),
-             &editor.limiterGainReductionMeter(), outputMeter,                        sections };
+    return { &editor.display(), &editor.gainReductionMeter(), outputMeter, sections };
 }
 
 // What the editor shows: the view's own body, and the switch titled by what it does.
@@ -94,18 +93,21 @@ TEST_CASE ("A click on the switch, or Space or Return on it, shows the other vie
     }
 }
 
-TEST_CASE ("Switching back shows the Expanded View as it was, on the same display tab and with the Detection section open")
+TEST_CASE ("Switching back shows the Expanded View as it was, on the same display view, Show advanced open and the Detection section open")
 {
     host::EditorHost host;
     host.processor.setDisplayTab (comp1::DisplayTab::spectrum);
+    host.processor.setAdvancedOpen (true);
     host.processor.setDetectionOpen (true);
     REQUIRE (host.settleUntil ([&] {
-        return host.expandedView().display().shownTab() == comp1::DisplayTab::spectrum && host.expandedView().detectionSection().isOpen();
+        return host.expandedView().display().shownTab() == comp1::DisplayTab::spectrum && host.expandedView().showsAdvanced()
+               && host.expandedView().detectionSection().isOpen();
     }));
     host.settleAnimations();
     clickSwitch (host);
     CHECK (host.processor.displayTab() == comp1::DisplayTab::spectrum);
     CHECK (host.processor.detectionOpen());
+    CHECK (host.processor.advancedOpen());
     for (auto* part : expandedParts (host))
         CHECK_FALSE (part->isShowing());
     CHECK_FALSE (host.expandedView().detectionSection().detectionAudition().isShowing());
@@ -113,6 +115,7 @@ TEST_CASE ("Switching back shows the Expanded View as it was, on the same displa
     checkShows (host, View::expanded);
     CHECK (host.expandedView().display().shownTab() == comp1::DisplayTab::spectrum);
     CHECK (host.expandedView().display().tabContent (comp1::DisplayTab::spectrum).isShowing());
+    CHECK (host.expandedView().showsAdvanced());
     CHECK (host.expandedView().detectionSection().detectionAudition().isShowing());
 }
 
@@ -583,4 +586,57 @@ TEST_CASE ("At every UI Scale and at the Compact View's minimum, default and max
             host::EditorHost::click (*save);
             checkPlacedInside (*panel);
         }
+}
+
+TEST_CASE ("Show advanced is shut for a new instance; a click shows the advanced sections and lights the pill, and another hides them; whether it is open is saved with the session as advanced and restored, shut for a session saved without it, in no Preset and no undo step")
+{
+    host::EditorHost host;
+    auto& editor = host.expandedView();
+    auto& pill = editor.showAdvancedPill();
+    auto& session = host.processor.session();
+    auto& history = session.editHistory();
+    const auto preset = session.presetState();
+    REQUIRE (session.loadPreset (preset, "Start"));
+    const int steps = history.undoSteps();
+    CHECK_FALSE (host.processor.advancedOpen());
+    CHECK_FALSE (editor.showsAdvanced());
+    CHECK_FALSE (pill.getToggleState());
+    CHECK_FALSE (editor.detectionSection().isShowing());
+    CHECK (harness::savedState (host.processor).getProperty ("advanced").toString() == "closed");
+
+    host::EditorHost::click (pill);
+    REQUIRE (host.settleUntil ([&] { return editor.showsAdvanced(); }));
+    CHECK (host.processor.advancedOpen());
+    CHECK (pill.getToggleState());
+    CHECK (editor.detectionSection().isShowing());
+    CHECK (harness::savedNamesContaining (session.presetState(), "advanced").isEmpty());
+    CHECK (history.undoSteps() == steps);
+    CHECK_FALSE (session.isLoadedPresetModified());
+
+    const auto saved = host::saved (host.processor);
+    CHECK (harness::savedState (saved).getProperty ("advanced").toString() == "open");
+    host::EditorHost other;
+    host::restore (other.processor, saved);
+    CHECK (other.processor.advancedOpen());
+    REQUIRE (other.settleUntil ([&] { return other.expandedView().showsAdvanced(); }));
+
+    // Without it, and with a value it doesn't know: shut.
+    for (const auto* value : { "", "half" })
+    {
+        CAPTURE (value);
+        auto xml = harness::savedXml (saved);
+        REQUIRE (xml != nullptr);
+        if (juce::String (value).isEmpty())
+            xml->removeAttribute ("advanced");
+        else
+            xml->setAttribute ("advanced", value);
+        host::restore (other.processor, *xml);
+        CHECK_FALSE (other.processor.advancedOpen());
+        REQUIRE (other.settleUntil ([&] { return ! other.expandedView().showsAdvanced(); }));
+    }
+
+    host::EditorHost::click (pill);
+    REQUIRE (host.settleUntil ([&] { return ! editor.showsAdvanced(); }));
+    CHECK_FALSE (pill.getToggleState());
+    CHECK_FALSE (editor.detectionSection().isShowing());
 }

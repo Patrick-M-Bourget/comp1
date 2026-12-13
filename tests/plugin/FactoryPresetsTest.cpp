@@ -572,11 +572,11 @@ TEST_CASE ("Every file in the Factory folder is bundled as a Factory Preset, and
     REQUIRE (files.contains ("Default"));
     CHECK (bundled == files);
 
-    // And the browser lists each under Factory.
+    // And the browser lists each under Factory, or under its group there ("Factory/Vocals").
     const host::SessionHost host;
     juce::StringArray listed;
     for (const auto& entry : host.session.presetLibrary().listing())
-        if (entry.folder == "Factory")
+        if (entry.folder == "Factory" || entry.folder.startsWith ("Factory/"))
             listed.add (entry.name);
     listed.sort (false);
     CHECK (listed == files);

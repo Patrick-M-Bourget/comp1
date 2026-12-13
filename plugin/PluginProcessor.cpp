@@ -7,6 +7,7 @@
 #include "comp1/Latency.h"
 #include "plugkit/ui/SetTogether.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace comp1
@@ -43,6 +44,11 @@ const juce::String expandedView { "expanded" }, compactView { "compact" };
 // are permanent once released: sessions keep them.
 const juce::Identifier detectionOpenProperty { "detection_open" };
 const juce::String openDetectionSection { "open" }, collapsedDetectionSection { "collapsed" };
+
+// Whether the advanced row shows: a view property the session saves and restore takes off, named and valued as
+// delay1's. Its name and values are permanent once released: sessions keep them.
+const juce::Identifier advancedProperty { "advanced" };
+const juce::String advancedShown { "open" }, advancedHidden { "closed" };
 
 View otherThan (View view) { return view == View::compact ? View::expanded : View::compact; }
 
@@ -125,19 +131,89 @@ void setAsOneEdit (juce::AudioProcessorValueTreeState& parameters,
     history.endTransaction();
 }
 
-// The Factory Presets the plugin bundles (presets/factory), each named by its file's name without the extension. The
-// names are UTF-8, as they hold an en dash ("Vocals \u2013 One-Knob Lead").
+// Each Factory Preset's group in the Preset browser (Factory/Group) and its one-line Try note, shown under the
+// browser's list while it is highlighted, in the order the browser lists them: Default, then the groups by job.
+struct FactoryPresetInfo
+{
+    const char* name; // the file's name without the extension, UTF-8
+    const char* group;
+    const char* hint;
+};
+
+const std::vector<FactoryPresetInfo>& factoryPresetInfo()
+{
+    static const std::vector<FactoryPresetInfo> info {
+        { "Default", "", "Try: Comp, then Attack and Release." },
+        { "Vocals \u2013 One-Knob Lead", "Vocals", "Try: Comp alone, as the vocal sits forward." },
+        { "Vocals \u2013 Opto Smooth", "Vocals", "Try: Comp, then Colour for warmth." },
+        { "Vocals \u2013 VCA Control", "Vocals", "Try: Comp, then Release for how fast it lets go." },
+        { "Vocals \u2013 FET Bite", "Vocals", "Try: Attack, slower for more bite." },
+        { "Vocals \u2013 Rap Upfront", "Vocals", "Try: Drive, then Comp." },
+        { "Vocals \u2013 Spoken Word", "Vocals", "Try: Gate Threshold, to quiet the room between phrases." },
+        { "Vocals \u2013 Backing Glue", "Vocals", "Try: Comp, so the stack moves as one." },
+        { "Vocals \u2013 Parallel Thicken", "Vocals", "Try: Wet in the Output readout's popover." },
+        { "Vocals \u2013 De-Esser", "Vocals", "Try: drag the Threshold line down on the Level view." },
+        { "Drums \u2013 Kick Punch", "Drums", "Try: Attack, slower for more click." },
+        { "Drums \u2013 Snare Snap", "Drums", "Try: Gate Threshold, then Attack." },
+        { "Drums \u2013 Toms Gate", "Drums", "Try: Gate Threshold, until the toms ring alone." },
+        { "Drums \u2013 Overheads Control", "Drums", "Try: Comp, gently, to tame the cymbals." },
+        { "Drums \u2013 Room Smash", "Drums", "Try: Drive, then Release." },
+        { "Drums \u2013 Bus Punch", "Drums", "Try: Comp, then Release to the groove." },
+        { "Drums \u2013 All-In Crush", "Drums", "Try: Wet in the Output readout's popover." },
+        { "Drums \u2013 Transient Tame", "Drums", "Try: drag the Threshold line onto the peaks." },
+        { "Bass \u2013 Opto Even", "Bass", "Try: Comp, until the notes sit level." },
+        { "Bass \u2013 Pick Control", "Bass", "Try: Attack, faster to catch the pick." },
+        { "Bass \u2013 Growl", "Bass", "Try: Drive, then Colour." },
+        { "Bass \u2013 Synth Glue", "Bass", "Try: Comp, then Release." },
+        { "Bass \u2013 Duck Under Kick (Sidechain)", "Bass", "Try: send the kick to the Sidechain, then drag the Threshold line." },
+        { "Guitar \u2013 Acoustic Even", "Guitar", "Try: Comp, then Colour." },
+        { "Guitar \u2013 Fingerpicked Gentle", "Guitar", "Try: Comp, lightly, to even the strings." },
+        { "Guitar \u2013 Clean Electric Sustain", "Guitar", "Try: Release, slower for longer sustain." },
+        { "Guitar \u2013 Rhythm Tighten", "Guitar", "Try: Attack, then Release to the strum." },
+        { "Keys \u2013 Piano Natural", "Keys", "Try: Comp, gently, for an even touch." },
+        { "Keys \u2013 Electric Piano Warmth", "Keys", "Try: Drive, then Colour." },
+        { "Keys \u2013 Pad Smooth", "Keys", "Try: Release, slower so the pad breathes." },
+        { "Mix Bus \u2013 Gentle Glue", "Mix Bus", "Try: Comp, a little, until the mix holds together." },
+        { "Mix Bus \u2013 Punchy Glue", "Mix Bus", "Try: Attack, slower for more punch." },
+        { "Mix Bus \u2013 Mid Punch", "Mix Bus", "Try: Comp, then Attack." },
+        { "Mix Bus \u2013 Parallel Lift", "Mix Bus", "Try: Wet in the Output readout's popover." },
+        { "Master \u2013 Transparent Glue", "Master", "Try: Comp, a touch, watching the Comp meter." },
+        { "Master \u2013 Warm Glue", "Master", "Try: Colour, then Drive." },
+        { "Master \u2013 Side Control", "Master", "Try: Comp, to steady the sides." },
+        { "Master \u2013 Loud Limit", "Master", "Try: Output Gain, watching the Limit light." },
+        { "Utility \u2013 Noise Gate", "Utility", "Try: Gate Threshold, just over the noise." },
+        { "Utility \u2013 Safety Limiter", "Utility", "Try: Ceiling in the Output readout's popover." },
+        { "Utility \u2013 Duck Under Voice (Sidechain)", "Utility", "Try: send the voice to the Sidechain, then drag the Threshold line." },
+        { "Utility \u2013 Kick Pump (Sidechain)", "Utility", "Try: Release, to the tempo of the pump." },
+    };
+    return info;
+}
+
+// The Factory Presets the plugin bundles (presets/factory), each named by its file's name without the extension, in
+// factoryPresetInfo()'s order and with its group and Try note. The names are UTF-8, as they hold an en dash
+// ("Vocals \u2013 One-Knob Lead"). A file the table leaves out comes last, in no group.
 std::vector<plugkit::ui::PresetLibrary::FactoryPresetData> factoryPresets (const juce::String& fileExtension)
 {
-    std::vector<plugkit::ui::PresetLibrary::FactoryPresetData> presets;
+    std::vector<plugkit::ui::PresetLibrary::FactoryPresetData> files;
     for (int i = 0; i < FactoryPresets::namedResourceListSize; ++i)
     {
         int size = 0;
         const auto* data = FactoryPresets::getNamedResource (FactoryPresets::namedResourceList[i], size);
-        presets.push_back ({ juce::String::fromUTF8 (FactoryPresets::originalFilenames[i]).upToLastOccurrenceOf (fileExtension, false, false),
-                             data,
-                             size });
+        files.push_back ({ juce::String::fromUTF8 (FactoryPresets::originalFilenames[i]).upToLastOccurrenceOf (fileExtension, false, false),
+                           data,
+                           size });
     }
+    std::vector<plugkit::ui::PresetLibrary::FactoryPresetData> presets;
+    for (const auto& [name, group, hint] : factoryPresetInfo())
+    {
+        const auto file = std::find_if (files.begin(), files.end(), [n = juce::String::fromUTF8 (name)] (const auto& f) { return f.name == n; });
+        jassert (file != files.end());
+        if (file == files.end())
+            continue;
+        presets.push_back ({ file->name, file->data, file->size, juce::String::fromUTF8 (group), juce::String::fromUTF8 (hint) });
+        files.erase (file);
+    }
+    presets.insert (presets.end(), files.begin(), files.end());
     return presets;
 }
 
@@ -346,6 +422,7 @@ void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.setProperty (hiddenViewWidthProperty, hidden.x, nullptr);
     state.setProperty (hiddenViewHeightProperty, hidden.y, nullptr);
     state.setProperty (detectionOpenProperty, detectionOpen() ? openDetectionSection : collapsedDetectionSection, nullptr);
+    state.setProperty (advancedProperty, advancedOpen() ? advancedShown : advancedHidden, nullptr);
     if (const auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -369,7 +446,9 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
         hiddenHeight = restoredSide (state.getProperty (hiddenViewHeightProperty), hidden.minimum.y, hidden.maximum.y);
         // Anything but open, a session saved without it included, is collapsed.
         setDetectionOpen (state.getProperty (detectionOpenProperty).toString() == openDetectionSection);
-        for (const auto& property : { viewProperty, hiddenViewWidthProperty, hiddenViewHeightProperty, detectionOpenProperty })
+        // Anything but open, a session saved without it included, is closed.
+        setAdvancedOpen (state.getProperty (advancedProperty).toString() == advancedShown);
+        for (const auto& property : { viewProperty, hiddenViewWidthProperty, hiddenViewHeightProperty, detectionOpenProperty, advancedProperty })
             state.removeProperty (property, nullptr);
     });
     reportLatency();

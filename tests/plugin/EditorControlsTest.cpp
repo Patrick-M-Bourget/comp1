@@ -43,24 +43,27 @@ std::vector<juce::Component*> controlsTitled (host::EditorHost& host, const juce
     });
 }
 
-// The Detection section open, its slide over, so its controls show.
+// Show advanced open and the Detection section open under it, its slide over, so their controls show.
 void openDetection (host::EditorHost& host)
 {
+    if (! host.expandedView().showsAdvanced())
+        host::EditorHost::click (host.expandedView().showAdvancedPill());
+    REQUIRE (host.settleUntil ([&] { return host.expandedView().showsAdvanced(); }));
     host.processor.setDetectionOpen (true);
     REQUIRE (host.settleUntil ([&] { return host.expandedView().detectionSection().isOpen(); }));
     host.settleAnimations();
 }
 
-// Every control can be: the output popover, the Saturation popover, the stereo popover and the Processing Mode popover
-// open (so Output Gain, Auto Gain, the Limiter and Ceiling; Saturation, Saturation Position and Drive; Stereo
-// Placement and Stereo Link; and Lookahead and Oversampling show), the Detection section open (so its controls show),
-// Comp Follow off (so Threshold and Ratio are set directly), High Quality (so Lookahead and Oversampling are), on a
-// stereo track (so Stereo Placement and Stereo Link are).
+// Every control can be: the output popover, the stereo popover and the Processing Mode popover open (so Output Gain,
+// Auto Gain, the Limiter and Ceiling; Stereo Placement and Stereo Link; and Lookahead and Oversampling show), Show
+// advanced and the Detection section open (so Knee, Hold, Range, Saturation Position, the rest of the Gate and the
+// Detection controls show), Comp Follow off (so Threshold and Ratio are set directly), High Quality (so Lookahead and
+// Oversampling are), on a stereo track (so Stereo Placement and Stereo Link are). The Expanded View's Saturation and
+// Drive are the Character section's.
 void everythingAvailable (host::EditorHost& host)
 {
     openDetection (host);
     host.openOutputPopover();
-    host.openSaturationPopover();
     host.openStereoPopover();
     host.openProcessingModePopover();
     host.edit (parameters::processingModeId, 1.0f);
@@ -403,7 +406,7 @@ TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Rat
     CHECK_THAT (host.value (parameters::ceilingId), Catch::Matchers::WithinAbs (-6.0f, 1.0e-4));
 }
 
-TEST_CASE ("Tab walks the header, the display's tabs, the Transfer Curve inset and the Timing Response inset, the Output Meter, the sections in signal order and the footer, reaching every enabled control once with a focus ring; Shift+Tab walks it back")
+TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, the Output Meter, the front row of sections, Show advanced and the advanced sections, and the footer, reaching every enabled control once with a focus ring; Shift+Tab walks it back")
 {
     host::EditorHost host;
     everythingAvailable (host);
@@ -440,16 +443,16 @@ TEST_CASE ("Tab walks the header, the display's tabs, the Transfer Curve inset a
         CHECK (std::count (walked.begin(), walked.end(), control) == 1);
     }
     // In order: the header's first, then these.
-    juce::StringArray order { "Presets", "Level", "Spectrum", "Transfer Curve inset", "Timing Response inset", "Output Meter", "Gate", "Gate Position",
-                              "Gate Hold", "Comp Follow", "Comp", "Threshold", "Range", "Colour", "Detection" };
+    juce::StringArray order { "Presets", "Level", "Curve", "Spectrum", "Threshold Line", "Output Meter", "Comp", "Attack", "Auto Release", "Release",
+                              "Threshold", "Comp Follow", "Ratio", "Colour", "Saturation", "Drive", "Gate", "Gate Threshold", "Show advanced", "Knee",
+                              "Hold", "Range", "Saturation Position", "Gate Position", "Gate Range", "Gate Attack", "Gate Hold", "Gate Release", "Detection" };
     const juce::StringArray detection { "Detection Source", "Detection Free Band Q", "Detection Audition" };
     if (open)
         order.addArray (detection);
     else
         for (const auto& title : detection)
             CHECK_FALSE (titles.contains (title));
-    order.addArray (juce::StringArray { "Global Bypass", "Style", "Processing Mode", "Stereo", "Saturation", "Output",
-                                        "UI Scale", "Switch to the Compact View" });
+    order.addArray (juce::StringArray { "Global Bypass", "Style", "Processing Mode", "Stereo", "Output", "UI Scale", "Switch to the Compact View" });
     int last = -1;
     for (const auto& title : order)
     {
@@ -566,18 +569,30 @@ TEST_CASE ("Space and Return toggle a toggle, and up and down step a choice, one
     }
 }
 
-TEST_CASE ("Every section toggle is as wide as the kit's ideal width for its label, which draws it whole")
+TEST_CASE ("Every section toggle is as wide as the kit's ideal width for its label, which draws it whole: the Detection bands' stock toggles, and the pills (Auto, Follows Comp, Show advanced) at the kit's pill width")
 {
     host::EditorHost host;
     everythingAvailable (host);
-    // The sections' toggles are stock juce::ToggleButtons; the output popover's are the kit's own.
+    // The Detection section's band toggles are stock juce::ToggleButtons; the output popover's are the kit's own.
     const auto toggles = host.findAll<juce::ToggleButton> ([] (juce::ToggleButton& t) { return typeid (t) == typeid (juce::ToggleButton) && t.isShowing(); });
-    REQUIRE (toggles.size() >= 7);
+    REQUIRE (toggles.size() >= 3);
     for (auto* toggle : toggles)
     {
         CAPTURE (toggle->getButtonText());
         CHECK (toggle->getWidth() == staple::LookAndFeel::idealToggleWidth (toggle->getButtonText()));
     }
+    auto& sections = *host.expandedView().showAdvancedPill().getParentComponent();
+    const auto pills = host.findAll<staple::PillButton> ([&sections] (staple::PillButton& p) { return p.isShowing() && sections.isParentOf (&p); });
+    juce::StringArray texts;
+    for (auto* pill : pills)
+    {
+        CAPTURE (pill->getButtonText());
+        texts.add (pill->getButtonText());
+        CHECK (pill->getWidth() == pill->idealWidth());
+    }
+    CHECK (texts.contains ("Auto"));
+    CHECK (texts.contains ("Follows Comp"));
+    CHECK (texts.contains ("Show advanced"));
 }
 
 TEST_CASE ("Up and down held on a choice chip (the Processing Mode popover's Oversampling) step its choice, one undo step with their repeats, as on a choice; left and right don't step it")
@@ -806,4 +821,18 @@ TEST_CASE ("Tab walks the Compact View: the header, the Compact Slots and Comp, 
         back.push_back (juce::Component::getCurrentlyFocusedComponent());
     }
     CHECK (back == std::vector<juce::Component*> (walked.rbegin(), walked.rend()));
+}
+
+TEST_CASE ("The Expanded View's knob readouts write values as eq1 does: dB to a tenth with its sign, ms to a tenth under 100 ms and whole from there, seconds from 1 s, Ratio as 4:1, percent whole")
+{
+    host::EditorHost host;
+    const auto readout = [&host] (const juce::String& id, double plain) { return comp1::controls::readoutValue (host.parameter (id), plain); };
+    const juce::String minus { juce::CharPointer_UTF8 ("\xe2\x88\x92") };
+    CHECK (readout (parameters::thresholdId, -18.0) == minus + "18.0 dB");
+    CHECK (readout (parameters::driveId, 6.0) == "+6.0 dB");
+    CHECK (readout (parameters::attackId, 10.0) == "10.0 ms");
+    CHECK (readout (parameters::releaseId, 250.0) == "250 ms");
+    CHECK (readout (parameters::releaseId, 1200.0) == "1.20 s");
+    CHECK (readout (parameters::ratioId, 4.0) == "4:1");
+    CHECK (readout (parameters::colourId, 100.0) == "100%");
 }

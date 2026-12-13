@@ -55,6 +55,25 @@ double valueFromText (const juce::RangedAudioParameter& parameter, const juce::S
     return parameter.convertFrom0to1 (parameter.getValueForText (trimmed));
 }
 
+juce::String readoutValue (const juce::RangedAudioParameter& parameter, double plain)
+{
+    namespace valueText = plugkit::ui::valueText;
+    const auto unit = parameter.getLabel();
+    if (parameter.getParameterID() == parameters::ratioId || ! std::isfinite (plain))
+        return spokenValue (parameter, plain);
+    if (unit == "dB")
+        return valueText::signedDb (plain);
+    if (unit == "ms")
+    {
+        if (plain >= 1000.0)
+            return juce::String (plain / 1000.0, 2) + " s";
+        return juce::String (plain, plain < 100.0 ? 1 : 0) + " ms";
+    }
+    if (unit == "Hz")
+        return valueText::frequency (plain);
+    return spokenValue (parameter, plain);
+}
+
 void showRangeOf (juce::Slider& knob, const juce::RangedAudioParameter& parameter)
 {
     // As SliderParameterAttachment sets a slider up, so the knob moves as an attached one does.
@@ -171,6 +190,36 @@ juce::ToggleButton& ControlSection::addToggle (const juce::String& parameterId, 
     return toggle;
 }
 
+staple::PillButton& ControlSection::addPill (const juce::String& parameterId, const juce::String& text, bool newColumn, bool attached)
+{
+    auto& p = parameter (parameterId);
+    auto owned = std::make_unique<staple::PillButton> (text);
+    auto& pill = *owned;
+    others.push_back (std::move (owned));
+    pill.setTitle (p.getName (100));
+    pill.setTooltip (p.getName (100));
+    pill.setClickingTogglesState (true);
+    if (attached)
+        buttonAttachments.push_back (std::make_unique<juce::ButtonParameterAttachment> (p, pill));
+    addControl (pill, pill.idealWidth(), toggleHeight, newColumn);
+    return pill;
+}
+
+staple::IconButton& ControlSection::addPower (const juce::String& parameterId, bool newColumn)
+{
+    auto& p = parameter (parameterId);
+    auto owned = std::make_unique<staple::IconButton> (p.getName (100), staple::Icon::power);
+    auto& power = *owned;
+    others.push_back (std::move (owned));
+    power.setTitle (p.getName (100));
+    power.setTooltip (p.getName (100) + ": on or off");
+    power.setLitColour (staple::tokens::colour::curveMain);
+    power.setClickingTogglesState (true);
+    buttonAttachments.push_back (std::make_unique<juce::ButtonParameterAttachment> (p, power));
+    addControl (power, powerSize, powerSize, newColumn);
+    return power;
+}
+
 juce::ComboBox& ControlSection::addChoice (const juce::String& parameterId, int width, bool newColumn)
 {
     auto& p = parameter (parameterId);
@@ -208,6 +257,75 @@ staple::EdgeSelector& ControlSection::addEdgeSelector (const juce::String& param
     return selector;
 }
 
+void ControlSection::useReadouts()
+{
+    readouts = true;
+    setCaptioned (true);
+    for (auto& control : knobs)
+        control->label.setVisible (false);
+    shownReadouts = readoutsNow();
+}
+
+staple::KnobReadout ControlSection::readoutOf (const KnobControl& control) const
+{
+    return { control.label.getText(),
+             controls::readoutValue (control.parameter, control.knob.getValue()),
+             control.hint,
+             control.knob.isEnabled(),
+             control.hero ? staple::KnobReadout::Size::hero : staple::KnobReadout::Size::small };
+}
+
+juce::String ControlSection::readoutsNow() const
+{
+    juce::String all;
+    for (const auto& control : knobs)
+    {
+        const auto readout = readoutOf (*control);
+        all << readout.label << '|' << readout.value << '|' << readout.hint << '|' << (readout.live ? 1 : 0) << '\n';
+    }
+    return all;
+}
+
+int ControlSection::readoutWidth (const KnobControl& control) const
+{
+    const auto readout = readoutOf (control);
+    const auto& valueFont = readout.size == staple::KnobReadout::Size::hero ? staple::readoutHeroValueFont() : staple::readoutValueFont();
+    return std::max ({ readoutColumn,
+                       juce::roundToInt (control.knob.getDiameter()) + 2 * knobExtent (control) + knobSidePadding,
+                       staple::textWidth (staple::readoutLabelFont(), readout.hint) + knobSidePadding,
+                       staple::textWidth (valueFont, readout.value) + knobSidePadding });
+}
+
+int ControlSection::overFace() const { return readouts ? readoutLabelHeight + readoutGap : 0; }
+
+int ControlSection::underFace() const
+{
+    return readouts ? readoutGap + readoutValueHeight + readoutHintHeight : labelGap + labelHeight;
+}
+
+void ControlSection::paint (juce::Graphics& g)
+{
+    Section::paint (g);
+    if (! readouts)
+        return;
+    for (const auto& control : knobs)
+    {
+        if (! control->knob.isVisible())
+            continue;
+        const int diameter = juce::roundToInt (control->knob.getDiameter());
+        const int extent = knobExtent (*control);
+        const auto centre = control->knob.getBounds().getCentre();
+        const int width = readoutWidth (*control);
+        const int faceTop = centre.y - diameter / 2 - extent;
+        const int faceBottom = centre.y + diameter / 2 + extent;
+        const auto column = juce::Rectangle<int> (centre.x - width / 2, 0, width, 0);
+        const auto labelArea = column.withY (faceTop - readoutGap - readoutLabelHeight).withHeight (readoutLabelHeight);
+        const auto valueArea = column.withY (faceBottom + readoutGap).withHeight (readoutValueHeight);
+        const auto hintArea = column.withY (valueArea.getBottom()).withHeight (readoutHintHeight);
+        staple::paintKnobReadout (g, readoutOf (*control), labelArea, valueArea, hintArea);
+    }
+}
+
 void ControlSection::KnobControl::setRing (staple::Knob::RingHandler& handler)
 {
     knob.setRing (&handler);
@@ -227,7 +345,7 @@ int ControlSection::columnWidth (const Column& column) const
         width = std::max (width, item.width);
     if (column.knob != nullptr)
         width = std::max ({ width,
-                            minimumKnobColumn,
+                            readouts ? readoutWidth (*column.knob) : minimumKnobColumn,
                             juce::roundToInt (column.knob->knob.getDiameter()) + 2 * knobExtent (*column.knob) + knobSidePadding });
     return width;
 }
@@ -245,7 +363,7 @@ int ControlSection::knobTop() const
     int top = 0;
     for (const auto& column : columns)
         if (column.knob != nullptr)
-            top = std::max (top, stackHeight (column) + knobExtent (*column.knob));
+            top = std::max (top, stackHeight (column) + overFace() + knobExtent (*column.knob));
     return top;
 }
 
@@ -266,7 +384,7 @@ int ControlSection::idealHeight() const
         height = std::max (height, stackHeight (column));
         if (column.knob != nullptr)
             height = std::max (height,
-                               top + juce::roundToInt (column.knob->knob.getDiameter()) + 2 * knobExtent (*column.knob) + labelGap + labelHeight);
+                               top + juce::roundToInt (column.knob->knob.getDiameter()) + 2 * knobExtent (*column.knob) + underFace());
     }
     return titleHeight + dividerGap + height;
 }
@@ -307,6 +425,12 @@ void ControlSection::tick (double)
     for (auto* child : getChildren())
         if (const bool enabled = available && isControlEnabled (*child); child->isEnabled() != enabled)
             child->setEnabled (enabled);
+    if (readouts)
+        if (auto now = readoutsNow(); now != shownReadouts)
+        {
+            shownReadouts = std::move (now);
+            repaint();
+        }
 }
 
 } // namespace comp1

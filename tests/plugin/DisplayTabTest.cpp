@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <utility>
 #include <vector>
 
 namespace
@@ -19,10 +20,12 @@ void checkShows (host::EditorHost& host, DisplayTab tab)
 {
     auto& display = host.expandedView().display();
     CHECK (display.shownTab() == tab);
-    CHECK (tabChip (host, "Level").getToggleState() == (tab == DisplayTab::level));
-    CHECK (tabChip (host, "Spectrum").getToggleState() == (tab == DisplayTab::spectrum));
-    CHECK (display.tabContent (DisplayTab::level).isShowing() == (tab == DisplayTab::level));
-    CHECK (display.tabContent (DisplayTab::spectrum).isShowing() == (tab == DisplayTab::spectrum));
+    for (const auto& [title, shown] : { std::pair { "Level", DisplayTab::level }, std::pair { "Curve", DisplayTab::curve }, std::pair { "Spectrum", DisplayTab::spectrum } })
+    {
+        CAPTURE (title);
+        CHECK (tabChip (host, title).getToggleState() == (tab == shown));
+        CHECK (display.tabContent (shown).isShowing() == (tab == shown));
+    }
 }
 
 // A click on the tab titled title, which shows tab: its onClick at once, as a click runs it.
@@ -36,15 +39,19 @@ void click (host::EditorHost& host, const juce::String& title, DisplayTab tab)
 
 } // namespace
 
-TEST_CASE ("The display opens on Level, its tabs Level and Spectrum only, and a click on a tab or Space on it shows that tab")
+TEST_CASE ("The display opens on Level, its views Level, Curve and Spectrum on one switch, and a click on a view or Space on it shows that view")
 {
     host::EditorHost host;
     CHECK (host.processor.displayTab() == DisplayTab::level);
     checkShows (host, DisplayTab::level);
-    // No Detection EQ or Transfer Curve tab: the Level tab's Transfer Curve inset is the Transfer Curve's view.
+    // No Detection EQ tab: the Curve view holds the Transfer Curve and the Timing Response.
     CHECK (host.findAll<juce::Button> ([] (juce::Button& b) { return b.getTitle() == "Detection EQ" || b.getTitle() == "Transfer Curve"; }).empty());
-    CHECK (std::size (comp1::displayTabs) == 2);
+    CHECK (std::size (comp1::displayTabs) == 3);
 
+    click (host, "Curve", DisplayTab::curve);
+    checkShows (host, DisplayTab::curve);
+    CHECK (host.expandedView().display().transferCurveInset().isShowing());
+    CHECK (host.expandedView().display().timingResponseInset().isShowing());
     click (host, "Spectrum", DisplayTab::spectrum);
     checkShows (host, DisplayTab::spectrum);
 
@@ -150,7 +157,7 @@ TEST_CASE ("A session saved on a retired tab, Transfer Curve or Detection EQ, or
     }
 }
 
-TEST_CASE ("The Spectrum tab, after Level: a click shows it, saved as spectrum and restored, in no Preset or undo step, and not in the Compact View")
+TEST_CASE ("The Spectrum view, after Level and Curve: a click shows it, saved as spectrum and restored, in no Preset or undo step, and not in the Compact View")
 {
     host::EditorHost host;
     auto& session = host.processor.session();
@@ -160,8 +167,9 @@ TEST_CASE ("The Spectrum tab, after Level: a click shows it, saved as spectrum a
     const int steps = history.undoSteps();
 
     auto& chip = tabChip (host, "Spectrum");
-    CHECK (chip.getTooltip() == "Show the Spectrum display");
-    CHECK (chip.getX() > tabChip (host, "Level").getRight());
+    CHECK (chip.getTooltip() == "Show the Spectrum view");
+    CHECK (chip.getX() >= tabChip (host, "Curve").getRight());
+    CHECK (tabChip (host, "Curve").getX() >= tabChip (host, "Level").getRight());
     CHECK (host.expandedView().display().tabContent (DisplayTab::spectrum).getTitle() == "Spectrum");
 
     click (host, "Spectrum", DisplayTab::spectrum);
@@ -190,14 +198,13 @@ TEST_CASE ("The Spectrum tab, after Level: a click shows it, saved as spectrum a
     CHECK (host.findAll<comp1::SpectrumDisplay> ([] (comp1::SpectrumDisplay& d) { return d.isShowing(); }).empty());
 }
 
-TEST_CASE ("The display's tab chips, left to right, are displayTabs' rows in order, each choosing its row's tab and showing that tab's content")
+TEST_CASE ("The display's view switch, left to right, is displayTabs' rows in order, each segment choosing its row's view and showing that view's content")
 {
     host::EditorHost host;
     auto& display = host.expandedView().display();
     std::vector<juce::Button*> chips;
-    for (auto* child : display.getChildren())
-        if (auto* chip = dynamic_cast<juce::Button*> (child))
-            chips.push_back (chip);
+    for (int i = 0; i < static_cast<int> (std::size (comp1::displayTabs)); ++i)
+        chips.push_back (&display.viewSwitch().segment (i));
     std::sort (chips.begin(), chips.end(), [] (const juce::Button* a, const juce::Button* b) { return a->getX() < b->getX(); });
     REQUIRE (chips.size() == std::size (comp1::displayTabs));
     for (std::size_t row = 0; row < chips.size(); ++row)

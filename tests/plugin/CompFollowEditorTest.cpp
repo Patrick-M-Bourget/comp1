@@ -292,7 +292,7 @@ TEST_CASE ("The Comp Follow toggle turns it on through followComp() and off thro
     host.edit (parameters::compFollowId, 0.0f);
     host.edit (parameters::thresholdId, -32.4f);
     host.edit (parameters::autoGainId, 0.0f);
-    auto& toggle = host.showing<juce::ToggleButton> ("Comp Follow");
+    auto& toggle = host.showing<juce::Button> ("Comp Follow");
     REQUIRE (host.settleUntil ([&] { return ! toggle.getToggleState(); }));
     auto& history = host.processor.session().editHistory();
     const int steps = history.undoSteps();

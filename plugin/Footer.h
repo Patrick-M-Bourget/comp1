@@ -39,7 +39,8 @@ public:
 // switch between the views, in that order, which is Tab's order too. Each readout opens its popover (FooterItem).
 // Where the chip and the Processing Mode readout leave the row too little room for the Stereo and the Saturation
 // readouts' widest texts, the Stereo readout shrinks to its label, "ST", and where that is not enough, the Saturation
-// readout to "SAT" too; neither is ever hidden.
+// readout to "SAT" too. The Saturation readout shows in the Compact View alone (showSwitchFor): the Expanded View has
+// Saturation's controls in its own sections.
 //
 // The Style chip reads "Style: " and the Style. Its menu lists the offered Styles (PluginProcessor::offeredStyles) in
 // Style's order, each with the Character it plays in brackets, "Drums (FET)", or alone where the Style is that
