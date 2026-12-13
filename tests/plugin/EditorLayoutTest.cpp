@@ -68,7 +68,7 @@ void showAdvanced (host::EditorHost& host, bool advanced, bool detectionOpen = f
 }
 
 // The advanced rows, top to bottom: the details and the Gate side by side, then Detection.
-const std::vector<std::vector<const char*>> advancedRows { { "Compressor Detail", "Saturation Detail", "Gate", "Gate Detail" }, { "Detection" } };
+const std::vector<std::vector<const char*>> advancedRows { { "Compressor Detail", "Gate", "Gate Detail" }, { "Detection" } };
 
 std::vector<const char*> advancedSections()
 {

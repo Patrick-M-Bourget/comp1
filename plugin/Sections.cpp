@@ -55,17 +55,10 @@ CompressorDetailSection::CompressorDetailSection (PluginProcessor& p) : ControlS
 
 GateDetailSection::GateDetailSection (PluginProcessor& p) : ControlSection ("Gate Detail", p)
 {
-    addChoice (parameters::gatePositionId, 84, true);
     addKnob (parameters::gateRangeId, knobSize::small, "Range").hint = "How quiet";
     addKnob (parameters::gateAttackId, knobSize::small, "Attack").hint = "How fast it opens";
     addKnob (parameters::gateHoldId, knobSize::small, "Hold").hint = "Stays open";
     addKnob (parameters::gateReleaseId, knobSize::small, "Release").hint = "How fast it shuts";
-    useReadouts();
-}
-
-SaturationDetailSection::SaturationDetailSection (PluginProcessor& p) : ControlSection ("Saturation Detail", p)
-{
-    addChoice (parameters::saturationPositionId, 84, true);
     useReadouts();
 }
 

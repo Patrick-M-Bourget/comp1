@@ -494,7 +494,7 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
     // The main panel left to right, the Compressor's panel open beside Comp, then the advanced rows.
     juce::StringArray order { "Presets", "Level", "Curve", "Spectrum", "Threshold Line", "Output Meter", "Comp", "Compressor Panel",
                               "Threshold", "Comp Follow", "Ratio", "Knee", "Attack", "Release", "Auto Release", "Colour", "Drive",
-                              "Saturation", "Hold", "Range", "Saturation Position", "Gate", "Gate Threshold", "Gate Position", "Gate Range",
+                              "Saturation", "Hold", "Range", "Gate", "Gate Threshold", "Gate Range",
                               "Gate Attack", "Gate Hold", "Gate Release", "Detection" };
     // The Detection section's own (its Detection Source and Detection Audition are the Compressor panel's too).
     const juce::StringArray detection { "Detection High-Pass", "Detection Low-Pass", "Detection Free Band Q" };
@@ -503,7 +503,8 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
     else
         for (const auto& title : detection)
             CHECK_FALSE (titles.contains (title));
-    order.addArray (juce::StringArray { "Global Bypass", "Style", "Advanced controls", "Processing Mode", "Stereo", "Output", "UI Scale",
+    // The Saturation and Gate selectors in the footer, after Style, as every mode or type choice is.
+    order.addArray (juce::StringArray { "Global Bypass", "Style", "Saturation Position", "Gate Position", "Advanced controls", "Processing Mode", "Stereo", "Output", "UI Scale",
                                         "Switch to the Compact View" });
     int last = -1;
     for (const auto& title : order)

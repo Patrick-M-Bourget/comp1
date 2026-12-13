@@ -89,7 +89,7 @@ The downward expander, placed by Gate Position, which lowers the signal once its
 _Avoid_: Expander, noise gate; Threshold, Range, Attack, Release or Hold (unqualified) for the Gate's
 
 **Gate Position**:
-Where the Gate sits: Pre, on the input before Dry and Wet split, so it lowers both; or Post, on the Wet path directly after the compressor, so Dry is never gated, and with an Internal Detection Source it listens to the compressed signal. Switching it glides the Gate's Gain Reduction out, moves the Gate once that is exactly zero, and glides it back in, so while the Gate is on, every switch, Host Automation included, disengages it for a moment: about 120 ms fading out to exactly zero, then about 50 ms fading back in.
+Where the Gate sits: Pre, on the input before Dry and Wet split, so it lowers both; or Post, on the Wet path directly after the compressor, so Dry is never gated, and with an Internal Detection Source it listens to the compressed signal. Switching it glides the Gate's Gain Reduction out, moves the Gate once that is exactly zero, and glides it back in, so while the Gate is on, every switch, Host Automation included, disengages it for a moment: about 120 ms fading out to exactly zero, then about 50 ms fading back in. In the Expanded View it is the footer's Gate selector, after the Saturation selector.
 _Avoid_: Gate order, gate mode
 
 **Gate Threshold**:
@@ -122,7 +122,7 @@ How hard the signal is pushed into Saturation, in dB.
 _Avoid_: Saturation amount, input gain
 
 **Saturation Position**:
-Where Saturation sits on the Wet path: Before the compressor, which then reacts to the saturated signal, or After it, before Auto Gain.
+Where Saturation sits on the Wet path: Before the compressor, which then reacts to the saturated signal, or After it, before Auto Gain. In the Expanded View it is the footer's Saturation selector, after Style; in the Compact View it is in the Saturation popover.
 _Avoid_: Saturation order, pre/post
 
 **Limiter**:

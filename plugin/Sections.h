@@ -37,7 +37,7 @@ ControlSection::KnobControl& addCompKnob (ControlSection& section,
                                           float diameter = knobSize::large);
 
 // The Expanded View's advanced sections, in the suite's readout look (ControlSection::useReadouts), which show while
-// the footer's Advanced has them open (PluginProcessor::advancedOpen): Compressor Detail, Saturation Detail, the Gate and
+// the footer's Advanced has them open (PluginProcessor::advancedOpen): Compressor Detail, the Gate and
 // Gate Detail side by side, and the Detection section under them. The controls used most are the main panel's
 // (MainPanel.h), Threshold, Ratio and Comp Follow in its Compressor panel (CompressorPanel.h). Each host parameter has
 // one control among them, or in the footer's popovers.
@@ -59,16 +59,10 @@ struct CompressorDetailSection final : ControlSection
     explicit CompressorDetailSection (PluginProcessor& processor);
 };
 
-// Gate Detail, under Show advanced: Gate Position, then Gate Range, Gate Attack, Gate Release and Gate Hold.
+// Gate Detail, under Show advanced: Gate Range, Gate Attack, Gate Release and Gate Hold.
 struct GateDetailSection final : ControlSection
 {
     explicit GateDetailSection (PluginProcessor& processor);
-};
-
-// Saturation Detail, under Show advanced: Saturation Position.
-struct SaturationDetailSection final : ControlSection
-{
-    explicit SaturationDetailSection (PluginProcessor& processor);
 };
 
 // Saturation, the Saturation popover's (SaturationPopover), in both views: Saturation on/off and Saturation Position

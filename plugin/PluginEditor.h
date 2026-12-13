@@ -36,7 +36,7 @@ namespace comp1
 // with the Compressor's panel as it slides.
 //
 // While the footer's Advanced toggle has them open (PluginProcessor::advancedOpen, saved with the session) the slab
-// spans the body, and the advanced rows sit over the main panel: Compressor Detail, Saturation Detail, the Gate and Gate
+// spans the body, and the advanced rows sit over the main panel: Compressor Detail, the Gate and Gate
 // Detail side by side, and under them the Detection section, its height following its slide open or closed
 // (DetectionSection), a hairline under them. Each row keeps its sections at their own width and sits centred, the spare
 // width shared equally between and around them (staple::spreadEvenly), a hairline between. The display and the meters
@@ -121,7 +121,6 @@ private:
     MainPanel main;
     GateSection gate;
     CompressorDetailSection compressorDetail;
-    SaturationDetailSection saturationDetail;
     GateDetailSection gateDetail;
     DetectionSection detection;
     bool advancedShown = false;

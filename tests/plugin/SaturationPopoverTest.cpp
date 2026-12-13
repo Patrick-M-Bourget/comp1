@@ -201,7 +201,7 @@ TEST_CASE ("A pick from the Saturation Position menu, a window of its own, leave
     CHECK (popover.isOpen());
 }
 
-TEST_CASE ("The Expanded View's main panel holds Colour, Drive and the Saturation switch, Drive reading Off, dimmed, while Saturation is off; Saturation Position is in Saturation Detail, in the advanced rows; the footer has no Saturation readout")
+TEST_CASE ("The Expanded View's main panel holds Colour, Drive and the Saturation switch, Drive reading Off, dimmed, while Saturation is off; Saturation Position is the footer's Saturation selector, after Style; the footer has no Saturation readout")
 {
     host::EditorHost host;
     const auto named = [&host] (const juce::String& name) {
@@ -231,7 +231,21 @@ TEST_CASE ("The Expanded View's main panel holds Colour, Drive and the Saturatio
     CHECK_FALSE (main.saturationSwitch().getToggleState());
     CHECK (host.findAll<comp1::SaturationItem> ([] (comp1::SaturationItem& item) { return item.isShowing(); }).empty());
 
+    // In the bottom bar, as every mode or type choice is: "Saturation", then Before or After in its box, right of Style.
+    auto& selector = host.footer().saturationPositionSelector();
+    CHECK (selector.isShowing());
+    CHECK (selector.getLabel() == "Saturation");
+    CHECK (selector.chip().getTitle() == "Saturation Position");
+    CHECK (selector.getX() > host.footer().styleSelector().getRight());
+    host.edit (comp1::parameters::saturationPositionId, 1.0f);
+    host.settle();
+    CHECK (selector.chip().getButtonText() == "After");
+    // And no longer in the advanced rows.
     host::EditorHost::click (host.expandedView().advancedToggle());
-    REQUIRE (host.settleUntil ([&] { return named ("Saturation Detail").size() == 1; }));
-    CHECK (titlesIn (*named ("Saturation Detail").front()) == juce::StringArray { "Saturation Position" });
+    REQUIRE (host.settleUntil ([&] { return ! named ("Gate Detail").empty(); }));
+    CHECK (named ("Saturation Detail").empty());
+    CHECK_FALSE (titlesIn (*named ("Gate Detail").front()).contains ("Gate Position"));
+    CHECK (host.footer().gatePositionSelector().isShowing());
+    CHECK (host.footer().gatePositionSelector().getLabel() == "Gate");
+    CHECK (host.footer().gatePositionSelector().getX() > selector.getRight());
 }

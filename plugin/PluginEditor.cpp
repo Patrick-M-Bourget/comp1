@@ -14,7 +14,7 @@ namespace layout = staple::tokens::layout;
 
 PluginEditor::PluginEditor (PluginProcessor& p)
     : EditorShell (p, p.session(), { "comp1", parameters::globalBypassId }), history (*this, p), displaySlot (p, history),
-      outputMeter (p), main (p, history), gate (p), compressorDetail (p), saturationDetail (p),
+      outputMeter (p), main (p, history), gate (p), compressorDetail (p),
       gateDetail (p), detection (p), footer (p, history), compactBody (p, history)
 {
     editorTick().add (history);
@@ -27,7 +27,7 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     sections.addAndMakeVisible (main);
     main.setExplicitFocusOrder (++sectionOrder);
     // Threshold, Ratio and Comp Follow are in the main panel's Compressor panel.
-    for (Section* section : std::initializer_list<Section*> { &compressorDetail, &saturationDetail, &gate, &gateDetail, &detection })
+    for (Section* section : std::initializer_list<Section*> { &compressorDetail, &gate, &gateDetail, &detection })
     {
         sections.addChildComponent (*section);
         section->setExplicitFocusOrder (++sectionOrder);
@@ -82,7 +82,7 @@ void PluginEditor::followAdvanced()
         return;
     advancedShown = open;
     footer.advancedToggle().setOpen (open);
-    for (Section* section : std::initializer_list<Section*> { &compressorDetail, &saturationDetail, &gate, &gateDetail, &detection })
+    for (Section* section : std::initializer_list<Section*> { &compressorDetail, &gate, &gateDetail, &detection })
         section->setVisible (open);
     if (! open)
     {
@@ -151,7 +151,7 @@ std::vector<std::vector<Section*>> PluginEditor::advancedRows()
 {
     if (! advancedShown)
         return {};
-    return { { &compressorDetail, &saturationDetail, &gate, &gateDetail }, { &detection } };
+    return { { &compressorDetail, &gate, &gateDetail }, { &detection } };
 }
 
 int PluginEditor::slabHeight()

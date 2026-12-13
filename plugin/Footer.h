@@ -38,7 +38,9 @@ public:
 // The footer both views share, laid out as every plugin's footer is (the design system's Footer), with its sizes and gaps
 // from staple::tokens::footer: Global Bypass at the far left (plugkit-ui's FooterBypass: the power button, showing Off
 // while on, with "Bypassed" fading in beside it); then the Style selector (plugkit-ui's FooterSelector, as delay1's and
-// eq1's: "Style", then the Style in a filled box with an upward chevron); at the right, in the Expanded View, the
+// eq1's: "Style", then the Style in a filled box with an upward chevron); in the Expanded View, after it, the
+// Saturation and Gate selectors, Saturation Position ("Saturation", Before or After) and Gate Position ("Gate", Pre or
+// Post), as every mode or type choice sits in the bottom bar (staple::mainPanel; Pat, 2026-12-13); at the right, in the Expanded View, the
 // Advanced toggle (plugkit-ui's FooterAdvanced), which opens and closes that view's advanced rows, then the readouts:
 // Processing Mode (ProcessingModeItem), Stereo (StereoItem), Saturation (SaturationItem) and Output (OutputItem); then
 // the UI Scale menu and the switch between the views, in that order, which is Tab's order too. Each readout opens its
@@ -76,6 +78,9 @@ public:
     plugkit::ui::FooterAdvanced& advancedToggle() { return advanced; }
     plugkit::ui::FooterBypass& globalBypass() { return bypass; }
     plugkit::ui::FooterSelector& styleSelector() { return style; }
+    // Shown in the Expanded View alone (showSwitchFor): the Compact View's Saturation popover holds Saturation Position.
+    plugkit::ui::FooterSelector& saturationPositionSelector() { return saturationPosition; }
+    plugkit::ui::FooterSelector& gatePositionSelector() { return gatePosition; }
 
     // The switch between the views, at the far right after the UI Scale menu, last in Tab's order: Staple icon buttons
     // titled by what they do, the collapse arrow "Switch to the Compact View" in the Expanded View, the expand arrow
@@ -90,7 +95,7 @@ private:
 
     PluginProcessor& processor;
     plugkit::ui::FooterBypass bypass;
-    plugkit::ui::FooterSelector style;
+    plugkit::ui::FooterSelector style, saturationPosition, gatePosition;
     ProcessingModeItem processingModeItem;
     plugkit::ui::FooterAdvanced advanced;
     StereoItem stereoItem;
