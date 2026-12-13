@@ -478,7 +478,7 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
     else
         for (const auto& title : detection)
             CHECK_FALSE (titles.contains (title));
-    order.addArray (juce::StringArray { "Global Bypass", "Style", "Processing Mode", "Advanced controls", "Stereo", "Output", "UI Scale",
+    order.addArray (juce::StringArray { "Global Bypass", "Style", "Advanced controls", "Processing Mode", "Stereo", "Output", "UI Scale",
                                         "Switch to the Compact View" });
     int last = -1;
     for (const auto& title : order)

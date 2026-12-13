@@ -1,4 +1,4 @@
-// The footer's Style chip: its menu of the eight Styles with their Characters, a pick choosing a Style as one undo step,
+// The footer's Style selector (plugkit-ui's FooterSelector, "Style" and its box): its menu of the eight Styles with their Characters, a pick choosing a Style as one undo step,
 // its keys, and its following a Style changed elsewhere.
 
 #include "EditorHost.h"
@@ -52,7 +52,7 @@ std::map<juce::String, float> allValues (host::EditorHost& host)
 
 } // namespace
 
-TEST_CASE ("The Style chip's menu lists the eight Styles in the frozen order with their Characters, the Style shown ticked; the chip reads Style: and the Style")
+TEST_CASE ("The Style chip's menu lists the eight Styles in the frozen order with their Characters, the Style shown ticked; the selector reads Style, then the Style in its box")
 {
     host::EditorHost host;
     juce::StringArray items;
@@ -67,7 +67,8 @@ TEST_CASE ("The Style chip's menu lists the eight Styles in the frozen order wit
     // A Character's own name alone; a Source Style's with the Character it plays.
     CHECK (items == juce::StringArray { "Clean", "VCA", "FET", "Opto", "Vocal (Clean)", "Instrument (Opto)", "Bus (VCA)", "Drums (FET)" });
     CHECK (ticked == juce::StringArray { "Clean" });
-    CHECK (shownStyle (host) == "Style: Clean");
+    CHECK (shownStyle (host) == "Clean");
+    CHECK (host.footer().styleSelector().getLabel() == "Style");
     CHECK (spokenStyle (host) == "Clean");
 }
 
@@ -90,12 +91,12 @@ TEST_CASE ("Picking a Style from the chip chooses it: its defaults are written a
     CHECK_THAT (host.value (parameters::thresholdId), WithinRel (-18.0f, 1.0e-5f));
     CHECK (host.value (parameters::autoGainId) == 1.0f);
     CHECK (history.undoSteps() == steps + 1);
-    CHECK (shownStyle (host) == "Style: Drums");
+    CHECK (shownStyle (host) == "Drums");
     CHECK (spokenStyle (host) == "Drums (FET)");
 
     history.undo();
     CHECK (allValues (host) == before);
-    REQUIRE (host.settleUntil ([&] { return shownStyle (host) == "Style: Clean"; }));
+    REQUIRE (host.settleUntil ([&] { return shownStyle (host) == "Clean"; }));
 }
 
 TEST_CASE ("Up and down on the focused Style chip change nothing; Return and Space open its menu")
@@ -134,29 +135,29 @@ TEST_CASE ("The Style chip follows a Style changed by undo, a restored session, 
 
     // Undo.
     session.editHistory().undo();
-    REQUIRE (host.settleUntil ([&] { return shownStyle (host) == "Style: Clean"; }));
+    REQUIRE (host.settleUntil ([&] { return shownStyle (host) == "Clean"; }));
 
     // A restored session.
     host::restore (host.processor, savedOnBus);
-    REQUIRE (host.settleUntil ([&] { return shownStyle (host) == "Style: Bus"; }));
+    REQUIRE (host.settleUntil ([&] { return shownStyle (host) == "Bus"; }));
     CHECK (spokenStyle (host) == "Bus (VCA)");
 
     // A loaded Preset.
     pick (host, "Opto");
-    REQUIRE (host.settleUntil ([&] { return shownStyle (host) == "Style: Opto"; }));
+    REQUIRE (host.settleUntil ([&] { return shownStyle (host) == "Opto"; }));
     REQUIRE (session.loadPreset (busPreset, "Bus"));
-    REQUIRE (host.settleUntil ([&] { return shownStyle (host) == "Style: Bus"; }));
+    REQUIRE (host.settleUntil ([&] { return shownStyle (host) == "Bus"; }));
 
     // An A/B switch: B, a copy of A, then picked to Vocal, then back to A.
     session.selectCompareSide (plugkit::ui::CompareSide::B);
     pick (host, "Vocal (Clean)");
     session.selectCompareSide (plugkit::ui::CompareSide::A);
-    REQUIRE (host.settleUntil ([&] { return shownStyle (host) == "Style: Bus"; }));
+    REQUIRE (host.settleUntil ([&] { return shownStyle (host) == "Bus"; }));
     session.selectCompareSide (plugkit::ui::CompareSide::B);
-    REQUIRE (host.settleUntil ([&] { return shownStyle (host) == "Style: Vocal"; }));
+    REQUIRE (host.settleUntil ([&] { return shownStyle (host) == "Vocal"; }));
 }
 
-TEST_CASE ("The Style chip is in the footer of both views, after Global Bypass and before the Processing Mode readout, and neither view has a Style section")
+TEST_CASE ("The Style selector is in the footer of both views, after Global Bypass and before the readouts, and neither view has a Style section")
 {
     host::EditorHost host;
     const auto view = GENERATE (comp1::View::expanded, comp1::View::compact);
@@ -167,15 +168,17 @@ TEST_CASE ("The Style chip is in the footer of both views, after Global Bypass a
         REQUIRE (host.expandedView().shownView() == comp1::View::compact);
     }
     auto& footer = host.footer();
+    auto& selector = footer.styleSelector();
     auto& chip = styleChip (host);
-    CHECK (footer.isParentOf (&chip));
-    auto& bypass = host.showing<juce::Button> ("Global Bypass");
+    CHECK (selector.isParentOf (&chip));
+    auto& bypass = footer.globalBypass();
     auto& processingMode = footer.processingMode();
-    CHECK (bypass.getRight() < chip.getX());
-    CHECK (chip.getRight() < processingMode.getX());
-    CHECK (bypass.getExplicitFocusOrder() < chip.getExplicitFocusOrder());
-    CHECK (chip.getExplicitFocusOrder() < processingMode.getExplicitFocusOrder());
-    // Wide enough for its longest text, whichever it shows.
+    CHECK (bypass.getRight() + staple::tokens::footer::gap == selector.getX());
+    CHECK (selector.getRight() < processingMode.getX());
+    CHECK (bypass.getExplicitFocusOrder() < selector.getExplicitFocusOrder());
+    CHECK (selector.getExplicitFocusOrder() < processingMode.getExplicitFocusOrder());
+    // Wide enough for its label and its longest choice, whichever it shows.
+    CHECK (selector.getWidth() == selector.getIdealWidth());
     CHECK (chip.getWidth() == chip.widestIdealWidth());
     CHECK (host.findAll<comp1::Section> ([] (comp1::Section& s) { return s.isShowing() && s.getName() == "Style"; }).empty());
 }

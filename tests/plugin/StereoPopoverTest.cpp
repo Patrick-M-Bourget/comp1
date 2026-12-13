@@ -61,8 +61,8 @@ TEST_CASE ("Given too little room for its text, the Stereo readout shrinks to it
     REQUIRE (readout.isShrunk());
     CHECK (readout.isShowing());
     CHECK (readout.getWidth() == readout.getShrunkWidth());
-    CHECK (item.getX() >= highQuality.getRight() + comp1::Footer::chipGap);
-    CHECK (item.getRight() + comp1::Footer::chipGap <= footer.output().getX());
+    CHECK (item.getX() >= highQuality.getRight() + staple::tokens::footer::gap);
+    CHECK (item.getRight() + staple::tokens::footer::gap <= footer.output().getX());
     // Read whole by a screen reader all the same.
     CHECK (readout.getButtonText() == "Stereo 100%");
 }

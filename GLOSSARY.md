@@ -190,7 +190,7 @@ How far the compressor sees ahead of the audio it processes, in High Quality onl
 _Avoid_: Pre-delay, latency
 
 **Processing Mode readout**:
-The footer's reading of the Processing Mode, in both views, right of the Style chip: "High Quality 4x", with the Oversampling in force, or "Zero Latency"; dimmed under Global Bypass, as the other readouts are. A click opens the Processing Mode popover, which holds Processing Mode, Lookahead and Oversampling, the last two disabled, not hidden, in Zero Latency. The footer has no Processing Mode chip of its own.
+The footer's reading of the Processing Mode, in both views, first of the readouts on the footer's right, after the Advanced toggle in the Expanded View: "High Quality 4x", with the Oversampling in force, or "Zero Latency"; dimmed under Global Bypass, as the other readouts are. A click opens the Processing Mode popover, which holds Processing Mode, Lookahead and Oversampling, the last two disabled, not hidden, in Zero Latency. The footer has no Processing Mode chip of its own.
 _Avoid_: High Quality readout, HQ readout, Oversampling readout, quality menu
 
 **Compact View**:

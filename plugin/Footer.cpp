@@ -12,7 +12,8 @@ namespace comp1
 
 namespace
 {
-// The Style chip's: the offered Styles' choices, its text and its menu items (Footer).
+// The Style selector's box: the offered Styles' choices, its menu items and its pick (Footer). Its text is the choice's
+// name, as every footer selector's is.
 staple::ChoiceChip::Config styleChip (PluginProcessor& processor, const juce::StringArray& names)
 {
     // The Characters are Style's first four, in its order (comp1/Settings.h), so each is named as its Style is.
@@ -27,7 +28,6 @@ staple::ChoiceChip::Config styleChip (PluginProcessor& processor, const juce::St
                          offered.push_back (static_cast<int> (style));
                      return offered;
                  },
-             .text = [names] (int choice) { return "Style: " + names[choice]; },
              .item = item,
              .choose = [&processor] (int choice) { processor.chooseStyle (static_cast<Style> (choice)); },
              .steps = false };
@@ -48,23 +48,23 @@ void AutoGainDot::paint (juce::Graphics& g)
 
 Footer::Footer (PluginProcessor& p, LevelHistory& history)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)), processor (p),
-      globalBypassAttachment (p.parameterState(), parameters::globalBypassId, globalBypass),
+      bypass (p.parameterState(), parameters::globalBypassId),
       style (parameters::parameterOf (p.parameterState(), parameters::styleId),
              p.session().editHistory(),
+             "Style",
              styleChip (p, parameters::parameterOf (p.parameterState(), parameters::styleId).getAllValueStrings())),
       processingModeItem (processingModeReading (p), p), stereoItem (stereoReading (p), p), saturationItem (saturationReading (p), p),
       outputItem (outputReading (p), p, history), uiScale (p.session())
 {
-    globalBypass.setClickingTogglesState (true);
-    // Its "on" is bypassed, so on it shows Off.
-    globalBypass.setOffLook (true);
-    globalBypass.setIconSize (14.0f);
-    globalBypass.setTitle (parameters::parameterOf (p.parameterState(), parameters::globalBypassId).getName (100));
-    globalBypass.setTooltip ("Global Bypass (Cmd/Ctrl+B)");
+    // "Bypassed" shows or hides beside the power button, so the selector moves.
+    bypass.onChange = [this] (bool) {
+        tick (0.0);
+        resized();
+    };
     // Left to right.
     int order = 0;
     for (juce::Component* child :
-         std::initializer_list<juce::Component*> { &globalBypass, &style, &processingModeItem, &advanced, &stereoItem, &saturationItem, &outputItem,
+         std::initializer_list<juce::Component*> { &bypass, &style, &advanced, &processingModeItem, &stereoItem, &saturationItem, &outputItem,
                                                    &uiScale })
     {
         addAndMakeVisible (*child);
@@ -126,42 +126,46 @@ void Footer::showSwitchFor (View shown)
 
 void Footer::resized()
 {
-    // The buttons in a row centred down it, in from its sides, each chip as wide as its longest choice.
-    auto row = getLocalBounds().reduced (inset, 0);
-    row = row.withSizeKeepingCentre (row.getWidth(), buttonSize);
-    globalBypass.setBounds (row.removeFromLeft (buttonSize));
-    const auto switchArea = row.removeFromRight (buttonSize);
+    namespace footer = staple::tokens::footer;
+    // The pieces in a row centred down it, in from its sides, footer::gap apart: Global Bypass and the selector from the
+    // left, the switch, the UI Scale menu and the readouts from the right.
+    auto row = getLocalBounds().reduced (footer::inset, 0);
+    row = row.withSizeKeepingCentre (row.getWidth(), footer::itemHeight);
+    bypass.setBounds (row.removeFromLeft (bypass.getIdealWidth()));
+    row.removeFromLeft (footer::gap);
+    const auto switchArea = row.removeFromRight (footer::itemHeight);
     toCompact.setBounds (switchArea);
     toExpanded.setBounds (switchArea);
-    row.removeFromRight (chipGap);
-    uiScale.setBounds (row.removeFromRight (buttonSize));
+    row.removeFromRight (footer::gap);
+    uiScale.setBounds (row.removeFromRight (footer::itemHeight));
     // The gap left of the UI Scale menu holds the Auto Gain dot, so the readout doesn't move as it shows.
-    dot.setBounds (row.removeFromRight (chipGap));
-    outputItem.setBounds (row.removeFromRight (std::max (outputWidth, outputItem.idealWidth())));
-    row.removeFromRight (chipGap);
-    row.removeFromLeft (chipGap);
-    style.setBounds (row.removeFromLeft (style.widestIdealWidth()));
-    row.removeFromLeft (chipGap);
-    processingModeItem.setBounds (row.removeFromLeft (processingModeItem.idealWidth()));
-    row.removeFromLeft (chipGap);
-    // What the chip and the Processing Mode readout leave holds Advanced, the Stereo readout then the Saturation readout, a gap apart: at full length where it
-    // can, else Stereo shrunk to its label, else both.
-    // The Advanced toggle, where it shows, first on the right-hand side, before the Stereo readout.
-    const int advancedWidth = advanced.isVisible() ? advanced.getIdealWidth() + chipGap : 0;
-    const int room = row.getWidth() - advancedWidth;
-    const int fullStereo = stereoItem.idealWidth(), fullSaturation = saturationItem.isVisible() ? saturationItem.idealWidth() : -chipGap;
-    const int stereoWidth = room >= fullStereo + chipGap + fullSaturation ? fullStereo : stereoItem.shrunkWidth();
+    dot.setBounds (row.removeFromRight (footer::gap));
+    outputItem.setBounds (row.removeFromRight (std::max (footer::outputWidth, outputItem.idealWidth())));
+    row.removeFromRight (footer::gap);
+    style.setBounds (row.removeFromLeft (std::min (row.getWidth(), style.getIdealWidth())));
+    row.removeFromLeft (footer::gap);
+    // What the selector leaves holds, from the right, the Saturation readout, the Stereo readout, the Processing Mode
+    // readout and, where it shows, Advanced, a gap apart: Saturation and Stereo at full length where they can, else
+    // Stereo shrunk to its label, else both.
+    const int advancedWidth = advanced.isVisible() ? advanced.getIdealWidth() + footer::gap : 0;
+    const int processingModeWidth = processingModeItem.idealWidth();
+    const int room = row.getWidth() - advancedWidth - processingModeWidth - footer::gap;
+    const int fullStereo = stereoItem.idealWidth(), fullSaturation = saturationItem.isVisible() ? saturationItem.idealWidth() : -footer::gap;
+    const int stereoWidth = room >= fullStereo + footer::gap + fullSaturation ? fullStereo : stereoItem.shrunkWidth();
     if (saturationItem.isVisible())
     {
-        const int saturationWidth = room >= stereoWidth + chipGap + fullSaturation ? fullSaturation : saturationItem.shrunkWidth();
+        const int saturationWidth = room >= stereoWidth + footer::gap + fullSaturation ? fullSaturation : saturationItem.shrunkWidth();
         saturationItem.setBounds (row.removeFromRight (saturationWidth));
-        row.removeFromRight (chipGap);
+        row.removeFromRight (footer::gap);
     }
     stereoItem.setBounds (row.removeFromRight (stereoWidth));
+    row.removeFromRight (footer::gap);
+    processingModeItem.setBounds (row.removeFromRight (std::min (row.getWidth(), processingModeWidth)));
     if (advanced.isVisible())
     {
-        row.removeFromRight (chipGap);
-        advanced.setBounds (row.removeFromRight (advanced.getIdealWidth()).withSizeKeepingCentre (advanced.getIdealWidth(), plugkit::ui::FooterAdvanced::height));
+        row.removeFromRight (footer::gap);
+        advanced.setBounds (row.removeFromRight (std::min (row.getWidth(), advanced.getIdealWidth()))
+                                .withSizeKeepingCentre (advanced.getIdealWidth(), plugkit::ui::FooterAdvanced::height));
     }
 }
 

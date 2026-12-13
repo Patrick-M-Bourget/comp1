@@ -43,7 +43,7 @@ Each entry is the primary, then its Companion.
 - **Tab order is fixed** for every Style: Compact Slot A's primary, its Companion, Comp, Compact Slot B's primary, its Companion.
 - **The Gain Reduction meter is read-only and takes no keyboard focus.** It comes last in the screen-reader order, after Compact Slot B's Companion.
 - **Each control's accessible name is its parameter's name.**
-- **Nothing is announced on a Style change.** The Style chip already announces the new Style.
+- **Nothing is announced on a Style change.** The footer's Style selector already announces the new Style.
 
 ## Considered Options
 

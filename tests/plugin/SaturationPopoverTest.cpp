@@ -64,7 +64,7 @@ TEST_CASE ("The Saturation readout sits just left of the Output readout, and Tab
     auto& saturation = host.saturationReadout();
     auto& output = host.outputReadout();
     const auto sat = host.inEditor (saturation), out = host.inEditor (output);
-    CHECK (sat.getRight() + comp1::Footer::chipGap == out.getX());
+    CHECK (sat.getRight() + staple::tokens::footer::gap == out.getX());
     CHECK (sat.getCentreY() == out.getCentreY());
     // Wide enough to read its whole text.
     CHECK_FALSE (saturation.isShrunk());

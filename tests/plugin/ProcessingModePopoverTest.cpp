@@ -77,7 +77,7 @@ TEST_CASE ("The Processing Mode readout is drawn not applied, in text4, while Gl
     }
 }
 
-TEST_CASE ("The footer has no Processing Mode chip: the Processing Mode readout follows the Style chip, in place and in Tab's order")
+TEST_CASE ("The footer has no Processing Mode chip: the Processing Mode readout starts the readouts on the right, after the Advanced toggle in the Expanded View, just left of the Stereo readout, in place and in Tab's order")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -85,10 +85,19 @@ TEST_CASE ("The footer has no Processing Mode chip: the Processing Mode readout 
     host.showView (compact);
     auto& footer = host.footer();
     CHECK (host.findAll<staple::ChoiceChip> ([&] (staple::ChoiceChip& c) { return c.isShowing() && footer.isParentOf (&c) && c.getTitle() == "Processing Mode"; }).empty());
-    auto& style = host.showing<staple::ChoiceChip> ("Style");
+    auto& style = footer.styleSelector();
+    auto& advanced = footer.advancedToggle();
     auto& item = footer.processingMode();
-    CHECK (style.getRight() + comp1::Footer::chipGap == item.getX());
-    CHECK (style.getExplicitFocusOrder() + 1 == item.getExplicitFocusOrder());
+    auto& stereo = footer.stereo();
+    const int gap = staple::tokens::footer::gap;
+    CHECK (item.getRight() + gap == stereo.getX());
+    CHECK (item.getX() > style.getRight() + gap);
+    CHECK (advanced.isVisible() == ! compact);
+    if (! compact)
+        CHECK (advanced.getRight() + gap == item.getX());
+    CHECK (style.getExplicitFocusOrder() < advanced.getExplicitFocusOrder());
+    CHECK (advanced.getExplicitFocusOrder() + 1 == item.getExplicitFocusOrder());
+    CHECK (item.getExplicitFocusOrder() + 1 == stereo.getExplicitFocusOrder());
 }
 
 TEST_CASE ("The Processing Mode readout opens the Processing Mode popover above it by a click, and by Space or Return, in both views; Tab walks Processing Mode, Lookahead then Oversampling, and Escape closes it, focus back on the readout")
