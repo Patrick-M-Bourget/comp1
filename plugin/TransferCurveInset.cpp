@@ -3,6 +3,7 @@
 #include "Controls.h"
 #include "Parameters.h"
 #include "plugkit/ui/Accessibility.h"
+#include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <algorithm>
@@ -80,7 +81,7 @@ std::optional<TransferCurveInset::Readout> TransferCurveInset::readout() const
 {
     if (showsKnee())
         // Unsigned, a width, as the Transfer Curve Graph reads it, to the knob's two decimals.
-        return Readout { "Knee", juce::String (kneeValue.getValue(), 2) + " dB", InsetHandle::threshold };
+        return Readout { "Knee", plugkit::ui::valueText::signedDb (kneeValue.getValue(), { .decimals = 2, .plus = false }), InsetHandle::threshold };
     if (! drag)
         return std::nullopt;
     if (drag->setting == DragSetting::threshold)
