@@ -5,8 +5,9 @@
 #include "PluginProcessor.h"
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/FooterAdvanced.h"
+#include "plugkit/ui/FooterBypass.h"
+#include "plugkit/ui/FooterSelector.h"
 #include "plugkit/ui/Session.h"
-#include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/UiScaleMenu.h"
 #include "ProcessingModePopover.h"
@@ -34,27 +35,29 @@ public:
     static constexpr float diameter = 4.0f;
 };
 
-// The footer both views share: Global Bypass at the far left, the power button showing Off while on; then Style, a chip
-// that opens a menu, and the Processing Mode readout (ProcessingModeItem); at the right, in the Expanded View, the
-// Advanced toggle (plugkit-ui's FooterAdvanced), which opens and closes that view's advanced rows, then the Stereo readout
-// (StereoItem), the Saturation readout (SaturationItem), the Output readout (OutputItem), the UI Scale menu and the
-// switch between the views, in that order, which is Tab's order too. Each readout opens its popover (FooterItem).
-// Where the chip and the Processing Mode readout leave the row too little room for the Stereo and the Saturation
-// readouts' widest texts, the Stereo readout shrinks to its label, "ST", and where that is not enough, the Saturation
-// readout to "SAT" too. The Saturation readout shows in the Compact View alone (showSwitchFor): the Expanded View has
-// Saturation's controls in its own sections.
+// The footer both views share, laid out as every plugin's footer is (the design system's Footer), with its sizes and gaps
+// from staple::tokens::footer: Global Bypass at the far left (plugkit-ui's FooterBypass: the power button, showing Off
+// while on, with "Bypassed" fading in beside it); then the Style selector (plugkit-ui's FooterSelector, as delay1's and
+// eq1's: "Style", then the Style in a filled box with an upward chevron); at the right, in the Expanded View, the
+// Advanced toggle (plugkit-ui's FooterAdvanced), which opens and closes that view's advanced rows, then the readouts:
+// Processing Mode (ProcessingModeItem), Stereo (StereoItem), Saturation (SaturationItem) and Output (OutputItem); then
+// the UI Scale menu and the switch between the views, in that order, which is Tab's order too. Each readout opens its
+// popover (FooterItem). The selector moves right while "Bypassed" shows. Where the row leaves too little room for the
+// Stereo and the Saturation readouts' widest texts, the Stereo readout shrinks to its label, "ST", and where that is not
+// enough, the Saturation readout to "SAT" too. The Saturation readout shows in the Compact View alone (showSwitchFor):
+// the Expanded View has Saturation's controls in its own sections.
 //
-// The Style chip reads "Style: " and the Style. Its menu lists the offered Styles (PluginProcessor::offeredStyles) in
+// The Style selector's box reads the Style. Its menu lists the offered Styles (PluginProcessor::offeredStyles) in
 // Style's order, each with the Character it plays in brackets, "Drums (FET)", or alone where the Style is that
 // Character, "FET"; a screen reader reads that item as its value. A pick chooses the Style
-// (PluginProcessor::chooseStyle), so its defaults are written as one undo step; the chip never writes the Style
+// (PluginProcessor::chooseStyle), so its defaults are written as one undo step; the selector never writes the Style
 // parameter itself. Up and down don't step it, as each step would write a Style's defaults. It shows the Style
 // parameter, so it follows an undo, a loaded Preset, a restored session and an A/B switch.
 //
-// The Output readout (outputReading) is at least outputWidth wide, and wider as what it reads needs. While there is an
-// Auto Gain amount to show (shownAutoGain: one that reads other than zero, with Global Bypass off), the Auto Gain dot
-// (AutoGainDot) shows in the gap right of it; the dot's place is kept while it is hidden, so nothing moves. Both follow
-// the processor on the editor's tick.
+// The Output readout (outputReading) is at least footer::outputWidth wide, and wider as what it reads needs. While there
+// is an Auto Gain amount to show (shownAutoGain: one that reads other than zero, with Global Bypass off), the Auto Gain
+// dot (AutoGainDot) shows in the gap right of it; the dot's place is kept while it is hidden, so nothing moves. Both
+// follow the processor on the editor's tick.
 class Footer final : public juce::Component, private plugkit::ui::EditorTick::Client
 {
 public:
@@ -71,6 +74,8 @@ public:
     AutoGainDot& autoGainDot() { return dot; }
     // The Advanced toggle, shown in the Expanded View alone; the editor answers its onToggle.
     plugkit::ui::FooterAdvanced& advancedToggle() { return advanced; }
+    plugkit::ui::FooterBypass& globalBypass() { return bypass; }
+    plugkit::ui::FooterSelector& styleSelector() { return style; }
 
     // The switch between the views, at the far right after the UI Scale menu, last in Tab's order: Staple icon buttons
     // titled by what they do, the collapse arrow "Switch to the Compact View" in the Expanded View, the expand arrow
@@ -80,16 +85,12 @@ public:
     // Shows the switch for the view shown, keeping keyboard focus on the switch if it had it.
     void showSwitchFor (View shown);
 
-    // The Output readout is at least outputWidth wide, so it keeps its width as its level changes.
-    static constexpr int buttonSize = 28, inset = 6, chipGap = 8, outputWidth = 70;
-
 private:
     void tick (double) override;
 
     PluginProcessor& processor;
-    staple::IconButton globalBypass { "Global Bypass", staple::Icon::power };
-    juce::AudioProcessorValueTreeState::ButtonAttachment globalBypassAttachment;
-    staple::ChoiceChip style;
+    plugkit::ui::FooterBypass bypass;
+    plugkit::ui::FooterSelector style;
     ProcessingModeItem processingModeItem;
     plugkit::ui::FooterAdvanced advanced;
     StereoItem stereoItem;

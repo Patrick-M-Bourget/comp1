@@ -100,7 +100,7 @@ void CompactSlot::show (const CompactSlotRow& row, bool crossfading)
     resized();
 
     // A screen reader keeps the handlers it holds, so it is told their names and values changed: one reading a control
-    // now hears the new parameter. Nothing is announced; the Style chip announces the Style.
+    // now hears the new parameter. Nothing is announced; the footer's Style selector announces the Style.
     for (juce::Component* control : { static_cast<juce::Component*> (&primaryKnob), &companion() })
         if (auto* handler = control->getAccessibilityHandler())
         {

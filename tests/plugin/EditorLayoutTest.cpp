@@ -365,18 +365,18 @@ TEST_CASE ("At the Compact View's 780 px and at the Expanded View's minimum and 
 
     CHECK_FALSE (stereo.isShrunk());
     const auto hq = host.inEditor (host.processingModeReadout()), st = host.inEditor (stereo), out = host.inEditor (host.outputReadout());
-    CHECK (st.getX() >= hq.getRight() + comp1::Footer::chipGap);
+    CHECK (st.getX() == hq.getRight() + staple::tokens::footer::gap);
     CHECK (saturation.isShowing() == compact);
     if (compact)
     {
         CHECK_FALSE (saturation.isShrunk());
         const auto sat = host.inEditor (saturation);
-        CHECK (sat.getX() == st.getRight() + comp1::Footer::chipGap);
-        CHECK (sat.getRight() + comp1::Footer::chipGap == out.getX());
+        CHECK (sat.getX() == st.getRight() + staple::tokens::footer::gap);
+        CHECK (sat.getRight() + staple::tokens::footer::gap == out.getX());
     }
     else
     {
-        CHECK (st.getRight() + comp1::Footer::chipGap == out.getX());
+        CHECK (st.getRight() + staple::tokens::footer::gap == out.getX());
     }
 }
 
@@ -411,9 +411,9 @@ TEST_CASE ("Narrowed a pixel at a time, the Compact View's footer shrinks the St
             stereoShrankAt = footer.getWidth();
         stereoShrank = stereo.isShrunk();
         const auto st = in (stereo), sat = in (saturation);
-        CHECK (st.getX() >= in (highQuality).getRight() + comp1::Footer::chipGap);
-        CHECK (sat.getX() == st.getRight() + comp1::Footer::chipGap);
-        CHECK (sat.getRight() + comp1::Footer::chipGap == in (output).getX());
+        CHECK (st.getX() == in (highQuality).getRight() + staple::tokens::footer::gap);
+        CHECK (sat.getX() == st.getRight() + staple::tokens::footer::gap);
+        CHECK (sat.getRight() + staple::tokens::footer::gap == in (output).getX());
     }
     REQUIRE (saturation.isShrunk());
     // Shrunk, each at its label's width, still showing, and read whole by a screen reader.
