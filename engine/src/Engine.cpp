@@ -53,7 +53,9 @@ struct Engine::Impl
     ColourControls colourControls; // the compressor's, for the After section
     ColourStage colour;
     SaturationStage saturation;
-    GlidingGain autoGain, outputGain;
+    GlidingGain autoGain;
+    // Output Gain, Output Pan and Phase Invert: the Output section, plugkit's, before the Limiter.
+    plugkit::OutputStage output;
     // High Quality's delays (comp1/Latency.h): the Oversampling sections, Before the detection stage (with the
     // Sidechain's delay, so External detection meets the audio as Internal does) and After the compressor, and the
     // Lookahead budget around the compressor; the Limiter fills the Limiter reserve.
@@ -96,7 +98,7 @@ struct Engine::Impl
         autoGain.setTargetDb (compressor.autoGainDb(), snapToSettings);
         saturation.setSettings (settings, snapToSettings);
         dryWet.setLevels (settings.dryDb, settings.wetDb, snapToSettings);
-        outputGain.setTargetDb (settings.outputGainDb, snapToSettings);
+        output.setSettings ({ settings.outputGainDb, settings.outputPan, settings.panMode, settings.phaseInvert }, 0.0, snapToSettings);
         limiter.setOn (settings.limiter, snapToSettings);
         limiter.setCeiling (settings.ceilingDb, snapToSettings);
         audition.setHeld (settings.detectionAudition, snapToSettings);
@@ -180,7 +182,7 @@ struct Engine::Impl
         autoGain.process (wet);
         dryWet.sum (wet);
         audition.process (detected, wet, highQuality);
-        outputGain.process (wet);
+        output.process (wet);
         limiter.process (wet, path, runLevels);
         globalBypass.process (wet);
         modeFade.process (wet);
@@ -291,7 +293,7 @@ void Engine::prepare (double sampleRate, int, int numChannels)
         impl->hostRatePointers.push_back (channel.data());
     impl->saturation.prepare (sampleRate, numChannels);
     impl->autoGain.prepare (sampleRate);
-    impl->outputGain.prepare (sampleRate);
+    impl->output.prepare (sampleRate, numChannels);
     impl->lookahead.prepare (sampleRate, numChannels, plugkit::runSamples);
     impl->sampleRate = sampleRate;
     impl->beforeSection.prepare (sampleRate, numChannels, plugkit::runSamples);

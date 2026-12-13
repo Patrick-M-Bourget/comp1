@@ -11,14 +11,15 @@ TEST_CASE ("The Limiter and its Ceiling are host parameters, listed after Output
 {
     juce::ScopedJuceInitialiser_GUI juce;
     comp1::PluginProcessor processor;
-    const int outputGain = host::parameter (processor, "output_gain").getParameterIndex();
+    // After the Output section's four: Output Gain, Output Pan, Pan Mode and Phase Invert.
+    const int outputSection = host::parameter (processor, "phase_invert").getParameterIndex();
 
     auto& limiter = host::parameter (processor, "limiter");
     CHECK (limiter.getName (100) == "Limiter");
     CHECK (limiter.getNumSteps() == 2);
     CHECK (limiter.getDefaultValue() == 0.0f);
     CHECK (limiter.isAutomatable());
-    CHECK (limiter.getParameterIndex() == outputGain + 1);
+    CHECK (limiter.getParameterIndex() == outputSection + 1);
 
     auto& ceiling = host::parameter (processor, "ceiling");
     CHECK (ceiling.getName (100) == "Ceiling");
@@ -31,7 +32,7 @@ TEST_CASE ("The Limiter and its Ceiling are host parameters, listed after Output
     CHECK (ceiling.convertFrom0to1 (ceiling.getValueForText ("-1.50")) == Catch::Approx (-1.5f).epsilon (1.0e-5));
     // Linear in dB: halfway is -15 dBFS.
     CHECK (ceiling.convertFrom0to1 (0.5f) == -15.0f);
-    CHECK (ceiling.getParameterIndex() == outputGain + 2);
+    CHECK (ceiling.getParameterIndex() == outputSection + 2);
 }
 
 TEST_CASE ("The Limiter's settings survive save and load, and a session saved without them restores the defaults")

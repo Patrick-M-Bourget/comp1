@@ -54,9 +54,10 @@ PluginEditor::PluginEditor (PluginProcessor& p)
         if (! bodyArea.isEmpty())
             layOutBody (bodyArea);
     };
+    // A UI Scale, or a view from the menu's View section (plugkit's, as in every plugin with a Compact view).
     footer.uiScaleMenu().onPicked = [this] (int) {
         applyUiScale();
-        applyViewWindow();
+        followView();
     };
     content().addChildComponent (compactBody);
     compactBody.setExplicitFocusOrder (order);
@@ -98,7 +99,13 @@ void PluginEditor::followView()
 {
     const auto view = static_cast<PluginProcessor&> (processor).view();
     if (view != shown || compactBody.isVisible() != (view == View::compact))
+    {
+        // The shell takes the Session's view first (its size and limits), so the size the window writes back is
+        // that view's.
+        if (showsCompactView() != (view == View::compact))
+            applyUiScale();
         show (view);
+    }
     applyViewWindow();
 }
 
@@ -133,7 +140,7 @@ void PluginEditor::applyViewWindow()
         && limits->getMaximumWidth() == scaled (maximum.x) && limits->getMaximumHeight() == scaled (maximum.y))
         return;
     // Taken before the new limits can resize the window on the way to its size.
-    const auto stored = session.editorSize();
+    const auto stored = session.editorSize (shown == View::compact ? plugkit::ui::Session::View::compact : plugkit::ui::Session::View::full);
     const juce::Point<int> size { juce::jlimit (minimum.x, maximum.x, stored.x), juce::jlimit (minimum.y, maximum.y, stored.y) };
     setResizeLimits (scaled (minimum.x), scaled (minimum.y), scaled (maximum.x), scaled (maximum.y));
     // The resize writes the Session's size (EditorShell::resized), over whatever the new limits wrote on the way.

@@ -261,8 +261,8 @@ TEST_CASE ("The View and both views' sizes are saved with the session and restor
     clickSwitch (open);
     CHECK (logicalSize (open) == juce::Point<int> (1500, 900));
 
-    // Saving again writes the view as the instance holds it.
-    CHECK (harness::savedState (open.processor).getProperty ("view") == "expanded");
+    // Saving again writes the view as the instance holds it: the Session writes it only when Compact.
+    CHECK_FALSE (harness::savedState (open.processor).hasProperty ("view"));
 }
 
 TEST_CASE ("A session saved without the View opens Expanded at its saved size, an unknown View restores Expanded, and a size outside its view's limits opens at the nearer limit")
@@ -295,7 +295,8 @@ TEST_CASE ("A session saved without the View opens Expanded at its saved size, a
     CHECK (old.processor.view() == View::expanded);
     REQUIRE (old.settleUntil ([&] { return old.expandedView().shownView() == View::expanded; }));
 
-    // Compact, wider than its maximum and shorter than its minimum, and the Expanded View's size the other way round.
+    // A session saved before the Session kept each view's size, which comp1's migration reads: Compact, wider than its
+    // maximum and shorter than its minimum, and the Expanded View's size the other way round.
     auto outside = harness::savedXml (saved);
     REQUIRE (outside != nullptr);
     REQUIRE (outside->getStringAttribute ("view") == "compact");
@@ -311,7 +312,7 @@ TEST_CASE ("A session saved without the View opens Expanded at its saved size, a
     CHECK (logicalSize (old) == juce::Point<int> (expandedWindow.minimum.x, expandedWindow.maximum.y));
 }
 
-TEST_CASE ("The View and the hidden view's size are in no Preset, add no undo step and make no side Modified, and loading a Preset, an A/B switch or Copy and undo leave the View alone")
+TEST_CASE ("The View and the Compact View's size are in no Preset, add no undo step and make no side Modified, and loading a Preset, an A/B switch or Copy and undo leave the View alone")
 {
     host::EditorHost host;
     auto& session = host.processor.session();
@@ -324,7 +325,7 @@ TEST_CASE ("The View and the hidden view's size are in no Preset, add no undo st
     CHECK (harness::savedNamesContaining (session.presetState(), "view").isEmpty());
     CHECK (history.undoSteps() == steps);
     CHECK_FALSE (session.isLoadedPresetModified());
-    CHECK_FALSE (harness::savedNamesContaining (harness::savedState (host.processor), "hidden_view").isEmpty());
+    CHECK_FALSE (harness::savedNamesContaining (harness::savedState (host.processor), "compactWidth").isEmpty());
 
     // An edit and its undo.
     host.edit (comp1::parameters::thresholdId, -30.0f);

@@ -4,10 +4,8 @@
 #include "CompressorPanel.h"
 #include "Controls.h"
 #include "LevelHistory.h"
-#include "LevelRing.h"
 #include "PluginProcessor.h"
 #include "plugkit/ui/FooterPopoverFrame.h"
-#include "plugkit/ui/PopoverSlider.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/controls/Tween.h"
 
@@ -70,42 +68,6 @@ struct GateDetailSection final : ControlSection
 struct SaturationSection final : ControlSection
 {
     explicit SaturationSection (PluginProcessor& processor);
-};
-
-// Output, the output popover's (OutputPopover), in both views: Output Gain and Ceiling side by side, Ceiling with its
-// ring (LevelRing::limiterGainReduction); under them Dry, then Wet, as level sliders the section's width
-// (plugkit::ui::PopoverSlider, filled from the left), each with its name and its level, "Off" at the bottom, beneath
-// it; under them one row of letter toggles (plugkit::ui::OutputToggle), A for Auto Gain and L for the Limiter, the
-// width of the knobs' row between them. Tab walks them in that order. Ceiling stays enabled while the Limiter is off,
-// as it still applies at delivery. Auto Gain is attached to its parameter whatever Comp Follow (ADR 0004). While the
-// Auto Gain dot shows (shownAutoGain), A's tooltip adds the amount after its description, ". Now +7.9 dB", on the
-// editor's tick.
-class OutputSection final : public ControlSection
-{
-public:
-    OutputSection (PluginProcessor& processor, LevelHistory& history);
-    ~OutputSection() override;
-
-    LevelRing& ceilingRing() { return *ring; }
-
-    int idealHeight() const override;
-    void resized() override;
-
-    // The letter toggles' row: its gap under the sliders, its height, and the gap between A and L.
-    static constexpr int letterRowGap = 12, letterHeight = 30, letterGap = 4;
-    // The sliders' gap under the knobs' labels, and between Dry and Wet.
-    static constexpr int sliderTopGap = 12, sliderGap = 8;
-
-private:
-    void follow() override;
-
-    PluginProcessor& processor;
-    KnobControl* ceiling = nullptr;
-    plugkit::ui::PopoverSlider dry, wet;
-    plugkit::ui::OutputToggle autoGain, limiter;
-    std::unique_ptr<LevelRing> ring;
-    std::unique_ptr<juce::SliderParameterAttachment> dryAttachment, wetAttachment;
-    std::unique_ptr<juce::ButtonParameterAttachment> autoGainAttachment, limiterAttachment;
 };
 
 // Detection: Detection Source and the High-pass's on/off over its Frequency, then its Slope; the Low-pass's on/off over

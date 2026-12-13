@@ -1,6 +1,7 @@
 #pragma once
 
 #include "comp1/Settings.h"
+#include "plugkit/ui/OutputParameters.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -29,6 +30,10 @@ inline const juce::String saturationPositionId { "saturation_position" };
 inline const juce::String dryId { "dry" };
 inline const juce::String wetId { "wet" };
 inline const juce::String outputGainId { "output_gain" };
+// The Output section's other parameters, plugkit's with eq1's IDs (plugkit::ui::addOutputParameters).
+inline const juce::String outputPanId { "output_pan" };
+inline const juce::String panModeId { "pan_mode" };
+inline const juce::String phaseInvertId { "phase_invert" };
 inline const juce::String limiterId { "limiter" };
 inline const juce::String ceilingId { "ceiling" };
 inline const juce::String detectionSourceId { "detection_source" };
@@ -76,6 +81,11 @@ inline bool isOn (const std::atomic<float>& value) { return value.load (std::mem
 // Whether Global Bypass is on, read from any thread.
 bool inGlobalBypass (juce::AudioProcessorValueTreeState& parameters);
 
+// The Output section's IDs for plugkit's addOutputParameters and OutputParameterReader: eq1's, without Auto Gain, as
+// comp1 adds its own (it compensates the Wet path alone, from the compressor's settings, and keeps its place); the
+// output popover attaches to it under eq1's same ID.
+inline plugkit::ui::OutputParameterIds outputParameterIds() { return plugkit::ui::OutputParameterIds::withoutAutoGain(); }
+
 // The host parameters as Settings, each resolved once. Reads from any thread, with no allocation or lock.
 class SettingsReader
 {
@@ -110,7 +120,7 @@ private:
     std::atomic<float>* saturationPosition;
     std::atomic<float>* dry;
     std::atomic<float>* wet;
-    std::atomic<float>* outputGain;
+    plugkit::ui::OutputParameterReader output;
     std::atomic<float>* limiter;
     std::atomic<float>* ceiling;
     std::atomic<float>* detectionSource;

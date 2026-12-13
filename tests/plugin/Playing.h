@@ -102,7 +102,7 @@ struct Playing : EditorHost
     comp1::Display& display() { return expandedView().display(); }
     // The Detection Level as the Expanded View shows it: in Threshold's fader, in the Compressor's panel, opened.
     double detectionLevelShown() { return threshold().levelShown(); }
-    comp1::LevelRing& ceilingRing() { return expandedView().ceilingRing(); }
+    staple::LevelRing& ceilingRing() { return expandedView().ceilingRing(); }
 
     static constexpr int blockSize = 512;
 

@@ -254,9 +254,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     // Dry and Wet, the levels the two paths are summed at.
     layout.add (floatParameter (dryId, "Dry", levelRange (parameterRanges::dry), defaults.dryDb, levelText()),
                 floatParameter (wetId, "Wet", levelRange (parameterRanges::wet), defaults.wetDb, levelText()));
-    // Linear in dB, symmetric about 0 dB, which is the default and the range's exact centre: the default passes audio
-    // through bit for bit.
-    layout.add (floatParameter (outputGainId, "Output Gain", linearRange (parameterRanges::outputGain), defaults.outputGainDb, withText (2, "dB")));
+    // The Output section's, plugkit's (eq1's): Output Gain (-inf to +36 dB, 0 dB at its centre, which passes audio
+    // through bit for bit), Output Pan, Pan Mode and Phase Invert, with eq1's IDs; Auto Gain is comp1's own, above.
+    plugkit::ui::addOutputParameters (layout, outputParameterIds());
     // The Limiter, last: on or off, and its Ceiling, linear in dB.
     layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { limiterId, 1 }, "Limiter", defaults.limiter),
                 floatParameter (ceilingId, "Ceiling", linearRange (parameterRanges::ceiling), defaults.ceilingDb, withText (2, "dBFS")));
@@ -308,7 +308,7 @@ SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters)
       saturationPosition (parameters.getRawParameterValue (saturationPositionId)),
       dry (parameters.getRawParameterValue (dryId)),
       wet (parameters.getRawParameterValue (wetId)),
-      outputGain (parameters.getRawParameterValue (outputGainId)),
+      output (parameters, outputParameterIds()),
       limiter (parameters.getRawParameterValue (limiterId)),
       ceiling (parameters.getRawParameterValue (ceilingId)),
       detectionSource (parameters.getRawParameterValue (detectionSourceId)),
@@ -335,6 +335,7 @@ SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters)
 Settings SettingsReader::read() const
 {
     const auto plain = [] (const std::atomic<float>* value) { return static_cast<double> (value->load (std::memory_order_relaxed)); };
+    const auto out = output.read();
     const auto on = [] (const std::atomic<float>* value) { return isOn (*value); };
     // A choice's index, as its enum, the choices in the enum's order up to last.
     const auto choice = [&plain]<typename Choice> (const std::atomic<float>* value, Choice last) {
@@ -382,7 +383,10 @@ Settings SettingsReader::read() const
              .saturationPosition = choice (saturationPosition, SaturationPosition::After),
              .dryDb = plain (dry),
              .wetDb = plain (wet),
-             .outputGainDb = plain (outputGain),
+             .outputGainDb = out.gainDb,
+             .outputPan = out.pan,
+             .panMode = out.panMode,
+             .phaseInvert = out.phaseInvert,
              .limiter = on (limiter),
              .ceilingDb = plain (ceiling),
              .detectionSource = choice (detectionSource, DetectionSource::External),

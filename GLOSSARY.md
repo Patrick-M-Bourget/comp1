@@ -250,11 +250,23 @@ The Transfer Curve inset's two drag handles: the Threshold handle on the curve a
 _Avoid_: Knee handle (for the Threshold handle), dot (the Detection Level's)
 
 **Output Gain**:
-The gain applied to the whole plugin's output, after Dry and Wet are summed and before the Limiter, in dB.
+The gain applied to the whole plugin's output, after Dry and Wet are summed and before the Limiter, in dB, from silence (-inf) to +36, as eq1's.
 _Avoid_: Master gain, Gain (unqualified)
 
+**Output Pan**:
+The balance of the whole plugin's output between the two sides of its Pan Mode, as eq1's; the centre leaves both alone. Unavailable on mono.
+_Avoid_: Balance, Pan (unqualified)
+
+**Pan Mode**:
+What Output Pan balances: Left against Right (L/R), or Mid against Side (M/S), as eq1's.
+_Avoid_: Stereo mode, Channel mode
+
+**Phase Invert**:
+Flipping the polarity of the whole plugin's output, as eq1's.
+_Avoid_: Polarity flip, phase flip, invert
+
 **Output readout**:
-The footer's reading of Output Gain plus Auto Gain's estimate while Auto Gain is in effect, in both views; a click opens the output popover, which holds Output Gain, Auto Gain, the Limiter and Ceiling.
+The footer's reading of Output Gain plus Auto Gain's estimate while Auto Gain is in effect, in both views; a click opens the output popover, plugkit's shared one, which holds Output Gain, Ceiling, Pan Mode, Output Pan, Dry, Wet, Phase Invert, Auto Gain and the Limiter.
 _Avoid_: Output display, gain readout
 
 **Saturation readout**:

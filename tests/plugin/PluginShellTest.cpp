@@ -284,18 +284,27 @@ TEST_CASE ("Comp Follow is an on/off host parameter, off by default")
     CHECK (compFollow.isAutomatable());
 }
 
-TEST_CASE ("Output Gain is a host parameter in dB, -36 to +36, defaulting to 0 dB")
+TEST_CASE ("The Output section's parameters are plugkit's, eq1's: Output Gain in dB, -inf to +36, 0 dB at its centre, then Output Pan, Pan Mode and Phase Invert")
 {
     juce::ScopedJuceInitialiser_GUI juce;
     comp1::PluginProcessor processor;
     auto& gain = host::parameter (processor, "output_gain");
     CHECK (gain.getName (100) == "Output Gain");
     CHECK (gain.getLabel() == "dB");
-    CHECK (gain.getNormalisableRange().start == -36.0f);
+    CHECK (gain.getNormalisableRange().start == plugkit::ui::outputGainSilentDb);
     CHECK (gain.getNormalisableRange().end == 36.0f);
     CHECK (gain.convertFrom0to1 (gain.getDefaultValue()) == 0.0f);
+    CHECK (gain.convertFrom0to1 (0.5f) == 0.0f);
     CHECK (gain.isAutomatable());
     CHECK (gain.getText (gain.convertTo0to1 (-4.5f), 100) == "-4.50");
+    CHECK (gain.getText (0.0f, 100) == "-inf");
+    const int index = gain.getParameterIndex();
+    CHECK (host::parameter (processor, "output_pan").getName (100) == "Output Pan");
+    CHECK (host::parameter (processor, "output_pan").getParameterIndex() == index + 1);
+    CHECK (host::parameter (processor, "pan_mode").getName (100) == "Pan Mode");
+    CHECK (host::parameter (processor, "pan_mode").getParameterIndex() == index + 2);
+    CHECK (host::parameter (processor, "phase_invert").getName (100) == "Phase Invert");
+    CHECK (host::parameter (processor, "phase_invert").getParameterIndex() == index + 3);
 }
 
 TEST_CASE ("Detection Source is a host parameter, Internal or External, Internal by default")
@@ -385,13 +394,13 @@ TEST_CASE ("Output Gain set by the host applies to the main output")
     const auto main = GENERATE (mono, stereo);
     REQUIRE (processor.setBusesLayout (host::layout (main, stereo)));
     host::set (processor, "ratio", 1.0f); // no Gain Reduction, so the output is the Output Gain applied
-    host::set (processor, "output_gain", -18.0f); // a quarter of the way up: exactly -18 dB
+    host::set (processor, "output_gain", -18.0f);
     juce::AudioBuffer<float> input;
     const auto output = play (processor, input);
     constexpr double expectedGain = 0.125892541179417; // 10^(-18/20)
     for (int ch = 0; ch < input.getNumChannels(); ++ch)
         for (int i = 0; i < input.getNumSamples(); ++i)
-            REQUIRE (output.getSample (ch, i) == static_cast<float> (expectedGain * input.getSample (ch, i)));
+            REQUIRE (output.getSample (ch, i) == Catch::Approx (expectedGain * input.getSample (ch, i)).epsilon (1.0e-5).margin (1.0e-9));
 }
 
 TEST_CASE ("The compressor's host parameters reach the Engine")

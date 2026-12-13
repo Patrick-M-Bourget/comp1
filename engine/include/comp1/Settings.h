@@ -5,6 +5,7 @@
 #include <plugkit/BandShape.h>
 #include <plugkit/Detection.h>
 #include <plugkit/DetectionEq.h>
+#include <plugkit/OutputStage.h>
 #include <plugkit/Oversampling.h>
 #include <plugkit/ShapeDesign.h>
 
@@ -42,7 +43,6 @@ inline constexpr ParameterRange drive { 0.0, 24.0 };        // dB; comp1's own
 // parallel path up level with a heavily compressed one.
 inline constexpr ParameterRange dry { -inf, 12.0 };         // dB; comp1's own
 inline constexpr ParameterRange wet { -inf, 12.0 };         // dB; comp1's own
-inline constexpr ParameterRange outputGain { -36.0, 36.0 }; // dB; comp1's own
 inline constexpr ParameterRange lookahead { 0.0, 5.0 };     // ms; ADR 0001's budget for it
 inline constexpr ParameterRange stereoLink { 0.0, 100.0 };  // %
 inline constexpr ParameterRange ceiling { -30.0, 0.0 };     // dBFS; comp1's own, with dyn-lab's reasons (CEILING_RANGE)
@@ -210,8 +210,13 @@ struct Settings
     double dryDb = -parameterRanges::inf;
     double wetDb = 0.0;
 
-    // Output Gain, in dB: applied to the whole output after Dry and Wet are summed, before the Limiter.
+    // The Output section, plugkit's (eq1's, plugkit::OutputStage): Output Gain in dB (-infinity for silence, up to
+    // +36), Output Pan (-1 to 1) in its Pan Mode, and Phase Invert, applied to the whole output after Dry and Wet are
+    // summed, before the Limiter, so nothing they do passes the Ceiling.
     double outputGainDb = 0.0;
+    double outputPan = 0.0;
+    plugkit::PanMode panMode = plugkit::PanMode::LeftRight;
+    bool phaseInvert = false;
     // The Limiter, last, after Output Gain: on or off, and its Ceiling in dBFS, the highest level it lets through,
     // as the sample peak in Zero Latency and the true peak in High Quality.
     bool limiter = false;

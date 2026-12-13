@@ -390,7 +390,10 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Next Preset");
     expected.push_back ("Output");
     expected.push_back ("Output Gain");
+    expected.push_back ("Output Pan");
     expected.push_back ("Oversampling");
+    expected.push_back ("Pan Mode");
+    expected.push_back ("Phase Invert");
     expected.push_back ("Presets");
     expected.push_back ("Previous Preset");
     expected.push_back ("Processing Mode");
@@ -442,7 +445,8 @@ TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Rat
     host.edit (parameters::ratioId, std::numeric_limits<float>::infinity());
     REQUIRE (host.settleUntil ([&] { return spoken ("Ratio") == juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x9e:1")); }));
     host.edit (parameters::ceilingId, -3.0f);
-    REQUIRE (host.settleUntil ([&] { return spoken ("Ceiling") == juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x92" "3.00 dBFS")); }));
+    // In the shared output popover, Ceiling reads as its parameter's text, as plugkit's knobs do across the suite.
+    REQUIRE (host.settleUntil ([&] { return spoken ("Ceiling") == "-3.00 dBFS"; }));
 
     // What it reads, typed back, sets it.
     auto& ratio = host.knob ("Ratio");
@@ -450,7 +454,7 @@ TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Rat
     CHECK_THAT (host.value (parameters::ratioId), Catch::Matchers::WithinRel (2.5f, 1.0e-5f));
     REQUIRE (ratio.commitTypedText (juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x9e:1"))));
     CHECK (std::isinf (host.value (parameters::ratioId)));
-    REQUIRE (host.knob ("Ceiling").commitTypedText (juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x92" "6.00 dBFS"))));
+    REQUIRE (host.knob ("Ceiling").commitTypedText ("-6.00 dBFS"));
     CHECK_THAT (host.value (parameters::ceilingId), Catch::Matchers::WithinAbs (-6.0f, 1.0e-4));
 }
 
@@ -708,11 +712,12 @@ void showCompactView (host::EditorHost& host)
 // the footer's, then the output popover's, then the Processing Mode popover's.
 const std::set<juce::String> compactParameters { "Attack",    "Knee",      "Release",         "Auto Release", "Comp",    "Global Bypass",
                                                  "Style",     "Output Gain", "Auto Gain",       "Limiter",      "Ceiling", "Dry",
-                                                 "Wet",       "Processing Mode", "Lookahead", "Oversampling" };
+                                                 "Wet",       "Processing Mode", "Lookahead", "Oversampling", "Output Pan",
+                                                 "Pan Mode",  "Phase Invert" };
 
 } // namespace
 
-TEST_CASE ("In the Compact View in Clean, its Compact Slots' four, Comp, the footer's two, the output popover's six and the Processing Mode popover's three each have exactly one showing control, titled with its name, that changes it by mouse and by keys; no other host parameter has one")
+TEST_CASE ("In the Compact View in Clean, its Compact Slots' four, Comp, the footer's two, the output popover's nine and the Processing Mode popover's three each have exactly one showing control, titled with its name, that changes it by mouse and by keys; no other host parameter has one")
 {
     host::EditorHost host;
     showCompactView (host);
@@ -820,7 +825,10 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "Next Preset",
                                                "Output",
                                                "Output Gain",
+                                               "Output Pan",
                                                "Oversampling",
+                                               "Pan Mode",
+                                               "Phase Invert",
                                                "Presets",
                                                "Previous Preset",
                                                "Processing Mode",

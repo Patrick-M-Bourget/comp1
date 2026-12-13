@@ -126,13 +126,6 @@ public:
     // UI Scale.
     static constexpr plugkit::ui::Session::Window compactWindow { { 780, 420 }, { 780, 420 }, { 1600, 1000 } };
     static const plugkit::ui::Session::Window& windowOf (View view) { return view == View::compact ? compactWindow : expandedWindow; }
-    // The Session's window, the envelope of both views': the Expanded View's default, the smaller minimum and the
-    // larger maximum on each axis. The editor holds the window to the shown view's own limits.
-    static constexpr plugkit::ui::Session::Window sessionWindow {
-        expandedWindow.defaultSize,
-        { std::min (expandedWindow.minimum.x, compactWindow.minimum.x), std::min (expandedWindow.minimum.y, compactWindow.minimum.y) },
-        { std::max (expandedWindow.maximum.x, compactWindow.maximum.x), std::max (expandedWindow.maximum.y, compactWindow.maximum.y) }
-    };
 
     void getStateInformation (juce::MemoryBlock& destData) override;
     // Restoring a state of comp1's lets go of Detection Audition and puts out the Clip Lights, then restores through
@@ -219,12 +212,12 @@ public:
     DisplayTab displayTab() const { return chosenDisplayTab.load (std::memory_order_relaxed); }
     void setDisplayTab (DisplayTab tab) { chosenDisplayTab.store (tab, std::memory_order_relaxed); }
 
-    // The view the editor shows: Expanded for a new instance; saved with the session, read back on restore (Expanded
-    // for a session saved without it), and in no Preset; not an undo step, and it makes no side Modified. Each view
-    // keeps its own window size: the shown view's is the Session's (Session::editorSize), the hidden view's is
-    // hiddenViewSize(). Showing the other view swaps them, so it opens at its last size, or its default the first
-    // time; showing the view shown changes nothing. Any thread.
-    View view() const { return chosenView.load (std::memory_order_relaxed); }
+    // The view the editor shows: the Session's (plugkit's Session::View, the suite's Full and Compact views, the
+    // Expanded View being comp1's Full). Expanded for a new instance; saved with the session, read back on restore
+    // (Expanded for a session saved without it), and in no Preset; not an undo step, and it makes no side Modified.
+    // Each view keeps its own window size (Session::editorSize), so a view opens at its last size, or its default the
+    // first time; showing the view shown changes nothing. Any thread.
+    View view() const;
     void setView (View view);
     // The hidden view's logical size (as at 100% UI Scale), within its limits: its default until it has been shown.
     juce::Point<int> hiddenViewSize() const;
@@ -260,9 +253,6 @@ private:
     std::atomic<bool> heldDetectionAudition { false };
     plugkit::ui::ClipLights clipLights;
     std::atomic<DisplayTab> chosenDisplayTab { DisplayTab::level };
-    std::atomic<View> chosenView { View::expanded };
-    // The hidden view's size in logical pixels, 0 by 0 until it has one.
-    std::atomic<int> hiddenWidth { 0 }, hiddenHeight { 0 };
     std::atomic<bool> openDetection { false };
     std::atomic<bool> openAdvanced { false };
 

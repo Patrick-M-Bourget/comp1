@@ -56,7 +56,7 @@ Footer::Footer (PluginProcessor& p, LevelHistory& history)
       saturationPosition (parameters::parameterOf (p.parameterState(), parameters::saturationPositionId), p.session().editHistory(), "Saturation"),
       gatePosition (parameters::parameterOf (p.parameterState(), parameters::gatePositionId), p.session().editHistory(), "Gate"),
       processingModeItem (processingModeReading (p), p), stereoItem (stereoReading (p), p), saturationItem (saturationReading (p), p),
-      outputItem (outputReading (p), p, history), uiScale (p.session())
+      outputItem (outputReading (p), p, p.parameterState(), outputPopoverOptions (history)), uiScale (p.session())
 {
     // "Bypassed" shows or hides beside the power button, so the selector moves.
     bypass.onChange = [this] (bool) {
