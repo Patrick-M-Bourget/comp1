@@ -10,6 +10,8 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <map>
@@ -278,6 +280,9 @@ TEST_CASE ("Only the Transfer Curve inset's handles take a press: elsewhere in t
     // On a handle: that handle.
     for (const auto which : { InsetHandle::threshold, InsetHandle::ratio })
         CHECK (pressedAt (inset.handleCentre (which)) == &inset.handle (which));
+    if (inset.handle (InsetHandle::kneeHigh).isVisible()
+        && inset.handleCentre (InsetHandle::kneeHigh).getDistanceFrom (inset.handleCentre (InsetHandle::threshold)) > comp1::insets::handleHitRadius + 1.0f)
+        CHECK (pressedAt (inset.handleCentre (InsetHandle::kneeHigh)) == &inset.handle (InsetHandle::kneeHigh));
 
     // Anywhere else in the inset: what lies under it, not the inset or anything in it.
     int checked = 0;
@@ -287,6 +292,11 @@ TEST_CASE ("Only the Transfer Curve inset's handles take a press: elsewhere in t
             const juce::Point<float> at { x, y };
             if (at.getDistanceFrom (inset.handleCentre (InsetHandle::threshold)) <= comp1::insets::handleHitRadius + 1.5f
                 || at.getDistanceFrom (inset.handleCentre (InsetHandle::ratio)) <= comp1::insets::handleHitRadius + 1.5f)
+                continue;
+            // A soft knee's marks (the default Knee is soft) take a press too, within their own smaller circle.
+            if (std::ranges::any_of (std::array { InsetHandle::kneeLow, InsetHandle::kneeHigh }, [&] (InsetHandle mark) {
+                    return inset.handle (mark).isVisible() && at.getDistanceFrom (inset.handleCentre (mark)) <= comp1::insets::kneeMarkHitRadius + 1.5f;
+                }))
                 continue;
             CAPTURE (x, y);
             auto* target = pressedAt (at);
@@ -980,4 +990,103 @@ TEST_CASE ("A modifier key pressed over a Transfer Curve inset handle still reac
     }
 
     parent->addChildComponent (inset, index);
+}
+
+TEST_CASE ("A soft knee shows two Knee marks on the Transfer Curve inset's curve, at Threshold less and plus half the Knee; a hard knee shows none")
+{
+    InsetHost host;
+    host.edit (parameters::compFollowId, 0.0f);
+    host.edit (parameters::thresholdId, -30.0f);
+    host.edit (parameters::ratioId, 4.0f);
+    host.edit (parameters::kneeId, 0.0f);
+    auto& inset = host.inset();
+    host.settle();
+    CHECK_FALSE (inset.handle (InsetHandle::kneeLow).isVisible());
+    CHECK_FALSE (inset.handle (InsetHandle::kneeHigh).isVisible());
+
+    host.edit (parameters::kneeId, 12.0f);
+    REQUIRE (host.settleUntil ([&] { return inset.handle (InsetHandle::kneeHigh).isVisible(); }));
+    CHECK (inset.handle (InsetHandle::kneeLow).isVisible());
+    auto& graph = inset.graph();
+    const double w = graph.getWidth(), h = graph.getHeight();
+    for (const auto& [which, input] : { std::pair { InsetHandle::kneeLow, -36.0 }, std::pair { InsetHandle::kneeHigh, -24.0 } })
+    {
+        const auto expected = graph.getPosition().toFloat() + juce::Point<double> ((input + 60.0) / 60.0 * w, -graph.outputAt (input) / 60.0 * h).toFloat();
+        CHECK_THAT (inset.handleCentre (which).x, WithinAbs (expected.x, 1.0e-3));
+        CHECK_THAT (inset.handleCentre (which).y, WithinAbs (expected.y, 1.0e-3));
+        CHECK (inset.lookOf (which).radius == comp1::insets::kneeMarkRadius);
+    }
+    // The Threshold handle is drawn over them.
+    CHECK (inset.getIndexOfChildComponent (&inset.handle (InsetHandle::threshold))
+           > inset.getIndexOfChildComponent (&inset.handle (InsetHandle::kneeHigh)));
+}
+
+TEST_CASE ("Dragging a Knee mark across sets Knee about Threshold, which stays: away from it widens, each end at the input axis's scale, toward it narrows to a hard knee; each drag one undo step inside gestures")
+{
+    InsetHost host;
+    host.edit (parameters::compFollowId, 0.0f);
+    host.edit (parameters::thresholdId, -30.0f);
+    host.edit (parameters::ratioId, 4.0f);
+    host.edit (parameters::kneeId, 12.0f);
+    auto& inset = host.inset();
+    REQUIRE (host.settleUntil ([&] { return inset.handle (InsetHandle::kneeHigh).isVisible(); }));
+    auto& history = host.processor.session().editHistory();
+    const int start = history.undoSteps();
+    const auto before = allValuesBut (host, parameters::kneeId);
+    const double dbPerPixel = 60.0 / inset.graph().getWidth();
+    host::GestureRecorder recorder;
+    host.processor.addListener (&recorder);
+
+    // The high end 5 px right: 2 x 5 px wider; the up and down part of the drag does nothing.
+    dragHandle (inset, InsetHandle::kneeHigh, { 5.0f, -12.0f });
+    CHECK_THAT (host.value (parameters::kneeId), WithinAbs (12.0 + 10.0 * dbPerPixel, 1.0e-3));
+    CHECK (allValuesBut (host, parameters::kneeId) == before);
+    CHECK (history.undoSteps() == start + 1);
+
+    // The low end 5 px right, toward Threshold: back to 12 dB.
+    dragHandle (inset, InsetHandle::kneeLow, { 5.0f, 0.0f });
+    CHECK_THAT (host.value (parameters::kneeId), WithinAbs (12.0, 1.0e-3));
+    CHECK (history.undoSteps() == start + 2);
+
+    // Shift: a quarter as far.
+    dragHandle (inset, InsetHandle::kneeLow, { -8.0f, 0.0f }, juce::ModifierKeys (juce::ModifierKeys::shiftModifier));
+    CHECK_THAT (host.value (parameters::kneeId), WithinAbs (12.0 + 4.0 * dbPerPixel, 1.0e-3));
+
+    // Far past Threshold: a hard knee, and the marks go.
+    dragHandle (inset, InsetHandle::kneeHigh, { -200.0f, 0.0f });
+    CHECK (host.value (parameters::kneeId) == 0.0f);
+    REQUIRE (host.settleUntil ([&] { return ! inset.handle (InsetHandle::kneeHigh).isVisible(); }));
+    CHECK_THAT (host.value (parameters::thresholdId), WithinAbs (-30.0f, 1.0e-4));
+    host.processor.removeListener (&recorder);
+
+    REQUIRE_FALSE (recorder.changes.empty());
+    for (const auto& [index, inGesture] : recorder.changes)
+        CHECK (inGesture);
+    CHECK (recorder.open.empty());
+    while (history.undoSteps() > start)
+        history.undo();
+    CHECK_THAT (host.value (parameters::kneeId), WithinAbs (12.0f, 1.0e-4));
+}
+
+TEST_CASE ("A Knee mark hovered shades the knee region and shows the Knee card; dragged, it is selected")
+{
+    InsetHost host;
+    host.edit (parameters::kneeId, 12.0f);
+    auto& inset = host.inset();
+    REQUIRE (host.settleUntil ([&] { return inset.handle (InsetHandle::kneeHigh).isVisible(); }));
+    CHECK_FALSE (inset.kneeShading().has_value());
+    auto& mark = inset.handle (InsetHandle::kneeHigh);
+    const auto at = centreOf (inset, InsetHandle::kneeHigh);
+    mark.mouseEnter (harness::mouseEvent (mark, at));
+    CHECK (inset.kneeShading().has_value());
+    auto card = inset.readout();
+    REQUIRE (card.has_value());
+    CHECK (card->title == "Knee");
+    CHECK (card->value == "12.00 dB");
+    pressAndDrag (inset, InsetHandle::kneeHigh, { 2.0f, 0.0f });
+    CHECK (inset.lookOf (InsetHandle::kneeHigh).selected);
+    CHECK_FALSE (inset.lookOf (InsetHandle::threshold).selected);
+    mark.mouseUp (harness::mouseEvent (mark, at + juce::Point<float> (2.0f, 0.0f), {}, at));
+    mark.mouseExit (harness::mouseEvent (mark, at + juce::Point<float> (30.0f, 0.0f)));
+    CHECK_FALSE (inset.kneeShading().has_value());
 }
