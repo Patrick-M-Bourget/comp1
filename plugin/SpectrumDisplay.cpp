@@ -23,11 +23,13 @@ constexpr int scaleStepDb = 10;
 
 SpectrumDisplay::SpectrumDisplay (PluginProcessor& p)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)), processor (p),
-      sampleRate (plugkit::ui::sampleRateOrAssumed (p)), bypassFade (p.parameterState())
+      sampleRate (plugkit::ui::sampleRateOrAssumed (p)), bypassFade (p.parameterState()), handles (p)
 {
     setName ("Spectrum");
     setTitle ("Spectrum");
-    setInterceptsMouseClicks (false, false);
+    // Only the Detection EQ's handles take the mouse.
+    setInterceptsMouseClicks (false, true);
+    addAndMakeVisible (handles);
     analyzer.showPreEq = true;
     analyzer.showPostEq = true;
     analyzer.showSidechain = false;
@@ -42,6 +44,8 @@ SpectrumDisplay::SpectrumDisplay (PluginProcessor& p)
 float SpectrumDisplay::outputAlpha() const { return bypassFade.dim (1.0f); }
 
 float SpectrumDisplay::gainReductionAlpha() const { return bypassFade.dim (gainReductionShadingAlpha); }
+
+void SpectrumDisplay::resized() { handles.setBounds (getLocalBounds()); }
 
 display::DisplayGeometry SpectrumDisplay::geometry() const { return { .width = getWidth(), .height = getHeight() }; }
 
