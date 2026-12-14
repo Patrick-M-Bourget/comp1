@@ -61,6 +61,10 @@ TEST_CASE ("The Saturation readout sits just left of the Output readout, and Tab
     const bool compact = true;
     CAPTURE (compact);
     host.showView (compact);
+    // Wider than the Compact View's 780 px, where plugkit's Full | Compact switch leaves the readout only "SAT" (#300).
+    const auto& window = comp1::PluginProcessor::compactWindow;
+    host.editor->setSize (window.maximum.x, window.minimum.y);
+    host.settle();
     auto& saturation = host.saturationReadout();
     auto& output = host.outputReadout();
     const auto sat = host.inEditor (saturation), out = host.inEditor (output);
