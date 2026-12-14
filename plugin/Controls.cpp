@@ -150,6 +150,19 @@ void ControlSection::addSelfPlaced (juce::Component& control)
     addAndMakeVisible (control);
 }
 
+staple::ParameterRing& ControlSection::addRing (KnobControl& control, const juce::String& parameterId, const juce::String& hint)
+{
+    auto ring = std::make_unique<staple::ParameterRing> (control.knob, parameter (parameterId));
+    staple::setHelp (*ring, hint, ring->getTitle());
+    auto& added = *ring;
+    control.ring = &added;
+    control.ringed = true;
+    addSelfPlaced (added);
+    others.push_back (std::move (ring));
+    resized();
+    return added;
+}
+
 ControlSection::KnobControl& ControlSection::addKnob (const juce::String& parameterId, float diameter, const juce::String& labelText, Place place, bool attached)
 {
     auto& control = *knobs.emplace_back (std::make_unique<KnobControl> (parameter (parameterId), diameter, labelText));
@@ -310,6 +323,8 @@ void ControlSection::KnobControl::setRing (staple::Knob::RingHandler& handler)
 int ControlSection::knobExtent (const KnobControl& control)
 {
     // A ring's lane reaches past the face (staple::Knob::setRing), and the label goes under it.
+    if (control.ring != nullptr)
+        return juce::roundToInt (staple::ParameterRing::offset + staple::ParameterRing::lane / 2.0f);
     return control.ringed ? juce::roundToInt (staple::tokens::knob::ringOffset + staple::tokens::knob::ringLane / 2.0f) : 0;
 }
 
@@ -387,6 +402,8 @@ void ControlSection::resized()
             const juce::Point<int> centre { x + width / 2, area.getY() + top + diameter / 2 };
             const int side = control->knob.getIdealSize();
             control->knob.setBounds (juce::Rectangle<int> (side, side).withCentre (centre));
+            if (control->ring != nullptr)
+                control->ring->setBounds (control->knob.getBounds());
             if (readouts)
                 control->label.setBounds (x, centre.y + diameter / 2 + extent + staple::LabelledKnob::gap, width, staple::LabelledKnob::labelHeight);
             else

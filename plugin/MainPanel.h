@@ -8,10 +8,10 @@
 // - First, Comp, Attack and Release as the main knobs (staple::HeroControl in a staple::HeroRow). The » beside
 //   Comp's name slides the Compressor's panel open beside it (CompressorPanel: Threshold over the Detection Level, Ratio,
 //   Knee, Comp Follow, Detection Source and Detection Audition), as eq1's » opens a Band's dynamics; Attack and Release
-//   move aside as it slides, and so does the slab. Closing lets go of Detection Audition. Auto, Auto Release's pill, sits
-//   under Release's name.
-// - At the right, Colour and Drive as small knobs (staple::LabelledKnob), Saturation's power switch beside Drive's name;
-//   Drive reads "Off", its name dimmed, while Saturation is off.
+//   move aside as it slides, and so does the slab. Closing lets go of Detection Audition. Release is a multi-function
+//   knob (Pat, Dec 14): Hold on its ring (staple::ParameterRing), and Auto Release as the Auto icon above it.
+// - At the right, Drive as a small knob (staple::LabelledKnob) with Colour on its ring, and Saturation's power switch
+//   above it; Drive reads "Off", its name dimmed, while Saturation is off.
 //
 // Each knob shows only its name under it; its value is in its Knob Readout, and what it does in the help strip
 // (staple::setHelp). Comp is attached through a CompFollowAttachment (ADR 0004): grabbing it while Comp Follow is off
@@ -28,7 +28,7 @@
 #include "plugkit/ui/staple/controls/HeroRow.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
-#include "plugkit/ui/staple/controls/PillButton.h"
+#include "plugkit/ui/staple/controls/ParameterRing.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -50,14 +50,16 @@ public:
     staple::HeroControl& compControl() { return comp; }
     staple::HeroControl& attackControl() { return attack; }
     staple::HeroControl& releaseControl() { return release; }
-    staple::PillButton& autoReleaseButton() { return autoRelease; }
+    staple::IconButton& autoReleaseButton() { return autoRelease; }
+    // Hold on Release's ring, and Colour on Drive's.
+    staple::ParameterRing& holdRing() { return *hold; }
+    staple::ParameterRing& colourRing() { return *colour; }
     CompressorPanel& compressorPanel() { return *panel; }
     // The » beside Comp's name.
     staple::IconButton& compressorOpener() { return *heroes.opener (comp); }
     bool isCompressorPanelOpen() const { return heroes.isPanelOpen (comp); }
     // Opens or closes the Compressor's panel, sliding there if animate.
     void showCompressorPanel (bool open, bool animate) { heroes.showPanel (comp, open, animate); }
-    staple::LabelledKnob& colourKnob() { return colour; }
     staple::LabelledKnob& driveKnob() { return drive; }
     staple::IconButton& saturationSwitch() { return saturation; }
 
@@ -71,30 +73,29 @@ public:
 
     void resized() override;
 
-    // The right side's columns, Colour's and Drive's, and the room right of Drive's name for Saturation's switch.
-    static constexpr int sideColumn = 64, switchRoom = 16;
-    // Auto's line under Release's name.
-    static constexpr int autoLine = staple::PillButton::compactHeight + 4;
+    // The right side's column, Drive's with its ring, and Saturation's switch above it.
+    static constexpr int sideColumn = 84;
     static constexpr float smallKnob = staple::tokens::knob::frequency;
 
 private:
     void tick (double seconds) override;
     juce::RangedAudioParameter& parameter (const juce::String& id);
     bool following() const;
-    int rightWidth() const { return 2 * sideColumn + staple::mainPanel::heroGap + switchRoom; }
+    int rightWidth() const { return sideColumn; }
 
     PluginProcessor& processor;
     staple::HeroControl comp, attack, release;
     std::optional<CompFollowAttachment> compAttachment;
     juce::SliderParameterAttachment attackAttachment, releaseAttachment;
-    staple::PillButton autoRelease { "Auto" };
+    staple::IconButton autoRelease { "Auto Release", staple::Icon::automatic };
     juce::ButtonParameterAttachment autoReleaseAttachment;
     // Holds the panel's controls and their attachments; its SlideOutPanel is the hero row's.
     std::unique_ptr<CompressorPanel> panel;
     staple::HeroRow heroes;
-    staple::LabelledKnob colour, drive;
+    staple::LabelledKnob drive;
     staple::IconButton saturation;
     juce::ButtonParameterAttachment saturationAttachment;
+    std::unique_ptr<staple::ParameterRing> hold, colour;
     std::vector<juce::Rectangle<int>> lines;
     bool saturationShown = false;
 };

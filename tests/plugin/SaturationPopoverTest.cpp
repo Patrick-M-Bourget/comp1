@@ -205,7 +205,7 @@ TEST_CASE ("A pick from the Saturation Position menu, a window of its own, leave
     CHECK (popover.isOpen());
 }
 
-TEST_CASE ("The Expanded View's main panel holds Colour, Drive and the Saturation switch, Drive reading Off, dimmed, while Saturation is off; Saturation Position is the footer's Saturation selector, after Style; the footer has no Saturation readout")
+TEST_CASE ("The Expanded View's main panel holds Drive with Colour on its ring and the Saturation switch above it, Drive reading Off, dimmed, while Saturation is off; Saturation Position is the footer's Saturation selector, after Style; the footer has no Saturation readout")
 {
     host::EditorHost host;
     const auto named = [&host] (const juce::String& name) {
@@ -218,9 +218,14 @@ TEST_CASE ("The Expanded View's main panel holds Colour, Drive and the Saturatio
         return titles;
     };
     auto& main = host.expandedView().mainPanel();
-    CHECK (main.colourKnob().isShowing());
     CHECK (main.driveKnob().isShowing());
+    CHECK (main.colourRing().isShowing());
+    CHECK (main.colourRing().getTitle() == "Colour");
+    CHECK (main.colourRing().getBounds() == main.driveKnob().knob().getBounds() + main.driveKnob().getPosition());
     CHECK (main.saturationSwitch().isShowing());
+    // Above Drive's knob, centred over it, as a main knob's icons sit.
+    CHECK (main.saturationSwitch().getBottom() <= main.driveKnob().getY());
+    CHECK (main.saturationSwitch().getBounds().getCentreX() == main.driveKnob().getBounds().getCentreX());
     CHECK (main.saturationSwitch().getTitle() == "Saturation");
     CHECK (named ("Saturation Detail").empty());
     auto& drive = main.driveKnob();

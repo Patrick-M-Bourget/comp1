@@ -2,7 +2,6 @@
 
 #include "Controls.h"
 #include "Parameters.h"
-#include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/controls/MainPanelRow.h"
 
@@ -34,8 +33,6 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
       releaseAttachment (parameter (parameters::releaseId), release.knob()),
       autoReleaseAttachment (parameter (parameters::autoReleaseId), autoRelease),
       panel (std::make_unique<CompressorPanel> (p, history)),
-      colour (parameter (parameters::colourId), "Colour", smallKnob,
-              [this] (double plain) { return controls::readoutValue (parameter (parameters::colourId), plain); }, "Its own grit"),
       drive (parameter (parameters::driveId), "Drive", smallKnob,
              [this] (double plain) { return controls::readoutValue (parameter (parameters::driveId), plain); }, "How hard it saturates"),
       saturation (parameter (parameters::saturationId).getName (100), staple::Icon::power),
@@ -63,10 +60,16 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
         };
     }
 
-    autoRelease.setCompact (std::nullopt);
+    // Release's ring is Hold, and Auto Release its icon above it.
     autoRelease.setClickingTogglesState (true);
+    autoRelease.setLitColour (colours::text1);
+    autoRelease.setIconSize (13.0f);
     autoRelease.setTitle (parameter (parameters::autoReleaseId).getName (100));
     staple::setHelp (autoRelease, "Release follows the music", "Auto Release");
+    release.setTopIcons ({ &autoRelease });
+    hold = std::make_unique<staple::ParameterRing> (release.knob(), parameter (parameters::holdId));
+    staple::setHelp (*hold, "Wait first: how long it holds before Release", "Hold");
+    release.addRing (*hold);
 
     // The Compressor's panel opens beside Comp; closing it lets go of Detection Audition.
     addChildComponent (*panel);
@@ -84,18 +87,21 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
     };
 
     drive.off = [this] { return ! isOn (processor, parameters::saturationId); };
+    // Drive's ring is Colour.
+    colour = std::make_unique<staple::ParameterRing> (drive.knob(), parameter (parameters::colourId));
+    staple::setHelp (*colour, "Its own grit", "Colour");
     saturation.setTitle (parameter (parameters::saturationId).getName (100));
     saturation.setLitColour (colours::curveMain);
     saturation.setIconSize (13.0f);
     saturation.setClickingTogglesState (true);
     staple::setHelp (saturation, "Turns Saturation on or off");
 
-    // Left to right, which is Tab's order too: the knobs with Comp's » after Comp, Auto, then Colour, Drive and
-    // Saturation's switch. Style is the footer's (Pat, Dec 13: mode choices go in the bottom bar).
+    // Left to right, which is Tab's order too: the knobs with Comp's » after Comp and Release's Auto and Hold with it,
+    // then Saturation's switch, Drive and Colour, its ring. Style is the footer's (Pat, Dec 13: mode choices go in the
+    // bottom bar).
     int order = 0;
-    for (juce::Component* c : { static_cast<juce::Component*> (&heroes), static_cast<juce::Component*> (&autoRelease),
-                                static_cast<juce::Component*> (&colour),
-                                static_cast<juce::Component*> (&drive), static_cast<juce::Component*> (&saturation) })
+    for (juce::Component* c : { static_cast<juce::Component*> (&heroes), static_cast<juce::Component*> (&saturation),
+                                static_cast<juce::Component*> (&drive), static_cast<juce::Component*> (colour.get()) })
     {
         addAndMakeVisible (*c);
         c->setExplicitFocusOrder (++order);
@@ -115,7 +121,7 @@ bool MainPanel::following() const { return isOn (processor, parameters::compFoll
 
 int MainPanel::idealWidth() const { return mainPanel::rowWidth (0, heroes.idealWidth(), rightWidth()); }
 
-int MainPanel::idealHeight() const { return heroes.idealHeight() + autoLine; }
+int MainPanel::idealHeight() const { return heroes.idealHeight(); }
 
 void MainPanel::tick (double)
 {
@@ -134,24 +140,12 @@ void MainPanel::resized()
                                         staple::tokens::footer::itemHeight);
     heroes.setBounds (row.heroes);
 
-    // Auto, on the line under Release's name.
-    const auto releaseBox = release.getBounds() + heroes.getPosition();
-    autoRelease.setBounds (juce::Rectangle<int> (autoRelease.idealWidth(), staple::PillButton::compactHeight)
-                               .withCentre ({ releaseBox.getCentreX(), releaseBox.getBottom() + autoLine / 2 }));
-
-    // Colour and Drive, their faces on the main knobs' line.
-    int x = row.right.getX();
-    for (auto* knob : { &colour, &drive })
-    {
-        const int top = faceY - knob->knob().getIdealSize() / 2;
-        knob->setBounds (x, top, sideColumn, knob->idealHeight());
-        x += sideColumn + mainPanel::heroGap;
-    }
-    // Saturation's switch just right of Drive's name.
-    const int side = staple::tokens::slideOut::icon;
-    const int nameWidth = staple::textWidth (staple::readoutLabelFont(), "Drive");
-    const int nameLine = drive.getY() + drive.labelTop() + staple::LabelledKnob::labelHeight / 2;
-    saturation.setBounds (drive.getBounds().getCentreX() + nameWidth / 2 + 2, nameLine - side / 2, side, side);
+    // Drive, its face on the main knobs' line, Colour's ring over its knob, and Saturation's switch centred above it as
+    // a hero's icons sit (staple::HeroControl::setTopIcons).
+    drive.setBounds (row.right.getX(), faceY - drive.knob().getIdealSize() / 2, sideColumn, drive.idealHeight());
+    colour->setBounds (drive.knob().getBounds() + drive.getPosition());
+    const int side = staple::HeroControl::topIcon;
+    saturation.setBounds (juce::Rectangle<int> (side, side).withCentre ({ drive.getBounds().getCentreX(), drive.getY() - staple::HeroControl::topIconsGap - side / 2 }));
 
     lines = row.dividers;
 }

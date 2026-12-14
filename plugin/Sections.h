@@ -40,7 +40,8 @@ ControlSection::KnobControl& addCompKnob (ControlSection& section,
 // (MainPanel.h), Threshold, Ratio and Comp Follow in its Compressor panel (CompressorPanel.h). Each host parameter has
 // one control among them, or in the footer's popovers.
 
-// Gate: the Gate's power switch over Gate Threshold, which reads "Off", dimmed, while the Gate is off.
+// Gate: the Gate's power switch over Gate Threshold, with Gate Range on its ring; Threshold reads "Off", dimmed, while
+// the Gate is off.
 class GateSection final : public ControlSection
 {
 public:
@@ -51,13 +52,13 @@ private:
     PluginProcessor& processor;
 };
 
-// Compressor Detail, under Show advanced: Hold and Range (Knee is in the Compressor's panel).
+// Compressor Detail, under Show advanced: Range (Hold is on Release's ring, Knee in the Compressor's panel).
 struct CompressorDetailSection final : ControlSection
 {
     explicit CompressorDetailSection (PluginProcessor& processor);
 };
 
-// Gate Detail, under Show advanced: Gate Range, Gate Attack, Gate Release and Gate Hold.
+// Gate Detail, under Show advanced: Gate Attack, Gate Hold and Gate Release (Gate Range is on Threshold's ring).
 struct GateDetailSection final : ControlSection
 {
     explicit GateDetailSection (PluginProcessor& processor);
