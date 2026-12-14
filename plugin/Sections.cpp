@@ -35,7 +35,10 @@ ControlSection::KnobControl& addCompKnob (ControlSection& section, PluginProcess
 GateSection::GateSection (PluginProcessor& p) : ControlSection ("Gate", p), processor (p)
 {
     addPower (parameters::gateId, true);
-    addKnob (parameters::gateThresholdId, knobSize::medium, "Threshold", Place::underStack).hint = "Quiet below this";
+    // Gate Range on Threshold's ring: where it closes, and how far.
+    auto& threshold = addKnob (parameters::gateThresholdId, knobSize::medium, "Threshold", Place::underStack);
+    threshold.hint = "Quiet below this";
+    addRing (threshold, parameters::gateRangeId, "How quiet");
     useReadouts();
 }
 
@@ -48,14 +51,12 @@ ControlSection::KnobWords GateSection::wordsOf (const KnobControl& control, doub
 
 CompressorDetailSection::CompressorDetailSection (PluginProcessor& p) : ControlSection ("Compressor Detail", p)
 {
-    addKnob (parameters::holdId, knobSize::small, "Hold").hint = "Wait first";
     addKnob (parameters::rangeId, knobSize::small, "Range").hint = "Most it takes";
     useReadouts();
 }
 
 GateDetailSection::GateDetailSection (PluginProcessor& p) : ControlSection ("Gate Detail", p)
 {
-    addKnob (parameters::gateRangeId, knobSize::small, "Range").hint = "How quiet";
     addKnob (parameters::gateAttackId, knobSize::small, "Attack").hint = "How fast it opens";
     addKnob (parameters::gateHoldId, knobSize::small, "Hold").hint = "Stays open";
     addKnob (parameters::gateReleaseId, knobSize::small, "Release").hint = "How fast it shuts";

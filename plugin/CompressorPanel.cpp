@@ -2,6 +2,7 @@
 
 #include "Controls.h"
 #include "Parameters.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <algorithm>
@@ -39,9 +40,11 @@ CompressorPanel::CompressorPanel (PluginProcessor& p, LevelHistory& h)
     ratioAttachment.emplace (ratio(), ratioParameter, edits, [this] { processor.stopFollowingComp(); }, [this]() -> std::optional<double> {
         return following() ? std::optional (processor.followedRatio()) : std::nullopt;
     });
-    auto& kneeParameter = parameter (parameters::kneeId);
-    kneeAttachment = std::make_unique<juce::SliderParameterAttachment> (kneeParameter, knee());
-    controls::describe (knee(), kneeParameter);
+    // Knee on Ratio's ring (Pat, Dec 14), in the panel's one-knob layout; next after Ratio in Tab's order.
+    slideOut.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
+    kneeRing = std::make_unique<staple::ParameterRing> (ratio(), parameter (parameters::kneeId));
+    staple::setHelp (*kneeRing, "How gently it starts: a soft knee eases in around Threshold", "Knee");
+    slideOut.addRing (*kneeRing);
     slideOut.setAccentColour (colour::curveMain);
 
     // Detection Source: lit while External; a click switches it.

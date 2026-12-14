@@ -1,4 +1,5 @@
 #include "EditorHost.h"
+#include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/HeaderBar.h"
 #include "plugkit/ui/OutputMeter.h"
 #include "plugkit/ui/UiScaleMenu.h"
@@ -245,14 +246,23 @@ TEST_CASE ("At the minimum size the main panel and every advanced section fit on
     CHECK_FALSE (sections.isParentOf (&toggle));
     CHECK (toggle.isOpen() == advanced);
     std::vector<juce::Rectangle<int>> placed;
-    // Each control's own area: a knob's face (its shadow may reach past it), anything else its bounds.
+    // Each control's own area: a knob's face (its shadow may reach past it), a knob ring's lane round its knob's face,
+    // anything else its bounds.
     const auto areaOf = [] (juce::Component& control) {
         auto area = control.getBounds();
+        const auto faceArea = [] (staple::Knob& knob, float reach) {
+            const auto face = knob.getFaceCentre().toInt() + knob.getPosition();
+            const int radius = juce::roundToInt (knob.getFaceRadius() + reach);
+            return juce::Rectangle<int> (2 * radius, 2 * radius).withCentre (face);
+        };
         if (auto* knob = dynamic_cast<staple::Knob*> (&control))
+            area = faceArea (*knob, 0.0f);
+        else if (auto* ring = dynamic_cast<staple::ParameterRing*> (&control))
         {
-            const auto face = knob->getFaceCentre().toInt() + knob->getPosition();
-            const int radius = juce::roundToInt (knob->getFaceRadius());
-            area = juce::Rectangle<int> (2 * radius, 2 * radius).withCentre (face);
+            auto* parent = control.getParentComponent();
+            for (auto* sibling : parent->getChildren())
+                if (auto* knob = dynamic_cast<staple::Knob*> (sibling); knob != nullptr && knob->getBounds() == ring->getBounds())
+                    area = faceArea (*knob, staple::ParameterRing::offset + staple::ParameterRing::lane);
         }
         return area;
     };

@@ -9,6 +9,7 @@
 #include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/controls/Knob.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
+#include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/staple/controls/PillButton.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -74,6 +75,8 @@ public:
         juce::Label label;
         std::unique_ptr<juce::SliderParameterAttachment> attachment;
         bool ringed = false;
+        // The second control on its ring (addRing), if any: kept on the knob's bounds.
+        juce::Component* ring = nullptr;
         // In the readout look: what the knob does, its help in the help strip (staple::setHelp).
         juce::String hint;
 
@@ -117,6 +120,9 @@ public:
     };
     // A knob of diameter, attached unless attached is false.
     KnobControl& addKnob (const juce::String& parameterId, float diameter, const juce::String& label, Place place = Place::ownColumn, bool attached = true);
+    // A second parameter on control's ring (staple::ParameterRing, the suite's multi-function knob: Pat, Dec 14), next
+    // after the knob in Tab's order and enabled with the section's controls.
+    staple::ParameterRing& addRing (KnobControl& control, const juce::String& parameterId, const juce::String& hint);
     // An on/off parameter's toggle, labelled text, stacked in the column being filled, or starting a new one.
     juce::ToggleButton& addToggle (const juce::String& parameterId, const juce::String& text, bool newColumn, bool attached = true);
     // An on/off parameter's pill (staple::PillButton) saying text, titled with the parameter's name.

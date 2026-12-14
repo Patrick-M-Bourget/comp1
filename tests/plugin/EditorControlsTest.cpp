@@ -8,6 +8,7 @@
 #include "plugkit/ui/FooterReadout.h"
 #include "plugkit/ui/PopoverSlider.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
+#include "plugkit/ui/staple/controls/ParameterRing.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -98,6 +99,29 @@ void changeByMouse (juce::Component& control, juce::RangedAudioParameter& parame
 {
     if (auto* knob = dynamic_cast<staple::Knob*> (&control))
         host::EditorHost::drag (*knob, parameter.getValue() < 0.5f ? 60.0f : -60.0f);
+    else if (auto* ring = dynamic_cast<staple::ParameterRing*> (&control))
+    {
+        // A ring lets the mouse through to its knob, laid over it: a drag with Alt on the knob's face drags the ring.
+        // The knob it lies over: the one in the same window with the same area (a HeroControl lays its knob inside a
+        // column of its own, the ring at the knob's place).
+        auto* top = ring->getTopLevelComponent();
+        const auto area = top->getLocalArea (ring, ring->getLocalBounds());
+        staple::Knob* under = nullptr;
+        std::function<void (juce::Component&)> visit = [&] (juce::Component& c) {
+            if (auto* k = dynamic_cast<staple::Knob*> (&c); k != nullptr && top->getLocalArea (k, k->getLocalBounds()) == area)
+                under = k;
+            for (auto* child : c.getChildren())
+                visit (*child);
+        };
+        visit (*top);
+        REQUIRE (under != nullptr);
+        const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier);
+        const auto centre = under->getFaceCentre();
+        const float pixels = parameter.getValue() < 0.5f ? 60.0f : -60.0f;
+        under->mouseDown (harness::mouseEvent (*under, centre, mods));
+        under->mouseDrag (harness::mouseEvent (*under, centre.translated (0.0f, -pixels), mods, centre));
+        under->mouseUp (harness::mouseEvent (*under, centre.translated (0.0f, -pixels), juce::ModifierKeys::altModifier, centre));
+    }
     else if (auto* fader = dynamic_cast<staple::ThresholdFader*> (&control))
         host::EditorHost::drag (*fader, parameter.getValue() < 0.5f ? 30.0f : -30.0f);
     else if (auto* slider = dynamic_cast<plugkit::ui::PopoverSlider*> (&control))
@@ -426,6 +450,60 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     CHECK (listed == expected);
 }
 
+TEST_CASE ("Multi-function knobs: Release carries Hold on its ring with Auto Release as an icon above it, Drive carries Colour, Ratio carries Knee in the Compressor's panel, and Gate Threshold carries Gate Range; each ring is its own control, read as its parameter")
+{
+    host::EditorHost host;
+    auto& main = host.expandedView().mainPanel();
+    auto& release = main.releaseControl();
+    CHECK (main.holdRing().getTitle() == "Hold");
+    CHECK (main.holdRing().getBounds() == release.knob().getBounds());
+    CHECK (release.isParentOf (&main.holdRing()));
+    auto& autoRelease = main.autoReleaseButton();
+    CHECK (autoRelease.getTitle() == "Auto Release");
+    CHECK (release.isParentOf (&autoRelease));
+    CHECK (autoRelease.getBottom() <= release.knob().getY());
+
+    // The ring and the icon set their own parameters; the knob's stays.
+    const float releaseBefore = host.value (parameters::releaseId);
+    host.edit (parameters::holdId, 120.0f);
+    REQUIRE (host.settleUntil ([&] { return std::abs (main.holdRing().getValue() - 120.0) < 0.5; }));
+    CHECK (host.value (parameters::releaseId) == releaseBefore);
+    const bool autoBefore = host.value (parameters::autoReleaseId) >= 0.5f;
+    host::EditorHost::click (autoRelease);
+    REQUIRE (host.settleUntil ([&] { return (host.value (parameters::autoReleaseId) >= 0.5f) != autoBefore; }));
+    CHECK (autoRelease.getToggleState() != autoBefore);
+
+    CHECK (main.colourRing().getTitle() == "Colour");
+    host.edit (parameters::colourId, 40.0f);
+    REQUIRE (host.settleUntil ([&] { return std::abs (main.colourRing().getValue() - 40.0) < 0.5; }));
+
+    // In the Gate section, Gate Range next after Gate Threshold, over it.
+    for (const auto& [knobTitle, ringTitle] : { std::pair { "Gate Threshold", "Gate Range" } })
+    {
+        CAPTURE (ringTitle);
+        const auto knobs = host.findAll<staple::Knob> ([&] (staple::Knob& k) { return k.getTitle() == knobTitle; });
+        const auto rings = host.findAll<staple::ParameterRing> ([&] (staple::ParameterRing& r) { return r.getTitle() == ringTitle; });
+        REQUIRE (knobs.size() == 1);
+        REQUIRE (rings.size() == 1);
+        CHECK (rings.front()->getBounds() == knobs.front()->getBounds());
+        CHECK (rings.front()->getExplicitFocusOrder() == knobs.front()->getExplicitFocusOrder() + 1);
+    }
+    // Knee on Ratio's ring in the Compressor's panel, its one knob, next after Ratio in Tab's order.
+    auto& ratio = host.knob ("Ratio");
+    auto& panel = main.compressorPanel();
+    auto& knee = panel.knee();
+    CHECK (knee.getTitle() == "Knee");
+    CHECK (panel.panel().knobs() == staple::SlideOutPanel::Knobs::oneWithRing);
+    CHECK_FALSE (panel.panel().secondKnob().isVisible());
+    CHECK (knee.getBounds() == ratio.getBounds());
+    CHECK (knee.getExplicitFocusOrder() == ratio.getExplicitFocusOrder() + 1);
+    host.edit (parameters::kneeId, 12.0f);
+    REQUIRE (host.settleUntil ([&] { return std::abs (knee.getValue() - 12.0) < 0.05; }));
+
+    // Hold, Gate Range, Colour and Knee have no knobs of their own any more.
+    CHECK (host.findAll<staple::Knob> ([] (staple::Knob& k) { return k.isShowing() && (k.getTitle() == "Hold" || k.getTitle() == "Gate Range" || k.getTitle() == "Colour" || k.getTitle() == "Knee"); }).empty());
+}
+
 TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Ratio as 4:1 and infinity:1, Ceiling in dBFS")
 {
     host::EditorHost host;
@@ -433,6 +511,9 @@ TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Rat
     for (auto* knob : host.findAll<staple::Knob>())
     {
         CAPTURE (knob->getTitle());
+        // The Compressor's panel's second knob, hidden in its one-knob layout (Knee is on Ratio's ring), is no control.
+        if (knob == &host.expandedView().mainPanel().compressorPanel().panel().secondKnob())
+            continue;
         auto* handler = knob->getAccessibilityHandler();
         REQUIRE (handler != nullptr);
         REQUIRE (handler->getValueInterface() != nullptr);
@@ -500,8 +581,8 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
     // In order: the header's first, then these.
     // The main panel left to right, the Compressor's panel open beside Comp, then the advanced rows.
     juce::StringArray order { "Presets", "Level", "Curve", "Spectrum", "Threshold Line", "Output Meter", "Comp", "Compressor Panel",
-                              "Threshold", "Comp Follow", "Ratio", "Knee", "Attack", "Release", "Auto Release", "Colour", "Drive",
-                              "Saturation", "Hold", "Range", "Gate", "Gate Threshold", "Gate Range",
+                              "Threshold", "Comp Follow", "Ratio", "Knee", "Attack", "Auto Release", "Release", "Hold", "Saturation",
+                              "Drive", "Colour", "Range", "Gate", "Gate Threshold", "Gate Range",
                               "Gate Attack", "Gate Hold", "Gate Release", "Detection" };
     // The Detection section's own (its Detection Source and Detection Audition are the Compressor panel's too).
     const juce::StringArray detection { "Detection High-Pass", "Detection Low-Pass", "Detection Free Band Q" };
@@ -656,7 +737,6 @@ TEST_CASE ("Every section toggle is as wide as the kit's ideal width for its lab
         else
             CHECK (pill->getWidth() == pill->idealWidth());
     }
-    CHECK (texts.contains ("Auto"));
     CHECK (texts.contains ("Follow"));
     CHECK_FALSE (texts.contains ("Show advanced"));
     // The advanced rows open (everythingAvailable opens them), the footer's toggle shows it, as every plugin's does.
