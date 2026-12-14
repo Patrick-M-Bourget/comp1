@@ -102,10 +102,18 @@ void changeByMouse (juce::Component& control, juce::RangedAudioParameter& parame
     else if (auto* ring = dynamic_cast<staple::ParameterRing*> (&control))
     {
         // A ring lets the mouse through to its knob, laid over it: a drag with Alt on the knob's face drags the ring.
+        // The knob it lies over: the one in the same window with the same area (a HeroControl lays its knob inside a
+        // column of its own, the ring at the knob's place).
+        auto* top = ring->getTopLevelComponent();
+        const auto area = top->getLocalArea (ring, ring->getLocalBounds());
         staple::Knob* under = nullptr;
-        for (auto* sibling : ring->getParentComponent()->getChildren())
-            if (auto* k = dynamic_cast<staple::Knob*> (sibling); k != nullptr && k->getBounds() == ring->getBounds())
+        std::function<void (juce::Component&)> visit = [&] (juce::Component& c) {
+            if (auto* k = dynamic_cast<staple::Knob*> (&c); k != nullptr && top->getLocalArea (k, k->getLocalBounds()) == area)
                 under = k;
+            for (auto* child : c.getChildren())
+                visit (*child);
+        };
+        visit (*top);
         REQUIRE (under != nullptr);
         const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier);
         const auto centre = under->getFaceCentre();
