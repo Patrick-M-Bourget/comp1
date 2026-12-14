@@ -30,8 +30,6 @@ juce::String spokenValue (const juce::RangedAudioParameter& parameter, double pl
     const auto& id = parameter.getParameterID();
     if (id == parameters::ratioId)
         return plugkit::ui::valueText::ratio (plain);
-    if (id == parameters::ceilingId)
-        return plugkit::ui::valueText::signedDb (plain, { .decimals = 2, .unit = false }) + " dBFS";
     return plugkit::ui::accessibility::spokenValue (parameter, parameter.convertTo0to1 (static_cast<float> (plain)));
 }
 
