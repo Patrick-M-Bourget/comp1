@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CachedGradientFill.h"
+#include "DetectionHandles.h"
 #include "DisplayFades.h"
 #include "GlobalBypassFade.h"
 #include "PluginProcessor.h"
@@ -37,7 +38,8 @@ namespace comp1
 // The taps are skipped as the display opens, and drained every tick even while it is hidden, so the reader never falls
 // behind; they are analysed and repainted only while the display shows and samples arrive, so with no audio it holds
 // still and asks for no repaint, except while the Global Bypass fade moves. A screen reader finds it as a group titled
-// "Spectrum", with no Tab stop; it takes no mouse input. Named "Spectrum", as its tab.
+// "Spectrum", with no Tab stop. Over it lie the Detection EQ's handles (DetectionHandles), the only part that takes the
+// mouse. Named "Spectrum", as its tab.
 class SpectrumDisplay final : public juce::Component, private plugkit::ui::EditorTick::Client
 {
 public:
@@ -60,7 +62,10 @@ public:
     float outputAlpha() const;
     float gainReductionAlpha() const;
 
+    DetectionHandles& detectionHandles() { return handles; }
+
     void paint (juce::Graphics& g) override;
+    void resized() override;
 
 private:
     void tick (double seconds) override;
@@ -81,6 +86,7 @@ private:
     DisplayFades fades;
     // The Gain Reduction's area, filled from its gradient drawn once.
     CachedGradientFill reductionFill;
+    DetectionHandles handles;
 };
 
 } // namespace comp1

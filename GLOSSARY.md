@@ -242,7 +242,7 @@ The 40% of Opto's Gain Reduction that releases at a time of Opto's own, from 500
 _Avoid_: Opto tail, slow release
 
 **Spectrum (display)**:
-The Expanded View's Spectrum tab: the spectrum of the input tap and of the output tap overlaid, the gap between them, where the output is under the input, shaded as Gain Reduction. comp1 is single-band, so the gap is the same at every frequency.
+The Expanded View's Spectrum tab: the spectrum of the input tap and of the output tap overlaid, the gap between them, where the output is under the input, shaded as Gain Reduction. comp1 is single-band, so the gap is the same at every frequency. Over it lie the Detection EQ's handles: the Detection High-Pass's and Detection Low-Pass's on its 0 dB line, dragged across to set their Frequency, and the Detection Free Band's at its Frequency and Gain, dragged to set both, with Alt or the mouse wheel for its Q.
 _Avoid_: Analyzer (for the whole display), FFT view, spectrogram
 
 **Threshold handle** / **Ratio handle**:

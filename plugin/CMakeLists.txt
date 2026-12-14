@@ -28,6 +28,7 @@ target_sources(comp1 PRIVATE
     CompFollowAttachment.cpp
     CompressorPanel.cpp
     Controls.cpp
+    DetectionHandles.cpp
     Display.cpp
     Footer.cpp
     HeroComp.cpp
