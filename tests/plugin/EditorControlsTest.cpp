@@ -502,7 +502,7 @@ TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Rat
     REQUIRE (host.settleUntil ([&] { return spoken ("Ratio") == juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x9e:1")); }));
     host.edit (parameters::ceilingId, -3.0f);
     // In the shared output popover, Ceiling reads as its parameter's text, as plugkit's knobs do across the suite.
-    REQUIRE (host.settleUntil ([&] { return spoken ("Ceiling") == "-3.00 dBFS"; }));
+    REQUIRE (host.settleUntil ([&] { return spoken ("Ceiling") == juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x92" "3.00 dBFS")); }));
 
     // What it reads, typed back, sets it.
     auto& ratio = host.knob ("Ratio");
@@ -510,8 +510,10 @@ TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Rat
     CHECK_THAT (host.value (parameters::ratioId), Catch::Matchers::WithinRel (2.5f, 1.0e-5f));
     REQUIRE (ratio.commitTypedText (juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x9e:1"))));
     CHECK (std::isinf (host.value (parameters::ratioId)));
-    REQUIRE (host.knob ("Ceiling").commitTypedText ("-6.00 dBFS"));
+    REQUIRE (host.knob ("Ceiling").commitTypedText (juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x92" "6.00 dBFS"))));
     CHECK_THAT (host.value (parameters::ceilingId), Catch::Matchers::WithinAbs (-6.0f, 1.0e-4));
+    REQUIRE (host.knob ("Ceiling").commitTypedText ("-9 dBFS"));
+    CHECK_THAT (host.value (parameters::ceilingId), Catch::Matchers::WithinAbs (-9.0f, 1.0e-4));
 }
 
 TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, the Output Meter, the main panel with the Compressor's panel open and the advanced sections, and the footer with its Advanced toggle, reaching every enabled control once with a focus ring; Shift+Tab walks it back")

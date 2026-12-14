@@ -1,17 +1,9 @@
 # The Plugin Shell: the JUCE layer around the DSP Engine. JUCE is fetched in the root CMakeLists.txt, before plugkit.
 
-# CLAP comes from clap-juce-extensions until JUCE ships native CLAP, pinned to a commit, which can't move under the
-# build: no release supports JUCE 9 yet. The patch asks the host to rescan parameter values after a state load
-# (upstream PR free-audio/clap-juce-extensions#189); drop it once merged.
-FetchContent_Declare(clap-juce-extensions
-    GIT_REPOSITORY https://github.com/free-audio/clap-juce-extensions.git
-    GIT_TAG 7adee3a1bd4684d4caa5601100e364abccff4b4d
-    PATCH_COMMAND ${CMAKE_COMMAND}
-        -DPATCH=${PROJECT_SOURCE_DIR}/cmake/patches/clap-juce-extensions-rescan-after-state-load.patch
-        -P ${PROJECT_SOURCE_DIR}/cmake/ApplyPatch.cmake
-    SYSTEM
-    EXCLUDE_FROM_ALL)
-FetchContent_MakeAvailable(clap-juce-extensions)
+# CLAP comes from clap-juce-extensions until JUCE ships native CLAP, fetched and patched by plugkit (its README.md,
+# "Building a plugin"): one patch asks the host to rescan parameter values after a state load, the other reads a
+# host's typed text as UTF-8, so Ceiling's "−" and Ratio's "∞" read back.
+plugkit_fetch_clap_juce_extensions()
 add_compile_options(${comp1_compile_options})
 
 # The codes and IDs are permanent once released: hosts find the plugin and its sessions by them.

@@ -28,8 +28,15 @@ TEST_CASE ("The Limiter and its Ceiling are host parameters, listed after Output
     CHECK (ceiling.getNormalisableRange().end == 0.0f);
     CHECK (ceiling.convertFrom0to1 (ceiling.getDefaultValue()) == 0.0f);
     CHECK (ceiling.isAutomatable());
-    CHECK (ceiling.getText (ceiling.convertTo0to1 (-1.5f), 100) == "-1.50");
-    CHECK (ceiling.convertFrom0to1 (ceiling.getValueForText ("-1.50")) == Catch::Approx (-1.5f).epsilon (1.0e-5));
+    // Written with ValueText's minus sign; either minus sign, with or without the unit, reads back.
+    const juce::String minus { juce::CharPointer_UTF8 ("\xe2\x88\x92") };
+    CHECK (ceiling.getText (ceiling.convertTo0to1 (-1.5f), 100) == minus + "1.50");
+    CHECK (ceiling.getText (ceiling.convertTo0to1 (0.0f), 100) == "0.00");
+    for (const auto& typed : { minus + "1.50", juce::String ("-1.50"), minus + "1.5 dBFS", juce::String ("-1.5 dBFS") })
+    {
+        CAPTURE (typed);
+        CHECK (ceiling.convertFrom0to1 (ceiling.getValueForText (typed)) == Catch::Approx (-1.5f).epsilon (1.0e-5));
+    }
     // Linear in dB: halfway is -15 dBFS.
     CHECK (ceiling.convertFrom0to1 (0.5f) == -15.0f);
     CHECK (ceiling.getParameterIndex() == outputSection + 2);

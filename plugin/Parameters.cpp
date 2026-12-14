@@ -1,6 +1,8 @@
 #include "Parameters.h"
 
 #include "comp1/Style.h"
+#include "plugkit/ui/ValueText.h"
+#include "plugkit/ui/staple/controls/ParseValue.h"
 
 #include <algorithm>
 #include <cmath>
@@ -95,6 +97,19 @@ juce::AudioParameterFloatAttributes withText (int decimals, const juce::String& 
         .withLabel (label)
         .withStringFromValueFunction ([decimals] (float value, int) { return juce::String (value, decimals); })
         .withValueFromStringFunction ([] (const juce::String& text) { return text.getFloatValue(); });
+}
+
+// Ceiling's text with ValueText's minus sign (U+2212), as every value in the suite is written: "−3.00", in dBFS.
+// Typed text reads either minus sign, with or without the unit.
+juce::AudioParameterFloatAttributes ceilingText()
+{
+    return juce::AudioParameterFloatAttributes()
+        .withLabel ("dBFS")
+        .withStringFromValueFunction ([] (float value, int) { return plugkit::ui::valueText::signedDb (value, { .decimals = 2, .unit = false, .plus = false }); })
+        .withValueFromStringFunction ([] (const juce::String& text) {
+            const auto parsed = staple::parseValue (text, "dBFS");
+            return parsed.has_value() ? static_cast<float> (*parsed) : text.getFloatValue();
+        });
 }
 
 // Ratio's text: ∞ at the top, which inf reads as too.
@@ -259,7 +274,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     plugkit::ui::addOutputParameters (layout, outputParameterIds());
     // The Limiter, last: on or off, and its Ceiling, linear in dB.
     layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { limiterId, 1 }, "Limiter", defaults.limiter),
-                floatParameter (ceilingId, "Ceiling", linearRange (parameterRanges::ceiling), defaults.ceilingDb, withText (2, "dBFS")));
+                floatParameter (ceilingId, "Ceiling", linearRange (parameterRanges::ceiling), defaults.ceilingDb, ceilingText()));
     // Processing Mode's choices are stored in sessions by index, so their order never changes (ADR 0003). Hosts can't
     // automate it: a switch changes the latency the host compensates for, and fades the output out and in.
     layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { processingModeId, 1 },
