@@ -2,6 +2,7 @@
 
 #include "Parameters.h"
 #include "Sections.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/Tokens.h"
@@ -31,6 +32,11 @@ void place (staple::Knob& knob, juce::Label& label, juce::Rectangle<int> area)
 
 // The height of a knob diameter across with its label.
 int knobWithLabel (float diameter) { return diameterOf (diameter) + ControlSection::labelGap + ControlSection::labelHeight; }
+
+// The room above a slot's primary for its icon: a HeroControl's top icon and its gap.
+constexpr int iconRoom = staple::HeroControl::topIcon + staple::HeroControl::topIconsGap;
+
+bool isAutoRelease (const CompactSlotControl& control) { return *control.parameterId == parameters::autoReleaseId; }
 } // namespace
 
 CompactSlot::CompactSlot (const juce::String& name, PluginProcessor& p)
@@ -43,7 +49,13 @@ CompactSlot::CompactSlot (const juce::String& name, PluginProcessor& p)
     primaryKnob.setExplicitFocusOrder (1);
     companionKnob.setExplicitFocusOrder (2);
     companionToggle.setExplicitFocusOrder (2);
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &primaryKnob, &primaryLabel, &companionKnob, &companionLabel, &companionToggle })
+    // Above the primary, but after it for Tab, as the Companion it is.
+    autoIcon.setExplicitFocusOrder (2);
+    autoIcon.setClickingTogglesState (true);
+    autoIcon.setLitColour (staple::tokens::colour::text1);
+    autoIcon.setIconSize (13.0f);
+    staple::setHelp (autoIcon, "Release follows the music", "Auto Release");
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &primaryKnob, &primaryLabel, &companionKnob, &companionLabel, &companionToggle, &autoIcon })
         addChildComponent (*c);
     primaryKnob.setVisible (true);
     primaryLabel.setVisible (true);
@@ -81,8 +93,14 @@ void CompactSlot::show (const CompactSlotRow& row, bool crossfading)
     primaryLabel.setText (row.primary.text, juce::dontSendNotification);
 
     auto& companionParameter = parameter (row.companion);
-    const bool toggle = isOnOff (companionParameter);
-    if (toggle)
+    const bool icon = isAutoRelease (row.companion);
+    const bool toggle = ! icon && isOnOff (companionParameter);
+    if (icon)
+    {
+        autoIcon.setTitle (companionParameter.getName (100));
+        companionToggleAttachment = std::make_unique<juce::ButtonParameterAttachment> (companionParameter, autoIcon);
+    }
+    else if (toggle)
     {
         companionToggle.setButtonText (row.companion.text);
         companionToggle.setTitle (companionParameter.getName (100));
@@ -95,9 +113,10 @@ void CompactSlot::show (const CompactSlotRow& row, bool crossfading)
         controls::describe (companionKnob, companionParameter);
         companionLabel.setText (row.companion.text, juce::dontSendNotification);
     }
+    autoIcon.setVisible (icon);
     companionToggle.setVisible (toggle);
-    companionKnob.setVisible (! toggle);
-    companionLabel.setVisible (! toggle);
+    companionKnob.setVisible (! toggle && ! icon);
+    companionLabel.setVisible (! toggle && ! icon);
     resized();
 
     // A screen reader keeps the handlers it holds, so it is told their names and values changed: one reading a control
@@ -137,6 +156,8 @@ void CompactSlot::paintOverChildren (juce::Graphics& g)
 
 juce::Component& CompactSlot::companion()
 {
+    if (autoIcon.isVisible())
+        return autoIcon;
     if (companionToggle.isVisible())
         return companionToggle;
     return companionKnob;
@@ -157,12 +178,14 @@ int CompactSlot::idealWidth()
 
 int CompactSlot::idealHeight()
 {
-    return knobWithLabel (knobSize::large) + layout::gap + std::max (knobWithLabel (knobSize::small), ControlSection::toggleHeight);
+    return iconRoom + knobWithLabel (knobSize::large) + layout::gap + std::max (knobWithLabel (knobSize::small), ControlSection::toggleHeight);
 }
 
 void CompactSlot::resized()
 {
     auto area = getLocalBounds();
+    const auto top = area.removeFromTop (iconRoom);
+    autoIcon.setBounds (juce::Rectangle<int> (staple::HeroControl::topIcon, staple::HeroControl::topIcon).withCentre ({ top.getCentreX(), top.getY() + staple::HeroControl::topIcon / 2 }));
     place (primaryKnob, primaryLabel, area.removeFromTop (knobWithLabel (knobSize::large)));
     area.removeFromTop (layout::gap);
     place (companionKnob, companionLabel, area);
