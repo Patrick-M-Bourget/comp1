@@ -5,6 +5,7 @@
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/controls/CompactRow.h"
 
 #include <algorithm>
 
@@ -177,6 +178,9 @@ CompactView::CompactView (PluginProcessor& p, LevelHistory& history)
       compressor ("Compressor", p), gainReduction (makeGainReductionMeter (history))
 {
     setName ("Compact View");
+    // Behind the row; a screen reader passes it.
+    slab.setAccessible (false);
+    addAndMakeVisible (slab);
     hero.emplace (addCompKnob (compressor, p, compAttachment, ControlSection::Place::ownColumn, knobSize::hero), p, history);
 
     int order = 0;
@@ -209,17 +213,18 @@ void CompactView::followStyle()
 
 void CompactView::resized()
 {
-    auto row = getLocalBounds();
-    gainReduction.setBounds (row.removeFromRight (layout::meterWidth));
-    row.removeFromRight (layout::gap);
-    // Three equal columns, each part centred in its own and down the body.
-    const int column = row.getWidth() / 3;
-    const auto centreIn = [this] (juce::Component& part, juce::Rectangle<int> area, int width, int height) {
-        part.setBounds (juce::Rectangle<int> (width, height).withCentre ({ area.getCentreX(), getHeight() / 2 }));
+    // The suite's Compact row: three columns on the slab, the meter at the right.
+    const int rowHeight = std::max (CompactSlot::idealHeight(), compressor.idealHeight());
+    const auto row = staple::compactRow::layOut (getLocalBounds(), 3, rowHeight, layout::meterWidth);
+    gainReduction.setBounds (row.meters);
+    slab.setBounds (row.slab);
+    // Each part centred on its column, across and down; Comp's section may run a few px into the gaps either side.
+    const auto centreIn = [] (juce::Component& part, juce::Rectangle<int> column, int width, int height) {
+        part.setBounds (juce::Rectangle<int> (width, height).withCentre (column.getCentre()));
     };
-    centreIn (*slots[0], row.removeFromLeft (column), CompactSlot::idealWidth(), CompactSlot::idealHeight());
-    centreIn (compressor, row.removeFromLeft (column), compressor.idealWidth(), compressor.idealHeight());
-    centreIn (*slots[1], row, CompactSlot::idealWidth(), CompactSlot::idealHeight());
+    centreIn (*slots[0], row.controls[0], CompactSlot::idealWidth(), CompactSlot::idealHeight());
+    centreIn (compressor, row.controls[1], compressor.idealWidth(), compressor.idealHeight());
+    centreIn (*slots[1], row.controls[2], CompactSlot::idealWidth(), CompactSlot::idealHeight());
 }
 
 } // namespace comp1

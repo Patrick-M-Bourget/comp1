@@ -9,6 +9,7 @@
 #include "comp1/Style.h"
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/controls/ControlSlab.h"
 #include "plugkit/ui/staple/controls/Knob.h"
 #include "plugkit/ui/staple/controls/Tween.h"
 
@@ -138,9 +139,10 @@ private:
 // - The Gain Reduction meter: the compressor's, on the editor's level history, as tall as the body, and no stop for Tab;
 //   a screen reader reaches it last.
 //
-// The meter is at the body's right edge, and the room left of it is three equal columns, slot A, Comp and slot B each
-// centred in its own and centred down the body. Nothing's place depends on the Style, so a Style change moves nothing;
-// a larger window spreads the row out and makes the meter taller. Both views' controls attach to the same host
+// The suite's Compact standard (staple::compactRow, as limiter1's Compact view): the meter at the body's right edge, as
+// tall as the body, and slot A, Comp and slot B in the row's columns on the floating bell slab (staple::ControlSlab),
+// centred in the room the meter leaves, each centred down its column. Nothing's place depends on the Style, so a Style
+// change moves nothing; a larger window moves the slab to its new centre and makes the meter taller. Both views' controls attach to the same host
 // parameters, so an edit in one shows in the other.
 class CompactView final : public juce::Component
 {
@@ -149,6 +151,8 @@ public:
     ~CompactView() override;
 
     GainReductionMeter& gainReductionMeter() { return gainReduction; }
+    // The slab the row sits on, behind it.
+    staple::ControlSlab& controlSlab() { return slab; }
     // Compact Slot A (0) or B (1).
     CompactSlot& compactSlot (std::size_t index) { return *slots[index]; }
     HeroComp& heroComp() { return *hero; }
@@ -164,6 +168,7 @@ private:
     void followStyle();
 
     PluginProcessor& processor;
+    staple::ControlSlab slab;
     std::array<std::unique_ptr<CompactSlot>, 2> slots;
     ControlSection compressor;
     GainReductionMeter gainReduction;

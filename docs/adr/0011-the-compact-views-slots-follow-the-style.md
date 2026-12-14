@@ -8,7 +8,7 @@ A one-knob compressor is fast, but each kind of compressor is tuned by different
 
 - **One fixed body for every Style:** Compact Slot A, then Comp (the 120 px hero), then Compact Slot B, then the Gain Reduction meter. Positions never animate.
 - **A Style change crossfades the Compact Slots' contents** at an existing Staple motion duration, and swaps them instantly under reduced motion. plugkit doesn't read the OS's reduced-motion setting yet (#209), so the crossfade always runs until it does.
-- **The header and footer are unchanged** and never duplicated in the body. The window stays 780×420. The Expanded View is untouched.
+- **The header and footer are unchanged** and never duplicated in the body. The window stays 780×420 (since ADR 0012: 960×520, the suite's Compact size). The Expanded View is untouched.
 
 ## The core
 

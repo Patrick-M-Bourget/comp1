@@ -119,12 +119,11 @@ public:
     // section rows' grid (both rows as wide, Detection under Gate and Compressor) inside the window's padding, and each
     // size is whole pixels at every UI Scale.
     static constexpr plugkit::ui::Session::Window expandedWindow { { 1400, 860 }, { 1356, 720 }, { 2560, 1600 } };
-    // The Compact View's, opening at its minimum: there the header's groups fit, setting the width (Undo, Redo, A/B
-    // Compare and Copy on one side and the Preset group at its narrowest between, the wordmark's side as wide), the
-    // body's row and the footer at its widest fit beside them, and the Preset browser's panel fits inside its margin
-    // at a smaller size; the height is the row's with a tall Gain Reduction meter. Each size is whole pixels at every
-    // UI Scale.
-    static constexpr plugkit::ui::Session::Window compactWindow { { 780, 420 }, { 780, 420 }, { 1600, 1000 } };
+    // The Compact View's, opening at its minimum: the suite's Compact size, limiter1's (ADR 0012). There the header's
+    // groups, the body's row on its slab (staple::compactRow) with the Gain Reduction meter beside it, and the footer
+    // with every readout at full length beside plugkit's Full | Compact switch fit, and the Preset browser's panel fits
+    // inside its margin. Each size is whole pixels at every UI Scale.
+    static constexpr plugkit::ui::Session::Window compactWindow { { 960, 520 }, { 960, 520 }, { 1600, 1000 } };
     static const plugkit::ui::Session::Window& windowOf (View view) { return view == View::compact ? compactWindow : expandedWindow; }
 
     void getStateInformation (juce::MemoryBlock& destData) override;
