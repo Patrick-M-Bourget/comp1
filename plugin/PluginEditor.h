@@ -76,7 +76,7 @@ public:
     static constexpr int minimumDisplayHeight = 240;
     // The Compact View's body under the shared header and footer (CompactView).
     CompactView& compactView() { return compactBody; }
-    // The footer's switch between the views, the one showing.
+    // The footer's Full | Compact switch's segment for the view not shown (Footer::viewSwitch): a click shows that view.
     juce::Button& viewSwitch() { return footer.viewSwitch(); }
 
 private:

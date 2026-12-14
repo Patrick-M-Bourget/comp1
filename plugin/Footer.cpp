@@ -56,36 +56,23 @@ Footer::Footer (PluginProcessor& p, LevelHistory& history)
       saturationPosition (parameters::parameterOf (p.parameterState(), parameters::saturationPositionId), p.session().editHistory(), "Saturation"),
       gatePosition (parameters::parameterOf (p.parameterState(), parameters::gatePositionId), p.session().editHistory(), "Gate"),
       processingModeItem (processingModeReading (p), p), stereoItem (stereoReading (p), p), saturationItem (saturationReading (p), p),
-      outputItem (outputReading (p), p, p.parameterState(), outputPopoverOptions (history)), uiScale (p.session())
+      outputItem (outputReading (p), p, p.parameterState(), outputPopoverOptions (history)), viewSwitcher (p.session()), uiScale (p.session())
 {
     // "Bypassed" shows or hides beside the power button, so the selector moves.
     bypass.onChange = [this] (bool) {
         tick (0.0);
         resized();
     };
-    // Left to right.
+    // Left to right, which is Tab's order.
     int order = 0;
     for (juce::Component* child :
          std::initializer_list<juce::Component*> { &bypass, &style, &saturationPosition, &gatePosition, &advanced, &processingModeItem, &stereoItem, &saturationItem, &outputItem,
-                                                   &uiScale })
+                                                   &viewSwitcher, &uiScale })
     {
         addAndMakeVisible (*child);
         child->setExplicitFocusOrder (++order);
     }
-    // Last, one of the two showing at a time, in the same place in Tab's order.
-    ++order;
-    for (auto* button : { &toCompact, &toExpanded })
-    {
-        button->setTitle (button->getName());
-        button->setTooltip (button->getName());
-        button->setExplicitFocusOrder (order);
-        button->onClick = [this] {
-            if (onSwitchView != nullptr)
-                onSwitchView();
-        };
-        addChildComponent (*button);
-    }
-    showSwitchFor (p.view());
+    showPartsFor (p.view());
 
     addChildComponent (dot);
     outputItem.onTextChanged = [this] { resized(); };
@@ -104,7 +91,7 @@ void Footer::tick (double)
         dot.setVisible (shown);
 }
 
-void Footer::showSwitchFor (View shown)
+void Footer::showPartsFor (View shown)
 {
     // The Expanded View has Saturation's controls in its main panel (Drive and its switch) and its footer (Saturation
     // Position), so its readout is the Compact View's alone.
@@ -118,32 +105,21 @@ void Footer::showSwitchFor (View shown)
         gatePosition.setVisible (! compact);
         resized();
     }
-    auto& showing = shown == View::compact ? toExpanded : toCompact;
-    auto& hiding = &showing == &toCompact ? toExpanded : toCompact;
-    if (showing.isVisible() && ! hiding.isVisible())
-        return;
-    const bool focused = hiding.hasKeyboardFocus (false);
-    showing.setVisible (true);
-    hiding.setVisible (false);
-    if (focused)
-        showing.grabKeyboardFocus();
 }
 
 void Footer::resized()
 {
     namespace footer = staple::tokens::footer;
     // The pieces in a row centred down it, in from its sides, footer::gap apart: Global Bypass and the selector from the
-    // left, the switch, the UI Scale menu and the readouts from the right.
+    // left, the UI Scale menu, the view switch and the readouts from the right.
     auto row = getLocalBounds().reduced (footer::inset, 0);
     row = row.withSizeKeepingCentre (row.getWidth(), footer::itemHeight);
     bypass.setBounds (row.removeFromLeft (bypass.getIdealWidth()));
     row.removeFromLeft (footer::gap);
-    const auto switchArea = row.removeFromRight (footer::itemHeight);
-    toCompact.setBounds (switchArea);
-    toExpanded.setBounds (switchArea);
-    row.removeFromRight (footer::gap);
     uiScale.setBounds (row.removeFromRight (footer::itemHeight));
-    // The gap left of the UI Scale menu holds the Auto Gain dot, so the readout doesn't move as it shows.
+    row.removeFromRight (footer::gap);
+    viewSwitcher.setBounds (row.removeFromRight (viewSwitcher.idealWidth()));
+    // The gap left of the view switch holds the Auto Gain dot, so the readout doesn't move as it shows.
     dot.setBounds (row.removeFromRight (footer::gap));
     outputItem.setBounds (row.removeFromRight (std::max (footer::outputWidth, outputItem.idealWidth())));
     row.removeFromRight (footer::gap);

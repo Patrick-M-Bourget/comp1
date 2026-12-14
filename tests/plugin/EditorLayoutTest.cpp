@@ -388,7 +388,7 @@ TEST_CASE ("Each meter is labelled under its bar, COMP and OUT, the labels overl
 }
 
 
-TEST_CASE ("At the Compact View's 780 px and at the Expanded View's minimum and default widths, in Zero Latency and in High Quality, the footer holds the Stereo readout at full length, and in the Compact View the Saturation readout after it (the Expanded View shows Drive in the Character section), between the Processing Mode readout and the Output readout")
+TEST_CASE ("At the Expanded View's minimum and default widths, in Zero Latency and in High Quality, the footer holds the Stereo readout at full length, and at the Compact View's 780 px the Stereo readout and the Saturation readout after it shrunk to ST and SAT (the Expanded View shows Drive in the Character section), between the Processing Mode readout and the Output readout")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -410,13 +410,15 @@ TEST_CASE ("At the Compact View's 780 px and at the Expanded View's minimum and 
     // The minimum is 780 px for the Compact View, 1356 px for the Expanded View.
     CHECK (window.minimum.x == (compact ? 780 : 1356));
 
-    CHECK_FALSE (stereo.isShrunk());
+    // At 780 px plugkit's Full | Compact switch takes the room the Compact View's readouts had at full length, until
+    // the Compact View is widened to the suite's Compact size (#300).
+    CHECK (stereo.isShrunk() == compact);
     const auto hq = host.inEditor (host.processingModeReadout()), st = host.inEditor (stereo), out = host.inEditor (host.outputReadout());
     CHECK (st.getX() == hq.getRight() + staple::tokens::footer::gap);
     CHECK (saturation.isShowing() == compact);
     if (compact)
     {
-        CHECK_FALSE (saturation.isShrunk());
+        CHECK (saturation.isShrunk());
         const auto sat = host.inEditor (saturation);
         CHECK (sat.getX() == st.getRight() + staple::tokens::footer::gap);
         CHECK (sat.getRight() + staple::tokens::footer::gap == out.getX());
@@ -432,6 +434,10 @@ TEST_CASE ("Narrowed a pixel at a time, the Compact View's footer shrinks the St
     host::EditorHost host;
     host::EditorHost::click (host.expandedView().viewSwitch());
     REQUIRE (host.expandedView().shownView() == comp1::View::compact);
+    // From its widest, where both readouts are at full length.
+    const auto& window = comp1::PluginProcessor::compactWindow;
+    host.editor->setSize (window.maximum.x, window.minimum.y);
+    host.settle();
     auto& footer = host.footer();
     auto& stereo = host.stereoReadout();
     auto& saturation = host.saturationReadout();

@@ -8,8 +8,8 @@
 #include "plugkit/ui/FooterBypass.h"
 #include "plugkit/ui/FooterSelector.h"
 #include "plugkit/ui/Session.h"
-#include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/UiScaleMenu.h"
+#include "plugkit/ui/ViewSwitch.h"
 #include "ProcessingModePopover.h"
 #include "SaturationPopover.h"
 #include "StereoPopover.h"
@@ -43,10 +43,11 @@ public:
 // Post), as every mode or type choice sits in the bottom bar (staple::mainPanel; Pat, 2026-12-13); at the right, in the Expanded View, the
 // Advanced toggle (plugkit-ui's FooterAdvanced), which opens and closes that view's advanced rows, then the readouts:
 // Processing Mode (ProcessingModeItem), Stereo (StereoItem), Saturation (SaturationItem) and Output (OutputItem); then
-// the UI Scale menu and the switch between the views, in that order, which is Tab's order too. Each readout opens its
+// the Full | Compact switch (plugkit-ui's ViewSwitch, where every plugin with a Compact view has it) and the UI Scale
+// menu, in that order, which is Tab's order too. Each readout opens its
 // popover (FooterItem). The selector moves right while "Bypassed" shows. Where the row leaves too little room for the
 // Stereo and the Saturation readouts' widest texts, the Stereo readout shrinks to its label, "ST", and where that is not
-// enough, the Saturation readout to "SAT" too. The Saturation readout shows in the Compact View alone (showSwitchFor):
+// enough, the Saturation readout to "SAT" too. The Saturation readout shows in the Compact View alone (showPartsFor):
 // the Expanded View has Saturation's controls in its own sections.
 //
 // The Style selector's box reads the Style. Its menu lists the offered Styles (PluginProcessor::offeredStyles) in
@@ -78,17 +79,19 @@ public:
     plugkit::ui::FooterAdvanced& advancedToggle() { return advanced; }
     plugkit::ui::FooterBypass& globalBypass() { return bypass; }
     plugkit::ui::FooterSelector& styleSelector() { return style; }
-    // Shown in the Expanded View alone (showSwitchFor): the Compact View's Saturation popover holds Saturation Position.
+    // Shown in the Expanded View alone (showPartsFor): the Compact View's Saturation popover holds Saturation Position.
     plugkit::ui::FooterSelector& saturationPositionSelector() { return saturationPosition; }
     plugkit::ui::FooterSelector& gatePositionSelector() { return gatePosition; }
 
-    // The switch between the views, at the far right after the UI Scale menu, last in Tab's order: Staple icon buttons
-    // titled by what they do, the collapse arrow "Switch to the Compact View" in the Expanded View, the expand arrow
-    // "Switch to the Expanded View" in the Compact View. A click, or Space or Return, calls onSwitchView.
-    juce::Button& viewSwitch() { return toCompact.isVisible() ? toCompact : toExpanded; }
-    std::function<void()> onSwitchView;
-    // Shows the switch for the view shown, keeping keyboard focus on the switch if it had it.
-    void showSwitchFor (View shown);
+    // The Full | Compact switch (plugkit-ui's ViewSwitch), just left of the UI Scale menu: Full is the Expanded View. A
+    // pick sets the session's view, as the UI Scale menu's View section does, then calls the switch's onPicked, which
+    // the editor answers; the switch follows the session's view on the editor's tick.
+    plugkit::ui::ViewSwitch& views() { return viewSwitcher; }
+    // The switch's segment for the view not shown: a click on it, or Space or Return, shows that view.
+    juce::Button& viewSwitch() { return viewSwitcher.switcher().segment (processor.view() == View::compact ? 0 : 1); }
+    // Shows the footer's pieces for the view shown: the Expanded View's Advanced toggle and selectors, or the Compact
+    // View's Saturation readout.
+    void showPartsFor (View shown);
 
 private:
     void tick (double) override;
@@ -102,9 +105,8 @@ private:
     SaturationItem saturationItem;
     OutputItem outputItem;
     AutoGainDot dot;
+    plugkit::ui::ViewSwitch viewSwitcher;
     plugkit::ui::UiScaleMenu uiScale;
-    staple::IconButton toCompact { "Switch to the Compact View", staple::Icon::collapse },
-        toExpanded { "Switch to the Expanded View", staple::Icon::expand };
 };
 
 } // namespace comp1

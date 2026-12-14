@@ -194,7 +194,7 @@ The footer's reading of the Processing Mode, in both views, first of the readout
 _Avoid_: High Quality readout, HQ readout, Oversampling readout, quality menu
 
 **Compact View**:
-The editor showing only Comp, two Compact Slots and a Gain Reduction meter, with Style in the footer, Output Gain in the footer's output popover and Saturation's controls in its Saturation popover.
+The editor showing only Comp, two Compact Slots and a Gain Reduction meter, with Style in the footer, Output Gain in the footer's output popover and Saturation's controls in its Saturation popover. The footer's view switch, plugkit's, reads Full | Compact, as in every plugin with a Compact view; Compact is this view.
 _Avoid_: Simple view, mini view, basic mode
 
 **Compact Slot**:
@@ -206,8 +206,8 @@ A Compact Slot's smaller control, a toggle or a small knob, under its primary.
 _Avoid_: Secondary control, sub-knob, satellite
 
 **Expanded View**:
-The editor showing every control, the Detection EQ's among them in the Detection section, and the display's two tabs: Level, the Level and Gain Reduction Graph with the Transfer Curve inset and the Timing Response inset over it, and Spectrum, the Spectrum display.
-_Avoid_: Advanced view, full view, pro mode
+The editor showing every control, the Detection EQ's among them in the Detection section, and the display's two tabs: Level, the Level and Gain Reduction Graph with the Transfer Curve inset and the Timing Response inset over it, and Spectrum, the Spectrum display. It is the suite's Full view: the footer's view switch, plugkit's, reads Full | Compact, and Full is this view.
+_Avoid_: Advanced view, pro mode
 
 **Level and Gain Reduction Graph**:
 The Expanded View's scrolling graph of the last 5 seconds of Input Level, Output Level and the compressor's Gain Reduction, on one dB scale, the newest at its right edge.
