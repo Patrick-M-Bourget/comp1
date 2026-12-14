@@ -115,7 +115,8 @@ namespace
 {
 
 // The output popover's controls, in Tab's order: each titled with its host parameter's name.
-const juce::StringArray popoverControls { "Output Gain", "Ceiling", "Dry", "Wet", "Auto Gain", "Limiter" };
+// plugkit's shared one, as eq1's with its optional Ceiling, Dry, Wet and Limiter.
+const juce::StringArray popoverControls { "Output Gain", "Ceiling", "Pan Mode", "Output Pan", "Dry", "Wet", "Phase Invert", "Auto Gain", "Limiter" };
 
 } // namespace
 
@@ -131,7 +132,7 @@ TEST_CASE ("The Output readout opens the output popover above it by a click, and
     REQUIRE_FALSE (popover.isOpen());
     REQUIRE_FALSE (popover.isShowing());
 
-    // By a click: above the readout, right-aligned to it, holding its six controls inside the window.
+    // By a click: above the readout, right-aligned to it, holding its nine controls inside the window.
     host.openOutputPopover();
     CHECK (readout.isOpen());
     const auto card = host.editor->getLocalArea (&popover, popover.getCardBounds());
@@ -194,7 +195,7 @@ TEST_CASE ("The output popover holds Output Gain and Ceiling side by side, and u
     CHECK (juce::exactlyEqual (gainFace.y, ceilingFace.y));
     CHECK (gainFace.x < ceilingFace.x);
 
-    // A and L: letters, 30 px tall, the same width side by side, A on the left, under the knobs' labels, in the card.
+    // A and L: letters, 30 px tall, the same width side by side, A on the left, under the knobs, in the card.
     auto& autoGain = host.showing<plugkit::ui::OutputToggle> ("Auto Gain");
     auto& limiter = host.showing<plugkit::ui::OutputToggle> ("Limiter");
     CHECK (autoGain.getButtonText() == "A");
@@ -205,10 +206,9 @@ TEST_CASE ("The output popover holds Output Gain and Ceiling side by side, and u
     CHECK (a.getY() == l.getY());
     CHECK (a.getWidth() == l.getWidth());
     CHECK (a.getRight() < l.getX());
-    const auto labels = host.findAll<juce::Label> ([&popover] (juce::Label& each) { return popover.isParentOf (&each) && each.isShowing(); });
-    CHECK (labels.size() == 2);
-    for (auto* label : labels)
-        CHECK (inPopover (*label).getBottom() <= a.getY());
+    // Under the knobs, whose names plugkit paints under them.
+    CHECK (inPopover (outputGain).getBottom() <= a.getY());
+    CHECK (inPopover (ceiling).getBottom() <= a.getY());
     CHECK (popover.getCardBounds().contains (a.getUnion (l)));
 
     // Their tooltips say what each does.
@@ -337,7 +337,7 @@ void press (plugkit::ui::PopoverSlider& slider, float x, float dx = 0.0f, int cl
 
 } // namespace
 
-TEST_CASE ("The output popover holds Dry then Wet as full-width level sliders between the knobs and the A/L row, in both views")
+TEST_CASE ("The output popover holds Dry then Wet as level sliders under Output Pan and over the toggle row, in both views")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -357,18 +357,16 @@ TEST_CASE ("The output popover holds Dry then Wet as full-width level sliders be
         CHECK (slider->getTooltip().startsWith (slider->getTitle() + ": "));
     }
     const auto d = inPopover (dry), w = inPopover (wet);
+    const auto pan = inPopover (host.showing<plugkit::ui::PopoverSlider> ("Output Pan"));
     const auto a = inPopover (host.showing<plugkit::ui::OutputToggle> ("Auto Gain"));
-    const auto l = inPopover (host.showing<plugkit::ui::OutputToggle> ("Limiter"));
-    // The A/L row's full width, Dry over Wet over it.
-    CHECK (d.getX() == a.getX());
-    CHECK (d.getRight() == l.getRight());
+    // As plugkit lays its shared popover out: Dry over Wet under Output Pan, as wide, over the toggle row.
+    CHECK (d.getX() == pan.getX());
+    CHECK (d.getWidth() == pan.getWidth());
     CHECK (w.getX() == d.getX());
     CHECK (w.getWidth() == d.getWidth());
+    CHECK (pan.getBottom() < d.getY());
     CHECK (d.getBottom() < w.getY());
     CHECK (w.getBottom() < a.getY());
-    // Under the knobs' labels.
-    for (auto* label : host.findAll<juce::Label> ([&popover] (juce::Label& each) { return popover.isParentOf (&each) && each.isShowing(); }))
-        CHECK (inPopover (*label).getBottom() < d.getY());
     CHECK (popover.getCardBounds().contains (d.getUnion (w)));
 }
 
@@ -529,7 +527,7 @@ std::vector<juce::Rectangle<int>> layoutOf (comp1::Footer& footer)
 
 } // namespace
 
-TEST_CASE ("The Auto Gain dot shows beside the Output readout exactly while the readout includes Auto Gain, and it and the A toggle's tooltip give the amount, following it on the editor's tick, in both views")
+TEST_CASE ("The Auto Gain dot shows beside the Output readout exactly while the readout includes Auto Gain, and its tooltip gives the amount, following it on the editor's tick, in both views; the A toggle's tooltip is its description")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -553,14 +551,13 @@ TEST_CASE ("The Auto Gain dot shows beside the Output readout exactly while the 
     host.edit (parameters::autoGainId, 1.0f);
     CHECK (host.settleUntil ([&] { return dot.isVisible(); }));
     CHECK (dot.getTooltip() == "Auto Gain: +7.9 dB");
-    CHECK (host.settleUntil ([&] { return autoGain.getTooltip() == autoGainDescription + ". Now +7.9 dB"; }));
+    CHECK (autoGain.getTooltip() == autoGainDescription);
 
-    // Moving Threshold moves the amount, and both tooltips follow what appliedAutoGainDb reports.
+    // Moving Threshold moves the amount, and the dot's tooltip follows what appliedAutoGainDb reports.
     host.edit (parameters::thresholdId, -12.0f);
     const auto amount = plugkit::ui::valueText::signedDb (host.processor.appliedAutoGainDb());
     REQUIRE (amount != "+7.9 dB");
     CHECK (host.settleUntil ([&] { return dot.getTooltip() == "Auto Gain: " + amount; }));
-    CHECK (host.settleUntil ([&] { return autoGain.getTooltip() == autoGainDescription + ". Now " + amount; }));
 
     // Global Bypass draws the readout not applied, and hides the dot until it is off again.
     host.edit (parameters::globalBypassId, 1.0f);
@@ -574,7 +571,7 @@ TEST_CASE ("The Auto Gain dot shows beside the Output readout exactly while the 
     CHECK (host.settleUntil ([&] { return autoGain.getTooltip() == autoGainDescription; }));
 }
 
-TEST_CASE ("With Auto Gain on, an amount that rounds to 0.0 dB, or Global Bypass on, shows no Auto Gain dot, and neither the A toggle's tooltip nor the readout's description gives an amount, in both views")
+TEST_CASE ("With Auto Gain on, an amount that rounds to 0.0 dB, or Global Bypass on, shows no Auto Gain dot, and the readout's description gives no amount, in both views")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -591,7 +588,7 @@ TEST_CASE ("With Auto Gain on, an amount that rounds to 0.0 dB, or Global Bypass
     dynLabDefaults (host);
     host.edit (parameters::thresholdId, -30.0f);
     host.edit (parameters::autoGainId, 1.0f);
-    const auto showsAmount = [&] { return dot.isVisible() && autoGain.getTooltip() == autoGainDescription + ". Now +7.9 dB"; };
+    const auto showsAmount = [&] { return dot.isVisible() && dot.getTooltip() == "Auto Gain: +7.9 dB"; };
     REQUIRE (host.settleUntil (showsAmount));
 
     // Threshold 0 dB on Clean: dyn-lab's estimate, +0.0089 dB (`python3 tools/dyn-lab/dynlab.py autogain --threshold

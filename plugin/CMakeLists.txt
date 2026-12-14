@@ -34,11 +34,13 @@ juce_add_plugin(comp1
 target_sources(comp1 PRIVATE
     CompactView.cpp
     CompFollowAttachment.cpp
+    CompressorPanel.cpp
     Controls.cpp
     Display.cpp
     Footer.cpp
     HeroComp.cpp
     InsetEdit.cpp
+    MainPanel.cpp
     OutputPopover.cpp
     Parameters.cpp
     PluginEditor.cpp

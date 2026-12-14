@@ -32,87 +32,6 @@ ControlSection::KnobControl& addCompKnob (ControlSection& section, PluginProcess
     return comp;
 }
 
-CompressorSection::CompressorSection (PluginProcessor& p) : ControlSection ("Compressor", p), processor (p)
-{
-    comp = &addCompKnob (*this, processor, compAttachment);
-    comp->hero = true;
-    comp->hint = "How much it squeezes";
-    addKnob (parameters::attackId, knobSize::medium, "Attack").hint = "How fast it grabs";
-    addPill (parameters::autoReleaseId, "Auto", true);
-    addKnob (parameters::releaseId, knobSize::medium, "Release", Place::underStack).hint = "How fast it lets go";
-    useReadouts();
-}
-
-staple::KnobReadout CompressorSection::readoutOf (const KnobControl& control) const
-{
-    auto readout = ControlSection::readoutOf (control);
-    if (&control == comp && ! isOn (processor, parameters::compFollowId))
-        readout.value = "Manual";
-    return readout;
-}
-
-ShapeSection::ShapeSection (PluginProcessor& p, LevelHistory& history) : ControlSection ("Shape", p), processor (p)
-{
-    threshold = &addKnob (parameters::thresholdId, knobSize::large, "Threshold", Place::ownColumn, false);
-    threshold->hint = "Where it starts";
-    compFollow = &addPill (parameters::compFollowId, "Follows Comp", true, false);
-    ratio = &addKnob (parameters::ratioId, knobSize::medium, "Ratio", Place::underStack, false);
-    ratio->hint = "How hard";
-
-    ring = std::make_unique<LevelRing> (threshold->knob, threshold->parameter, history, LevelRing::detectionLevel());
-    threshold->setRing (ring->handler());
-
-    auto& edits = processor.session().editHistory();
-    thresholdAttachment.emplace (threshold->knob, threshold->parameter, edits, [this] { processor.stopFollowingComp(); }, [this]() -> std::optional<double> {
-        return following() ? std::optional (processor.followedThresholdDb()) : std::nullopt;
-    });
-    ratioAttachment.emplace (ratio->knob, ratio->parameter, edits, [this] { processor.stopFollowingComp(); }, [this]() -> std::optional<double> {
-        return following() ? std::optional (processor.followedRatio()) : std::nullopt;
-    });
-
-    compFollow->setClickingTogglesState (false);
-    compFollow->onClick = [this] {
-        if (following())
-            processor.stopFollowingComp();
-        else
-            processor.followComp();
-        follow();
-    };
-    follow();
-    useReadouts();
-}
-
-ShapeSection::~ShapeSection()
-{
-    // Before the knobs the ring is drawn in go.
-    threshold->knob.setRing (nullptr);
-}
-
-bool ShapeSection::following() const { return isOn (processor, parameters::compFollowId); }
-
-void ShapeSection::follow() { compFollow->setToggleState (following(), juce::dontSendNotification); }
-
-CharacterSection::CharacterSection (PluginProcessor& p) : ControlSection ("Character", p), processor (p)
-{
-    addKnob (parameters::colourId, knobSize::medium, "Colour").hint = "Its own grit";
-    addPower (parameters::saturationId, true);
-    auto& driveKnob = addKnob (parameters::driveId, knobSize::medium, "Drive", Place::underStack);
-    driveKnob.hint = "Saturation";
-    drive = &driveKnob;
-    useReadouts();
-}
-
-staple::KnobReadout CharacterSection::readoutOf (const KnobControl& control) const
-{
-    auto readout = ControlSection::readoutOf (control);
-    if (&control == drive && ! isOn (processor, parameters::saturationId))
-    {
-        readout.value = "Off";
-        readout.live = false;
-    }
-    return readout;
-}
-
 GateSection::GateSection (PluginProcessor& p) : ControlSection ("Gate", p), processor (p)
 {
     addPower (parameters::gateId, true);
@@ -120,20 +39,15 @@ GateSection::GateSection (PluginProcessor& p) : ControlSection ("Gate", p), proc
     useReadouts();
 }
 
-staple::KnobReadout GateSection::readoutOf (const KnobControl& control) const
+ControlSection::KnobWords GateSection::wordsOf (const KnobControl& control, double plain) const
 {
-    auto readout = ControlSection::readoutOf (control);
     if (! isOn (processor, parameters::gateId))
-    {
-        readout.value = "Off";
-        readout.live = false;
-    }
-    return readout;
+        return { "Off", false };
+    return ControlSection::wordsOf (control, plain);
 }
 
 CompressorDetailSection::CompressorDetailSection (PluginProcessor& p) : ControlSection ("Compressor Detail", p)
 {
-    addKnob (parameters::kneeId, knobSize::small, "Knee").hint = "How softly";
     addKnob (parameters::holdId, knobSize::small, "Hold").hint = "Wait first";
     addKnob (parameters::rangeId, knobSize::small, "Range").hint = "Most it takes";
     useReadouts();
@@ -141,17 +55,10 @@ CompressorDetailSection::CompressorDetailSection (PluginProcessor& p) : ControlS
 
 GateDetailSection::GateDetailSection (PluginProcessor& p) : ControlSection ("Gate Detail", p)
 {
-    addChoice (parameters::gatePositionId, 84, true);
     addKnob (parameters::gateRangeId, knobSize::small, "Range").hint = "How quiet";
     addKnob (parameters::gateAttackId, knobSize::small, "Attack").hint = "How fast it opens";
     addKnob (parameters::gateHoldId, knobSize::small, "Hold").hint = "Stays open";
     addKnob (parameters::gateReleaseId, knobSize::small, "Release").hint = "How fast it shuts";
-    useReadouts();
-}
-
-SaturationDetailSection::SaturationDetailSection (PluginProcessor& p) : ControlSection ("Saturation Detail", p)
-{
-    addChoice (parameters::saturationPositionId, 84, true);
     useReadouts();
 }
 
@@ -160,87 +67,6 @@ SaturationSection::SaturationSection (PluginProcessor& p) : ControlSection ("Sat
     addToggle (parameters::saturationId, "Saturation", true);
     addChoice (parameters::saturationPositionId, 84, false);
     addKnob (parameters::driveId, knobSize::medium, "Drive", Place::underStack);
-}
-
-namespace
-{
-// The A toggle's description, its tooltip while Auto Gain is off.
-const juce::String autoGainDescription = "Auto Gain: compensates the output level, estimated from the settings, so compression is heard without a loudness bias";
-
-// Sets a Dry or Wet slider up for its parameter: attached, so a double-click sets its default as a knob's does; titled
-// and read as a knob is (controls::describe); its readout its name and its level, "Off" at the bottom, else signed to
-// 0.1 dB.
-std::unique_ptr<juce::SliderParameterAttachment> attachLevel (plugkit::ui::PopoverSlider& slider, juce::RangedAudioParameter& parameter, const juce::String& tooltip)
-{
-    auto attachment = std::make_unique<juce::SliderParameterAttachment> (parameter, slider);
-    slider.setTitle (parameter.getName (100));
-    slider.spokenValue = [&parameter] (double plain) { return controls::spokenValue (parameter, plain); };
-    slider.valueFromTextFunction = [&parameter] (const juce::String& text) { return controls::valueFromText (parameter, text); };
-    slider.readout = [title = slider.getTitle()] (double db) {
-        return plugkit::ui::PopoverSlider::Readout { title, {}, std::isinf (db) ? juce::String ("Off") : plugkit::ui::valueText::signedDb (db) };
-    };
-    slider.setTooltip (tooltip);
-    return attachment;
-}
-} // namespace
-
-OutputSection::OutputSection (PluginProcessor& p, LevelHistory& history)
-    : ControlSection ("Output", p), processor (p), dry (plugkit::ui::PopoverSlider::Fill::fromLeft), wet (plugkit::ui::PopoverSlider::Fill::fromLeft),
-      autoGain ("Auto Gain", std::nullopt, "A"), limiter ("Limiter", std::nullopt, "L")
-{
-    addKnob (parameters::outputGainId, knobSize::medium, "Output Gain");
-    ceiling = &addKnob (parameters::ceilingId, knobSize::medium, "Ceiling");
-    ring = std::make_unique<LevelRing> (ceiling->knob, ceiling->parameter, history, LevelRing::limiterGainReduction());
-    ceiling->setRing (ring->handler());
-
-    dryAttachment = attachLevel (dry, parameter (parameters::dryId), "Dry: the unprocessed signal's level, summed with Wet for parallel compression. Double-click for Off");
-    wetAttachment = attachLevel (wet, parameter (parameters::wetId), "Wet: the compressed signal's level. Double-click for 0 dB");
-    addSelfPlaced (dry);
-    addSelfPlaced (wet);
-
-    autoGain.setTitle (parameter (parameters::autoGainId).getName (100));
-    autoGain.setTooltip (autoGainDescription);
-    autoGainAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (parameters::autoGainId), autoGain);
-    limiter.setTitle (parameter (parameters::limiterId).getName (100));
-    limiter.setTooltip ("Limiter: keeps the output from passing the Ceiling");
-    limiterAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (parameters::limiterId), limiter);
-    addSelfPlaced (autoGain);
-    addSelfPlaced (limiter);
-}
-
-void OutputSection::follow()
-{
-    // The amount only while the Auto Gain dot shows it.
-    auto tooltip = autoGainDescription;
-    if (const auto amount = shownAutoGain (processor))
-        tooltip << ". Now " << *amount;
-    if (tooltip != autoGain.getTooltip())
-        autoGain.setTooltip (tooltip);
-}
-
-int OutputSection::idealHeight() const
-{
-    return ControlSection::idealHeight() + sliderTopGap + 2 * plugkit::ui::PopoverSlider::height + sliderGap + letterRowGap + letterHeight;
-}
-
-void OutputSection::resized()
-{
-    ControlSection::resized();
-    auto area = controlArea();
-    auto row = area.removeFromBottom (letterHeight);
-    area.removeFromBottom (letterRowGap);
-    wet.setBounds (area.removeFromBottom (plugkit::ui::PopoverSlider::height));
-    area.removeFromBottom (sliderGap);
-    dry.setBounds (area.removeFromBottom (plugkit::ui::PopoverSlider::height));
-    const int width = (row.getWidth() - letterGap) / 2;
-    autoGain.setBounds (row.removeFromLeft (width));
-    limiter.setBounds (row.removeFromRight (width));
-}
-
-OutputSection::~OutputSection()
-{
-    // Before the knob the ring is drawn in goes.
-    ceiling->knob.setRing (nullptr);
 }
 
 // The Detection section's title as a button: the chevron drawn after the title the section paints, text2, text1 while

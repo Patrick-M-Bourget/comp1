@@ -156,9 +156,9 @@ TEST_CASE ("While Comp Follow is on the Transfer Curve Graph draws the followed 
 
     // Grabbing Threshold turns Comp Follow off at the followed values: the curve stays where it was.
     const auto followed = host.graph().curve();
-    auto& threshold = host.knob ("Threshold");
+    auto& threshold = host.threshold();
     const auto mods = juce::ModifierKeys::leftButtonModifier;
-    const auto centre = threshold.getFaceCentre();
+    const juce::Point<float> centre { threshold.getWidth() / 2.0f, threshold.thumbCentreY (threshold.getValue()) };
     threshold.mouseDown (harness::mouseEvent (threshold, centre, mods));
     REQUIRE (host.value (parameters::compFollowId) == 0.0f);
     host.settle();

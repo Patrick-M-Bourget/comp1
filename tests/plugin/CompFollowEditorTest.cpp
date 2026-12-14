@@ -30,8 +30,8 @@ std::map<juce::String, float> allValues (host::EditorHost& host)
     return values;
 }
 
-// What a screen reader reads as the knob's value.
-juce::String spoken (staple::Knob& knob) { return knob.getAccessibilityHandler()->getValueInterface()->getCurrentValueAsString(); }
+// What a screen reader reads as the knob's (or Threshold fader's) value.
+juce::String spoken (plugkit::ui::KeyboardSlider& knob) { return knob.getAccessibilityHandler()->getValueInterface()->getCurrentValueAsString(); }
 
 // Opto chosen (Comp Follow on, Comp 50%), Comp moved to 80% (the Comp Curve's -32.4 dB and 4.29:1), the stored
 // Threshold and Ratio moved well off the curve by Host Automation, which following ignores, and Auto Gain turned off.
@@ -56,7 +56,7 @@ float asStored (host::EditorHost& host, const juce::String& id, double plain)
 bool showsFollowed (host::EditorHost& host)
 {
     const auto near = [] (double shown, double followed) { return std::abs (shown - followed) <= 1.0e-5 * std::abs (followed); };
-    return near (host.knob ("Threshold").getValue(), host.processor.followedThresholdDb())
+    return near (host.threshold().getValue(), host.processor.followedThresholdDb())
            && near (host.knob ("Ratio").getValue(), host.processor.followedRatio());
 }
 
@@ -68,13 +68,12 @@ TEST_CASE ("While Comp Follow is on, Threshold and Ratio show and read the follo
 {
     host::EditorHost host;
     followingOffTheCurve (host);
-    auto& threshold = host.knob ("Threshold");
+    auto& threshold = host.threshold();
     auto& ratio = host.knob ("Ratio");
     REQUIRE (host.settleUntil ([&] { return showsFollowed (host); }));
     CHECK_THAT (threshold.getValue(), WithinAbs (-32.4, 1.0e-4));
     CHECK_THAT (ratio.getValue(), WithinAbs (4.29, 0.005));
-    CHECK (spoken (threshold) == minus + "32.40 dB");
-    CHECK (threshold.tooltipValue() == spoken (threshold));
+    CHECK (spoken (threshold) == minus + "32.4 dB");
     CHECK (spoken (ratio) == "4.29:1");
     CHECK (ratio.tooltipValue() == spoken (ratio));
 
@@ -143,11 +142,11 @@ TEST_CASE ("Grabbing Threshold or Ratio while following turns Comp Follow off: t
     host::GestureRecorder recorder;
     host.processor.addListener (&recorder);
     if (how == "Threshold drag")
-        host::EditorHost::drag (host.knob ("Threshold"), 20.0f);
+        host::EditorHost::drag (host.threshold(), 20.0f);
     else if (how == "Ratio drag")
         host::EditorHost::drag (host.knob ("Ratio"), 20.0f);
     else if (how == "Threshold typed")
-        REQUIRE (host.knob ("Threshold").commitTypedText ("-20 dB"));
+        REQUIRE (host.threshold().commitTypedText ("-20 dB"));
     else
     {
         host.knob ("Ratio").grabKeyboardFocus();
@@ -292,7 +291,7 @@ TEST_CASE ("The Comp Follow toggle turns it on through followComp() and off thro
     host.edit (parameters::compFollowId, 0.0f);
     host.edit (parameters::thresholdId, -32.4f);
     host.edit (parameters::autoGainId, 0.0f);
-    auto& toggle = host.showing<juce::Button> ("Comp Follow");
+    auto& toggle = host.compFollowPill();
     REQUIRE (host.settleUntil ([&] { return ! toggle.getToggleState(); }));
     auto& history = host.processor.session().editHistory();
     const int steps = history.undoSteps();
@@ -348,7 +347,7 @@ TEST_CASE ("Unfollowing from the editor doesn't change the output: the Gain Redu
         // 30 blocks, the grab, then 30 more.
         host.play (30, 512, sineFrom (0), host::EditorHost::silent, heard);
         if (grab)
-            host::EditorHost::drag (host.knob ("Threshold"), 0.0f);
+            host::EditorHost::drag (host.threshold(), 0.0f);
         host.play (30, 512, sineFrom (30 * 512), host::EditorHost::silent, heard);
         if (grab)
             CHECK (host.value (parameters::compFollowId) == 0.0f);

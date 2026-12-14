@@ -53,8 +53,10 @@ Footer::Footer (PluginProcessor& p, LevelHistory& history)
              p.session().editHistory(),
              "Style",
              styleChip (p, parameters::parameterOf (p.parameterState(), parameters::styleId).getAllValueStrings())),
+      saturationPosition (parameters::parameterOf (p.parameterState(), parameters::saturationPositionId), p.session().editHistory(), "Saturation"),
+      gatePosition (parameters::parameterOf (p.parameterState(), parameters::gatePositionId), p.session().editHistory(), "Gate"),
       processingModeItem (processingModeReading (p), p), stereoItem (stereoReading (p), p), saturationItem (saturationReading (p), p),
-      outputItem (outputReading (p), p, history), uiScale (p.session())
+      outputItem (outputReading (p), p, p.parameterState(), outputPopoverOptions (history)), uiScale (p.session())
 {
     // "Bypassed" shows or hides beside the power button, so the selector moves.
     bypass.onChange = [this] (bool) {
@@ -64,7 +66,7 @@ Footer::Footer (PluginProcessor& p, LevelHistory& history)
     // Left to right.
     int order = 0;
     for (juce::Component* child :
-         std::initializer_list<juce::Component*> { &bypass, &style, &advanced, &processingModeItem, &stereoItem, &saturationItem, &outputItem,
+         std::initializer_list<juce::Component*> { &bypass, &style, &saturationPosition, &gatePosition, &advanced, &processingModeItem, &stereoItem, &saturationItem, &outputItem,
                                                    &uiScale })
     {
         addAndMakeVisible (*child);
@@ -104,13 +106,16 @@ void Footer::tick (double)
 
 void Footer::showSwitchFor (View shown)
 {
-    // The Expanded View has Saturation's controls in its Character section and Saturation Detail, so its readout is the
-    // Compact View's alone.
-    // The Advanced toggle opens the Expanded View's advanced rows, so it is that view's alone.
+    // The Expanded View has Saturation's controls in its main panel (Drive and its switch) and its footer (Saturation
+    // Position), so its readout is the Compact View's alone.
+    // The Advanced toggle opens the Expanded View's advanced rows, so it is that view's alone, as are the Saturation and
+    // Gate selectors: the Compact View's Saturation popover holds Saturation Position, and it has no Gate.
     if (const bool compact = shown == View::compact; saturationItem.isVisible() != compact || advanced.isVisible() == compact)
     {
         saturationItem.setVisible (compact);
         advanced.setVisible (! compact);
+        saturationPosition.setVisible (! compact);
+        gatePosition.setVisible (! compact);
         resized();
     }
     auto& showing = shown == View::compact ? toExpanded : toCompact;
@@ -144,6 +149,12 @@ void Footer::resized()
     row.removeFromRight (footer::gap);
     style.setBounds (row.removeFromLeft (std::min (row.getWidth(), style.getIdealWidth())));
     row.removeFromLeft (footer::gap);
+    for (auto* selector : { &saturationPosition, &gatePosition })
+        if (selector->isVisible())
+        {
+            selector->setBounds (row.removeFromLeft (std::min (row.getWidth(), selector->getIdealWidth())));
+            row.removeFromLeft (footer::gap);
+        }
     // What the selector leaves holds, from the right, the Saturation readout, the Stereo readout, the Processing Mode
     // readout and, where it shows, Advanced, a gap apart: Saturation and Stereo at full length where they can, else
     // Stereo shrunk to its label, else both.

@@ -4,6 +4,7 @@
 #include "Section.h"
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/staple/Icons.h"
+#include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/EdgeSelector.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/controls/Knob.h"
@@ -36,8 +37,9 @@ double valueFromText (const juce::RangedAudioParameter& parameter, const juce::S
 // SliderParameterAttachment does, for a knob the editor writes the parameter from itself (CompFollowAttachment).
 void showRangeOf (juce::Slider& knob, const juce::RangedAudioParameter& parameter);
 
-// Titles knob with parameter's name, and has it read, show and take typed values in comp1's units (above).
-void describe (staple::Knob& knob, const juce::RangedAudioParameter& parameter);
+// Titles knob (a knob, or a fader such as the Compressor panel's Threshold) with parameter's name, and has it read, show
+// and take typed values in comp1's units (above).
+void describe (plugkit::ui::KeyboardSlider& knob, const juce::RangedAudioParameter& parameter);
 
 // A host parameter's value as a knob's readout shows it, in eq1's look: dB signed to a tenth ("−18.0 dB"), times in
 // ms to a tenth under 100 ms and whole from there ("12.5 ms", "250 ms"), in s to two decimals from 1 s ("1.20 s"),
@@ -72,9 +74,8 @@ public:
         juce::Label label;
         std::unique_ptr<juce::SliderParameterAttachment> attachment;
         bool ringed = false;
-        // In the readout look: the line under its value, and whether its value is drawn a step up, as a hero's.
+        // In the readout look: what the knob does, its help in the help strip (staple::setHelp).
         juce::String hint;
-        bool hero = false;
 
         // Gives the knob's lane, outside its face, to handler, and puts the label under it.
         void setRing (staple::Knob::RingHandler& handler);
@@ -84,15 +85,23 @@ public:
     ~ControlSection() override;
 
     // Puts the section in the suite's readout look (eq1's, as plugkit's LabelledKnob draws it): its title a caption
-    // (Section::setCaptioned), and each knob's words drawn with staple::paintKnobReadout, its name over its face and its
-    // value, with its hint under it, beneath, followed on the tick. The Expanded View's sections are in it.
+    // (Section::setCaptioned), and only each knob's name under it, drawn with staple::paintKnobName and dimmed while it
+    // isn't live. Its value shows in its Knob Readout while the pointer is over it or it is dragged (a double-click there
+    // types one, a double-click on the knob resets it), and its hint is its help (staple::setHelp), which the help strip
+    // shows. The Expanded View's advanced sections are in it.
     void useReadouts();
     bool usesReadouts() const { return readouts; }
     // The section's knobs, in the order added.
     const std::vector<std::unique_ptr<KnobControl>>& knobControls() const { return knobs; }
-    // What a knob's readout says now: its label, its value as a screen reader reads it (controls::spokenValue), its
-    // hint, lit while the knob is enabled. A section that says more overrides it (comp1's Comp reads "Manual").
-    virtual staple::KnobReadout readoutOf (const KnobControl& control) const;
+    // What a knob's words say in the readout look, at the plain value given: its value as its Knob Readout shows it and a
+    // screen reader reads it (controls::readoutValue), and whether its name is lit (while the knob is enabled). A section
+    // that says more overrides it (the Gate's Threshold reads "Off" while the Gate is).
+    struct KnobWords
+    {
+        juce::String value;
+        bool live = true;
+    };
+    virtual KnobWords wordsOf (const KnobControl& control, double plain) const;
 
     // Whether the controls are enabled, read on the tick; always, unless set.
     void setAvailability (std::function<bool()> available);
@@ -129,10 +138,8 @@ public:
     void resized() override;
     void paint (juce::Graphics& g) override;
 
-    // The readout look's lines: the name over the face, the value and the hint under it (LabelledKnob's), and the
-    // least a knob's column is, so its words fit.
-    static constexpr int readoutLabelHeight = staple::LabelledKnob::labelHeight, readoutValueHeight = staple::LabelledKnob::valueHeight,
-                         readoutHintHeight = staple::LabelledKnob::hintHeight, readoutGap = staple::LabelledKnob::gap, readoutColumn = 84;
+    // The readout look's knob column, at least: as wide as the advanced row's columns elsewhere in the suite.
+    static constexpr int readoutColumn = staple::tokens::layout::controlColumn;
     static constexpr int columnGap = 8, rowGap = 4, labelHeight = 14, labelGap = 2, toggleHeight = 22, choiceHeight = 24;
     static constexpr int edgeSelectorWidth = 104, powerSize = 24, edgeSelectorHeight = 34, minimumKnobColumn = 50, knobSidePadding = 14;
 
@@ -169,13 +176,12 @@ private:
     // How far the knobs' faces sit under the control area's top: under the tallest stack over a knob.
     int knobTop() const;
     static int knobExtent (const KnobControl& control);
-    // The readout look's column for a knob: wide enough for its face and its words.
+    // The readout look's column for a knob: wide enough for its face and its name.
     int readoutWidth (const KnobControl& control) const;
-    // The readout look's height over a knob's face and under it.
-    int overFace() const;
+    // The height under a knob's face: its name's line, or its label's.
     int underFace() const;
-    // What every knob's readout says, to repaint when it changes.
-    juce::String readoutsNow() const;
+    // Which knobs' names are lit, to repaint when it changes.
+    juce::String livenessNow() const;
 
     PluginProcessor& processor;
     std::function<bool()> availability;
@@ -186,7 +192,7 @@ private:
     std::vector<Column> columns;
     int focusOrder = 0;
     bool readouts = false;
-    juce::String shownReadouts;
+    juce::String shownLiveness;
 };
 
 } // namespace comp1

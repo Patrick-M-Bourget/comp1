@@ -85,7 +85,7 @@ TEST_CASE ("The Compact View's Comp has a Detection Level ring in Staple's lane 
     CHECK (hero (host).detectionLevelRing().ringValue().isEmpty());
 }
 
-TEST_CASE ("The Compact View's Detection Level ring follows the Detection Level as Threshold's does, under Global Bypass and Detection Audition too, and falls at 20 dB/s after")
+TEST_CASE ("The Compact View's Detection Level ring follows the Detection Level, under Global Bypass and Detection Audition too, and falls at 20 dB/s after")
 {
     host::Playing host;
     showCompactView (host);
@@ -102,9 +102,7 @@ TEST_CASE ("The Compact View's Detection Level ring follows the Detection Level 
     const auto tone = host::sine (std::pow (10.0, -12.0 / 20.0));
     host.playFor (0.3, tone);
     CHECK (host.keepPlayingUntil (tone, [&] { return std::abs (ring.shownDb() + 12.0) <= 0.5; }));
-    CHECK (ring.shownDb() == host.ring().shownDb());
     host::checkFallsAt20DbPerSecond (host, [&] { return ring.shownDb(); }, -60.0);
-    CHECK (ring.shownDb() == host.ring().shownDb());
     host.processor.setDetectionAudition (false);
 }
 
@@ -200,7 +198,7 @@ TEST_CASE ("The Compact View's Comp arc dims to the Global Bypass scale, with th
 
     // A Threshold edit in the Expanded View turns it off; the Expanded View's Comp arc stays full.
     showExpandedView (host);
-    host::EditorHost::drag (host.knob ("Threshold"), 10.0f);
+    host::EditorHost::drag (host.threshold(), 10.0f);
     REQUIRE (host.value (parameters::compFollowId) == 0.0f);
     REQUIRE (host.settleUntil ([&] { return arcDimmed (knob); }));
     CHECK_FALSE (arcDimmed (host.knob ("Comp")));

@@ -36,12 +36,27 @@ const auto& window = comp1::PluginProcessor::expandedWindow;
 
 } // namespace
 
-TEST_CASE ("The footer's UI Scale menu offers 75, 100, 125, 150 and 200%, and a new instance opens at 100% at its default size")
+TEST_CASE ("The footer's UI Scale menu offers 75, 100, 125, 150 and 200%, then plugkit's View section, Full and Compact, and a new instance opens at 100% at its default size")
 {
     host::EditorHost host;
     auto& menu = uiScaleMenu (host);
-    CHECK (uiScaleItems (menu) == std::vector<juce::String> { "75%", "100%", "125%", "150%", "200%" });
+    CHECK (uiScaleItems (menu) == std::vector<juce::String> { "75%", "100%", "125%", "150%", "200%", "Full", "Compact" });
     CHECK (menu.shownPercent() == 100);
+    CHECK (host.editor->getWidth() == window.defaultSize.x);
+    CHECK (host.editor->getHeight() == window.defaultSize.y);
+}
+
+TEST_CASE ("A pick in the UI Scale menu's View section shows that view at its size, as the footer's switch does")
+{
+    host::EditorHost host;
+    auto& menu = uiScaleMenu (host);
+    menu.pickView (plugkit::ui::Session::View::compact);
+    REQUIRE (host.settleUntil ([&] { return host.expandedView().shownView() == comp1::View::compact; }));
+    CHECK (host.processor.view() == comp1::View::compact);
+    CHECK (host.editor->getWidth() == comp1::PluginProcessor::compactWindow.defaultSize.x);
+    CHECK (host.editor->getHeight() == comp1::PluginProcessor::compactWindow.defaultSize.y);
+    menu.pickView (plugkit::ui::Session::View::full);
+    REQUIRE (host.settleUntil ([&] { return host.expandedView().shownView() == comp1::View::expanded; }));
     CHECK (host.editor->getWidth() == window.defaultSize.x);
     CHECK (host.editor->getHeight() == window.defaultSize.y);
 }

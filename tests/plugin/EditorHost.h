@@ -8,6 +8,7 @@
 #include "PluginProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/staple/controls/Knob.h"
+#include "plugkit/ui/staple/controls/SlideOutPanel.h"
 #include "ProcessingModePopover.h"
 #include "SaturationPopover.h"
 #include "SessionHost.h"
@@ -72,8 +73,36 @@ struct EditorHost : harness::OpenEditor<TemporaryPluginProcessor>
     // The component with keyboard focus, if any.
     static juce::Component* focused() { return juce::Component::getCurrentlyFocusedComponent(); }
 
-    // The knob titled title, showing.
-    staple::Knob& knob (const juce::String& title) { return showing<staple::Knob> (title); }
+    // Opens the Compressor's panel in the Expanded View at once, as the chevron beside Comp's name slides it open: Threshold,
+    // Ratio, Knee and Comp Follow are in it. Leaves the Compact View as it is.
+    void openCompressorPanel()
+    {
+        auto& main = expandedView().mainPanel();
+        if (main.isShowing() && ! main.isCompressorPanelOpen())
+            main.showCompressorPanel (true, false);
+    }
+
+    // The knob titled title, showing: Ratio and Knee with the Compressor's panel opened, as the user reaches them.
+    staple::Knob& knob (const juce::String& title)
+    {
+        if (title == "Ratio" || title == "Knee")
+            openCompressorPanel();
+        return showing<staple::Knob> (title);
+    }
+
+    // Threshold's fader in the Compressor's panel, opened.
+    staple::ThresholdFader& threshold()
+    {
+        openCompressorPanel();
+        return showing<staple::ThresholdFader> ("Threshold");
+    }
+
+    // The Comp Follow pill in the Compressor's panel, opened.
+    juce::Button& compFollowPill()
+    {
+        openCompressorPanel();
+        return showing<juce::Button> ("Comp Follow");
+    }
 
     // The footer both views share, and its Output readout.
     comp1::Footer& footer()
@@ -133,6 +162,18 @@ struct EditorHost : harness::OpenEditor<TemporaryPluginProcessor>
         if (! juce::exactlyEqual (pixels, 0.0f))
             knob.mouseDrag (harness::mouseEvent (knob, centre.translated (0.0f, -pixels), mods, centre));
         knob.mouseUp (harness::mouseEvent (knob, centre.translated (0.0f, -pixels), {}, centre));
+    }
+
+    // A press on the fader's thumb, a drag pixels up from it (down when negative), and the release, through the fader's
+    // own handlers.
+    static void drag (staple::ThresholdFader& fader, float pixels)
+    {
+        const auto mods = juce::ModifierKeys::leftButtonModifier;
+        const juce::Point<float> thumb { fader.getWidth() / 2.0f, fader.thumbCentreY (fader.getValue()) };
+        fader.mouseDown (harness::mouseEvent (fader, thumb, mods));
+        if (! juce::exactlyEqual (pixels, 0.0f))
+            fader.mouseDrag (harness::mouseEvent (fader, thumb.translated (0.0f, -pixels), mods, thumb));
+        fader.mouseUp (harness::mouseEvent (fader, thumb.translated (0.0f, -pixels), {}, thumb));
     }
 
     // A click on button, as the user makes it: what JUCE's click does, at once (a test window isn't in front, so the

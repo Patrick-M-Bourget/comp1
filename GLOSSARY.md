@@ -89,7 +89,7 @@ The downward expander, placed by Gate Position, which lowers the signal once its
 _Avoid_: Expander, noise gate; Threshold, Range, Attack, Release or Hold (unqualified) for the Gate's
 
 **Gate Position**:
-Where the Gate sits: Pre, on the input before Dry and Wet split, so it lowers both; or Post, on the Wet path directly after the compressor, so Dry is never gated, and with an Internal Detection Source it listens to the compressed signal. Switching it glides the Gate's Gain Reduction out, moves the Gate once that is exactly zero, and glides it back in, so while the Gate is on, every switch, Host Automation included, disengages it for a moment: about 120 ms fading out to exactly zero, then about 50 ms fading back in.
+Where the Gate sits: Pre, on the input before Dry and Wet split, so it lowers both; or Post, on the Wet path directly after the compressor, so Dry is never gated, and with an Internal Detection Source it listens to the compressed signal. Switching it glides the Gate's Gain Reduction out, moves the Gate once that is exactly zero, and glides it back in, so while the Gate is on, every switch, Host Automation included, disengages it for a moment: about 120 ms fading out to exactly zero, then about 50 ms fading back in. In the Expanded View it is the footer's Gate selector, after the Saturation selector.
 _Avoid_: Gate order, gate mode
 
 **Gate Threshold**:
@@ -122,7 +122,7 @@ How hard the signal is pushed into Saturation, in dB.
 _Avoid_: Saturation amount, input gain
 
 **Saturation Position**:
-Where Saturation sits on the Wet path: Before the compressor, which then reacts to the saturated signal, or After it, before Auto Gain.
+Where Saturation sits on the Wet path: Before the compressor, which then reacts to the saturated signal, or After it, before Auto Gain. In the Expanded View it is the footer's Saturation selector, after Style; in the Compact View it is in the Saturation popover.
 _Avoid_: Saturation order, pre/post
 
 **Limiter**:
@@ -250,15 +250,27 @@ The Transfer Curve inset's two drag handles: the Threshold handle on the curve a
 _Avoid_: Knee handle (for the Threshold handle), dot (the Detection Level's)
 
 **Output Gain**:
-The gain applied to the whole plugin's output, after Dry and Wet are summed and before the Limiter, in dB.
+The gain applied to the whole plugin's output, after Dry and Wet are summed and before the Limiter, in dB, from silence (-inf) to +36, as eq1's.
 _Avoid_: Master gain, Gain (unqualified)
 
+**Output Pan**:
+The balance of the whole plugin's output between the two sides of its Pan Mode, as eq1's; the centre leaves both alone. Unavailable on mono.
+_Avoid_: Balance, Pan (unqualified)
+
+**Pan Mode**:
+What Output Pan balances: Left against Right (L/R), or Mid against Side (M/S), as eq1's.
+_Avoid_: Stereo mode, Channel mode
+
+**Phase Invert**:
+Flipping the polarity of the whole plugin's output, as eq1's.
+_Avoid_: Polarity flip, phase flip, invert
+
 **Output readout**:
-The footer's reading of Output Gain plus Auto Gain's estimate while Auto Gain is in effect, in both views; a click opens the output popover, which holds Output Gain, Auto Gain, the Limiter and Ceiling.
+The footer's reading of Output Gain plus Auto Gain's estimate while Auto Gain is in effect, in both views; a click opens the output popover, plugkit's shared one, which holds Output Gain, Ceiling, Pan Mode, Output Pan, Dry, Wet, Phase Invert, Auto Gain and the Limiter.
 _Avoid_: Output display, gain readout
 
 **Saturation readout**:
-The footer's reading of Drive, "SAT +6 dB", dimmed while Saturation is off or Global Bypass on, in both views, left of the Output readout; short of room, once the Stereo readout has shrunk, it shows only "SAT". A click opens the Saturation popover, which holds Saturation's on switch, Saturation Position and Drive. The Expanded View's body has no Saturation controls: its Character section holds Colour alone.
+The footer's reading of Drive, "SAT +6 dB", dimmed while Saturation is off or Global Bypass on, in both views, left of the Output readout; short of room, once the Stereo readout has shrunk, it shows only "SAT". A click opens the Saturation popover, which holds Saturation's on switch, Saturation Position and Drive. The Expanded View shows Drive and Saturation's on switch in its main panel, beside Colour.
 _Avoid_: Drive readout, SAT chip
 
 **Stereo readout**:

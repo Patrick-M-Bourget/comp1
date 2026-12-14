@@ -46,7 +46,8 @@ TEST_CASE ("A session from a newer version loads the settings this version knows
 
     comp1::PluginProcessor processor;
     host::restore (processor, *xml);
-    CHECK (host::value (processor, "output_gain") == 9.0f);
+    // Output Gain's skewed range lands 9 dB a few float steps off on some platforms, so compare with what was saved.
+    CHECK (host::value (processor, "output_gain") == host::value (source, "output_gain"));
     // Saved again, it carries this version's number, and keeps what this version doesn't know.
     const auto resaved = host::savedXml (processor);
     CHECK (resaved->getIntAttribute ("version", -1) == comp1::PluginProcessor::stateVersion);
