@@ -66,8 +66,10 @@ PluginEditor::PluginEditor (PluginProcessor& p)
         p.setAdvancedOpen (open);
         followAdvanced();
     };
-    footer.onSwitchView = [this, &p] {
-        p.setView (shown == View::expanded ? View::compact : View::expanded);
+    // The footer's Full | Compact switch (plugkit's ViewSwitch) has set the session's view, as the menu's View section
+    // does.
+    footer.views().onPicked = [this] {
+        applyUiScale();
         followView();
     };
     // Along the bottom, last in Tab's order.
@@ -119,7 +121,7 @@ void PluginEditor::show (View view)
     for (auto& [meter, label] : labelledMeters())
         label->setVisible (expanded);
     compactBody.setVisible (! expanded);
-    footer.showSwitchFor (view);
+    footer.showPartsFor (view);
     if (! expanded)
     {
         detection.letGoOfDetectionAudition();
