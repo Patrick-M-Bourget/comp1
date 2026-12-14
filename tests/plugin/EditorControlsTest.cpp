@@ -99,6 +99,21 @@ void changeByMouse (juce::Component& control, juce::RangedAudioParameter& parame
 {
     if (auto* knob = dynamic_cast<staple::Knob*> (&control))
         host::EditorHost::drag (*knob, parameter.getValue() < 0.5f ? 60.0f : -60.0f);
+    else if (auto* ring = dynamic_cast<staple::ParameterRing*> (&control))
+    {
+        // A ring lets the mouse through to its knob, laid over it: a drag with Alt on the knob's face drags the ring.
+        staple::Knob* under = nullptr;
+        for (auto* sibling : ring->getParentComponent()->getChildren())
+            if (auto* k = dynamic_cast<staple::Knob*> (sibling); k != nullptr && k->getBounds() == ring->getBounds())
+                under = k;
+        REQUIRE (under != nullptr);
+        const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier);
+        const auto centre = under->getFaceCentre();
+        const float pixels = parameter.getValue() < 0.5f ? 60.0f : -60.0f;
+        under->mouseDown (harness::mouseEvent (*under, centre, mods));
+        under->mouseDrag (harness::mouseEvent (*under, centre.translated (0.0f, -pixels), mods, centre));
+        under->mouseUp (harness::mouseEvent (*under, centre.translated (0.0f, -pixels), juce::ModifierKeys::altModifier, centre));
+    }
     else if (auto* fader = dynamic_cast<staple::ThresholdFader*> (&control))
         host::EditorHost::drag (*fader, parameter.getValue() < 0.5f ? 30.0f : -30.0f);
     else if (auto* slider = dynamic_cast<plugkit::ui::PopoverSlider*> (&control))
@@ -488,6 +503,9 @@ TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Rat
     for (auto* knob : host.findAll<staple::Knob>())
     {
         CAPTURE (knob->getTitle());
+        // The Compressor's panel's second knob, hidden in its one-knob layout (Knee is on Ratio's ring), is no control.
+        if (knob == &host.expandedView().mainPanel().compressorPanel().panel().secondKnob())
+            continue;
         auto* handler = knob->getAccessibilityHandler();
         REQUIRE (handler != nullptr);
         REQUIRE (handler->getValueInterface() != nullptr);

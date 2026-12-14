@@ -321,8 +321,9 @@ void ControlSection::KnobControl::setRing (staple::Knob::RingHandler& handler)
 int ControlSection::knobExtent (const KnobControl& control)
 {
     // A ring's lane reaches past the face (staple::Knob::setRing), and the label goes under it.
+    // A ParameterRing's lane, whole, so it stays inside the section and the label goes under it.
     if (control.ring != nullptr)
-        return juce::roundToInt (staple::ParameterRing::offset + staple::ParameterRing::lane / 2.0f);
+        return juce::roundToInt (staple::ParameterRing::offset + staple::ParameterRing::lane);
     return control.ringed ? juce::roundToInt (staple::tokens::knob::ringOffset + staple::tokens::knob::ringLane / 2.0f) : 0;
 }
 

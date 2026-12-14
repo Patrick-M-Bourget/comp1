@@ -277,9 +277,10 @@ TEST_CASE ("After a Style change a Compact Slot control's accessible name and va
     REQUIRE (host.settleUntil ([&] { return a.primary().getTitle() == "Colour"; }));
     host.settleAnimations();
 
-    // The Expanded View's knob for the parameter named name: what the parameter's value reads as there.
+    // The Expanded View's knob, or knob ring (Colour is on Drive's), for the parameter named name: what the parameter's
+    // value reads as there.
     const auto expandedValue = [&] (const juce::String& name) {
-        auto knobs = host.findAll<staple::Knob> ([&] (staple::Knob& k) { return k.getTitle() == name && ! body.isParentOf (&k); });
+        auto knobs = host.findAll<juce::Slider> ([&] (juce::Slider& k) { return k.getTitle() == name && ! body.isParentOf (&k); });
         REQUIRE (knobs.size() == 1);
         return knobs.front()->getAccessibilityHandler()->getValueInterface()->getCurrentValueAsString();
     };
