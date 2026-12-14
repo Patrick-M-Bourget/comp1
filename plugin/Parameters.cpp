@@ -1,6 +1,7 @@
 #include "Parameters.h"
 
 #include "comp1/Style.h"
+#include "plugkit/ui/ParameterTable.h"
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/controls/ParseValue.h"
 
@@ -15,44 +16,14 @@ namespace comp1::parameters
 namespace
 {
 
-// A range that moves evenly.
-juce::NormalisableRange<float> linearRange (ParameterRange range)
-{
-    return { static_cast<float> (range.low), static_cast<float> (range.high) };
-}
-
-// A range that moves evenly in log space, as times, frequencies and Q are heard: each doubling of Attack, Release,
-// a Frequency or Q takes the same travel. The maths runs in double, so a value set by the host survives save and reload exactly.
-juce::NormalisableRange<float> logRange (ParameterRange range)
-{
-    return { static_cast<float> (range.low),
-             static_cast<float> (range.high),
-             [] (float start, float end, float normalised) {
-                 return static_cast<float> (start * std::pow (double { end } / start, double { normalised }));
-             },
-             [] (float start, float end, float value) {
-                 return static_cast<float> (std::log (double { value } / start) / std::log (double { end } / start));
-             },
-             [] (float, float, float value) { return value; } };
-}
-
-// A range in steps of step from its low end, as the Detection EQ's Slopes move.
-juce::NormalisableRange<float> steppedRange (ParameterRange range, float step)
-{
-    return { static_cast<float> (range.low), static_cast<float> (range.high), step };
-}
-
-// A range from 0 that gives its low end more travel: halfway is centre.
-juce::NormalisableRange<float> skewedRange (ParameterRange range, float centre)
-{
-    auto skewed = linearRange (range);
-    skewed.setSkewForCentre (centre);
-    return skewed;
-}
+namespace table = plugkit::ui::parameterTable;
+using table::fixedText;
+using table::linear;
+using table::logarithmic;
 
 // Ratio, 1:1 to ∞:1: the travel is the square of 1 - 1/Ratio, the share of the level over Threshold taken off. So ∞:1
 // sits at the top, reached exactly, and the low Ratios, where a step is heard most, get the most travel (2:1 at a
-// quarter, 4:1 just past half). The maths runs in double, as logRange's does.
+// quarter, 4:1 just past half). The maths runs in double, as plugkit's logarithmic travel does.
 juce::NormalisableRange<float> ratioRange()
 {
     return { static_cast<float> (parameterRanges::ratio.low),
@@ -71,7 +42,7 @@ juce::NormalisableRange<float> ratioRange()
 // range's top, and its bottom is Off (-inf), reached exactly, so a host's 0 is Off. At the floor, a path summed with
 // the other at unity moves the level by under 0.03 dB. The floor makes the span 64 dB, a power of two, so 0 dB, the
 // default Wet, and every quarter dB sit at travel a float holds exactly, and pass through it unrounded. The maths
-// runs in double, as logRange's does.
+// runs in double, as plugkit's logarithmic travel does.
 constexpr double levelTravelFloorDb = -52.0;
 juce::NormalisableRange<float> levelRange (ParameterRange range)
 {
@@ -88,15 +59,6 @@ juce::NormalisableRange<float> levelRange (ParameterRange range)
                  return static_cast<float> (std::min (1.0, (double { value } - levelTravelFloorDb) / span));
              },
              [] (float, float, float value) { return value <= levelTravelFloorDb ? -std::numeric_limits<float>::infinity() : value; } };
-}
-
-// Fixed-precision text, so value -> text -> value -> text round-trips.
-juce::AudioParameterFloatAttributes withText (int decimals, const juce::String& label)
-{
-    return juce::AudioParameterFloatAttributes()
-        .withLabel (label)
-        .withStringFromValueFunction ([decimals] (float value, int) { return juce::String (value, decimals); })
-        .withValueFromStringFunction ([] (const juce::String& text) { return text.getFloatValue(); });
 }
 
 // Ceiling's text with ValueText's minus sign (U+2212), as every value in the suite is written: "−3.00", in dBFS.
@@ -141,15 +103,6 @@ juce::AudioParameterFloatAttributes levelText()
         });
 }
 
-std::unique_ptr<juce::AudioParameterFloat> floatParameter (const juce::String& id,
-                                                           const juce::String& name,
-                                                           juce::NormalisableRange<float> range,
-                                                           double defaultValue,
-                                                           juce::AudioParameterFloatAttributes attributes)
-{
-    return std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { id, 1 }, name, range, static_cast<float> (defaultValue), attributes);
-}
-
 // The choice index of the free band's Shape that designs as shape.
 int freeBandShapeIndex (plugkit::Shape shape)
 {
@@ -181,119 +134,97 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 {
     // Each default is Settings' own, so the host's defaults and the Engine's are one.
     const Settings defaults;
-    juce::AudioProcessorValueTreeState::ParameterLayout layout;
-    // Style: its choices are Style's, in its frozen order (ADR 0003), which sessions save by index. It sets the
-    // Character the Engine plays (SettingsReader); choosing one through the Plugin Shell writes its defaults too
-    // (PluginProcessor::chooseStyle). Hosts can't automate it: a Style arriving without its defaults would play a
-    // Character at another Style's settings, and writing them would change many parameters during playback (ADR 0002).
-    layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { styleId, 1 },
-                                                              "Style",
-                                                              juce::StringArray { "Clean", "VCA", "FET", "Opto", "Vocal", "Instrument", "Bus", "Drums" },
-                                                              static_cast<int> (Style::Clean),
-                                                              juce::AudioParameterChoiceAttributes().withAutomatable (false)));
-    // Its choices are DetectionSource's, in its order, which sessions save by index.
-    layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { detectionSourceId, 1 },
-                                                              "Detection Source",
-                                                              juce::StringArray { "Internal", "External" },
-                                                              static_cast<int> (defaults.detectionSource)));
-    // The Detection EQ: the high-pass, the low-pass and the free band, each with its own on/off. The free band's
-    // Shapes are FreeBandShape's, in its order, which sessions save by index.
     const auto& eq = defaults.detectionEq;
-    const auto onOff = [] (const juce::String& id, const juce::String& name, bool defaultValue) {
-        return std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id, 1 }, name, defaultValue);
-    };
+    const auto& gate = defaults.gate;
+    namespace ranges = parameterRanges;
+    using table::Bool;
+    using table::Choice;
+    using table::Float;
     const auto frequency = [] (const juce::String& id, const juce::String& name, double defaultValue) {
-        return floatParameter (id, name, logRange (parameterRanges::detectionFrequency), defaultValue, withText (1, "Hz"));
+        return Float { id, name, logarithmic (ranges::detectionFrequency), defaultValue, fixedText (1, "Hz") };
     };
     const auto slope = [] (const juce::String& id, const juce::String& name, double defaultValue) {
-        return floatParameter (id, name, steppedRange (parameterRanges::detectionSlope, 6.0f), defaultValue, withText (0, "dB/oct"));
+        return Float { id, name, table::stepped (ranges::detectionSlope, 6.0), defaultValue, fixedText (0, "dB/oct") };
     };
-    layout.add (onOff (detectionHighPassOnId, "Detection High-Pass", eq.highPass.on),
-                frequency (detectionHighPassFrequencyId, "Detection High-Pass Frequency", eq.highPass.filter.frequency),
-                slope (detectionHighPassSlopeId, "Detection High-Pass Slope", eq.highPass.filter.slope),
-                onOff (detectionLowPassOnId, "Detection Low-Pass", eq.lowPass.on),
-                frequency (detectionLowPassFrequencyId, "Detection Low-Pass Frequency", eq.lowPass.filter.frequency),
-                slope (detectionLowPassSlopeId, "Detection Low-Pass Slope", eq.lowPass.filter.slope),
-                onOff (detectionBandOnId, "Detection Free Band", eq.freeBand.on),
-                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { detectionBandShapeId, 1 },
-                                                              "Detection Free Band Shape",
-                                                              juce::StringArray { "Bell", "Low Shelf", "High Shelf" },
-                                                              freeBandShapeIndex (eq.freeBand.filter.shape)),
-                frequency (detectionBandFrequencyId, "Detection Free Band Frequency", eq.freeBand.filter.frequency),
-                floatParameter (detectionBandGainId, "Detection Free Band Gain", linearRange (parameterRanges::detectionGain), eq.freeBand.filter.gain, withText (2, "dB")),
-                floatParameter (detectionBandQId, "Detection Free Band Q", logRange (parameterRanges::detectionQ), eq.freeBand.filter.q, withText (3, {})));
-    // Its choices are StereoPlacement's, in its order, which sessions save by index: comp1 offers Stereo, Mid and Side.
-    layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { stereoPlacementId, 1 },
-                                                              "Stereo Placement",
-                                                              juce::StringArray { "Stereo", "Mid", "Side" },
-                                                              static_cast<int> (defaults.stereoPlacement)),
-                floatParameter (stereoLinkId, "Stereo Link", linearRange (parameterRanges::stereoLink), defaults.stereoLink, withText (1, "%")));
-    // The Gate: its ranges and travel are the compressor's controls of the same names'. Gate Position's choices are
-    // GatePosition's, stored in sessions by index, so their order never changes (ADR 0003).
-    const auto& gate = defaults.gate;
-    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { gateId, 1 }, "Gate", gate.on),
-                floatParameter (gateThresholdId, "Gate Threshold", linearRange (parameterRanges::threshold), gate.thresholdDb, withText (2, "dB")),
-                floatParameter (gateRangeId, "Gate Range", linearRange (parameterRanges::range), gate.rangeDb, withText (2, "dB")),
-                floatParameter (gateAttackId, "Gate Attack", logRange (parameterRanges::attack), gate.attackMs, withText (3, "ms")),
-                floatParameter (gateReleaseId, "Gate Release", logRange (parameterRanges::release), gate.releaseMs, withText (1, "ms")),
-                floatParameter (gateHoldId, "Gate Hold", skewedRange (parameterRanges::hold, 50.0f), gate.holdMs, withText (1, "ms")),
-                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { gatePositionId, 1 },
-                                                              "Gate Position",
-                                                              juce::StringArray { "Pre", "Post" },
-                                                              static_cast<int> (defaults.gatePosition)));
-    // Comp and Comp Follow first (ADR 0004): while Comp Follow is on, Comp sets Threshold and Ratio along the Style's
-    // Comp Curve, and the stored Threshold and Ratio below it are ignored. Both are automatable, so a session
-    // that switches Comp Follow mid-song plays back the same way every time.
-    layout.add (floatParameter (compId, "Comp", linearRange (parameterRanges::comp), defaults.comp, withText (1, "%")),
-                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { compFollowId, 1 }, "Comp Follow", defaults.compFollow),
-                floatParameter (thresholdId, "Threshold", linearRange (parameterRanges::threshold), defaults.thresholdDb, withText (2, "dB")),
-                floatParameter (ratioId, "Ratio", ratioRange(), defaults.ratio, ratioText()),
-                floatParameter (kneeId, "Knee", linearRange (parameterRanges::knee), defaults.kneeDb, withText (2, "dB")),
-                floatParameter (attackId, "Attack", logRange (parameterRanges::attack), defaults.attackMs, withText (3, "ms")),
-                floatParameter (releaseId, "Release", logRange (parameterRanges::release), defaults.releaseMs, withText (1, "ms")),
-                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { autoReleaseId, 1 }, "Auto Release", defaults.autoRelease),
-                // Hold starts at 0 ms, which a log range can't reach; 50 ms sits at its centre.
-                floatParameter (holdId, "Hold", skewedRange (parameterRanges::hold, 50.0f), defaults.holdMs, withText (1, "ms")),
-                floatParameter (rangeId, "Range", linearRange (parameterRanges::range), defaults.rangeDb, withText (2, "dB")),
-                // Colour, the Character's own distortion, which Clean doesn't have; the Character itself is Style's.
-                floatParameter (colourId, "Colour", linearRange (parameterRanges::colour), defaults.colour, withText (1, "%")),
-                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { autoGainId, 1 }, "Auto Gain", defaults.autoGain));
-    // Saturation Position's choices are SaturationPosition's, stored in sessions by index, so their order never
-    // changes (ADR 0003).
-    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { saturationId, 1 }, "Saturation", defaults.saturation),
-                floatParameter (driveId, "Drive", linearRange (parameterRanges::drive), defaults.driveDb, withText (2, "dB")),
-                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { saturationPositionId, 1 },
-                                                              "Saturation Position",
-                                                              juce::StringArray { "Before", "After" },
-                                                              static_cast<int> (defaults.saturationPosition)));
-    // Dry and Wet, the levels the two paths are summed at.
-    layout.add (floatParameter (dryId, "Dry", levelRange (parameterRanges::dry), defaults.dryDb, levelText()),
-                floatParameter (wetId, "Wet", levelRange (parameterRanges::wet), defaults.wetDb, levelText()));
+    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+    table::addTo (layout, {
+        // Style: its choices are Style's, in its frozen order (ADR 0003), which sessions save by index. It sets the
+        // Character the Engine plays (SettingsReader); choosing one through the Plugin Shell writes its defaults too
+        // (PluginProcessor::chooseStyle). Hosts can't automate it: a Style arriving without its defaults would play a
+        // Character at another Style's settings, and writing them would change many parameters during playback (ADR 0002).
+        Choice { styleId, "Style", { "Clean", "VCA", "FET", "Opto", "Vocal", "Instrument", "Bus", "Drums" }, static_cast<int> (Style::Clean), false },
+        // Its choices are DetectionSource's, in its order, which sessions save by index.
+        Choice { detectionSourceId, "Detection Source", { "Internal", "External" }, static_cast<int> (defaults.detectionSource) },
+        // The Detection EQ: the high-pass, the low-pass and the free band, each with its own on/off. The free band's
+        // Shapes are FreeBandShape's, in its order, which sessions save by index.
+        Bool { detectionHighPassOnId, "Detection High-Pass", eq.highPass.on },
+        frequency (detectionHighPassFrequencyId, "Detection High-Pass Frequency", eq.highPass.filter.frequency),
+        slope (detectionHighPassSlopeId, "Detection High-Pass Slope", eq.highPass.filter.slope),
+        Bool { detectionLowPassOnId, "Detection Low-Pass", eq.lowPass.on },
+        frequency (detectionLowPassFrequencyId, "Detection Low-Pass Frequency", eq.lowPass.filter.frequency),
+        slope (detectionLowPassSlopeId, "Detection Low-Pass Slope", eq.lowPass.filter.slope),
+        Bool { detectionBandOnId, "Detection Free Band", eq.freeBand.on },
+        Choice { detectionBandShapeId, "Detection Free Band Shape", { "Bell", "Low Shelf", "High Shelf" }, freeBandShapeIndex (eq.freeBand.filter.shape) },
+        frequency (detectionBandFrequencyId, "Detection Free Band Frequency", eq.freeBand.filter.frequency),
+        Float { detectionBandGainId, "Detection Free Band Gain", linear (ranges::detectionGain), eq.freeBand.filter.gain, fixedText (2, "dB") },
+        Float { detectionBandQId, "Detection Free Band Q", logarithmic (ranges::detectionQ), eq.freeBand.filter.q, fixedText (3, {}) },
+        // Its choices are StereoPlacement's, in its order, which sessions save by index: comp1 offers Stereo, Mid and Side.
+        Choice { stereoPlacementId, "Stereo Placement", { "Stereo", "Mid", "Side" }, static_cast<int> (defaults.stereoPlacement) },
+        Float { stereoLinkId, "Stereo Link", linear (ranges::stereoLink), defaults.stereoLink, fixedText (1, "%") },
+        // The Gate: its ranges and travel are the compressor's controls of the same names'. Gate Position's choices are
+        // GatePosition's, stored in sessions by index, so their order never changes (ADR 0003).
+        Bool { gateId, "Gate", gate.on },
+        Float { gateThresholdId, "Gate Threshold", linear (ranges::threshold), gate.thresholdDb, fixedText (2, "dB") },
+        Float { gateRangeId, "Gate Range", linear (ranges::range), gate.rangeDb, fixedText (2, "dB") },
+        Float { gateAttackId, "Gate Attack", logarithmic (ranges::attack), gate.attackMs, fixedText (3, "ms") },
+        Float { gateReleaseId, "Gate Release", logarithmic (ranges::release), gate.releaseMs, fixedText (1, "ms") },
+        Float { gateHoldId, "Gate Hold", table::skewed (ranges::hold, 50.0), gate.holdMs, fixedText (1, "ms") },
+        Choice { gatePositionId, "Gate Position", { "Pre", "Post" }, static_cast<int> (defaults.gatePosition) },
+        // Comp and Comp Follow first (ADR 0004): while Comp Follow is on, Comp sets Threshold and Ratio along the Style's
+        // Comp Curve, and the stored Threshold and Ratio below it are ignored. Both are automatable, so a session
+        // that switches Comp Follow mid-song plays back the same way every time.
+        Float { compId, "Comp", linear (ranges::comp), defaults.comp, fixedText (1, "%") },
+        Bool { compFollowId, "Comp Follow", defaults.compFollow },
+        Float { thresholdId, "Threshold", linear (ranges::threshold), defaults.thresholdDb, fixedText (2, "dB") },
+        Float { ratioId, "Ratio", ratioRange(), defaults.ratio, ratioText() },
+        Float { kneeId, "Knee", linear (ranges::knee), defaults.kneeDb, fixedText (2, "dB") },
+        Float { attackId, "Attack", logarithmic (ranges::attack), defaults.attackMs, fixedText (3, "ms") },
+        Float { releaseId, "Release", logarithmic (ranges::release), defaults.releaseMs, fixedText (1, "ms") },
+        Bool { autoReleaseId, "Auto Release", defaults.autoRelease },
+        // Hold starts at 0 ms, which a log range can't reach; 50 ms sits at its centre.
+        Float { holdId, "Hold", table::skewed (ranges::hold, 50.0), defaults.holdMs, fixedText (1, "ms") },
+        Float { rangeId, "Range", linear (ranges::range), defaults.rangeDb, fixedText (2, "dB") },
+        // Colour, the Character's own distortion, which Clean doesn't have; the Character itself is Style's.
+        Float { colourId, "Colour", linear (ranges::colour), defaults.colour, fixedText (1, "%") },
+        Bool { autoGainId, "Auto Gain", defaults.autoGain },
+        // Saturation Position's choices are SaturationPosition's, stored in sessions by index, so their order never
+        // changes (ADR 0003).
+        Bool { saturationId, "Saturation", defaults.saturation },
+        Float { driveId, "Drive", linear (ranges::drive), defaults.driveDb, fixedText (2, "dB") },
+        Choice { saturationPositionId, "Saturation Position", { "Before", "After" }, static_cast<int> (defaults.saturationPosition) },
+        // Dry and Wet, the levels the two paths are summed at.
+        Float { dryId, "Dry", levelRange (ranges::dry), defaults.dryDb, levelText() },
+        Float { wetId, "Wet", levelRange (ranges::wet), defaults.wetDb, levelText() },
+    });
     // The Output section's, plugkit's (eq1's): Output Gain (-inf to +36 dB, 0 dB at its centre, which passes audio
     // through bit for bit), Output Pan, Pan Mode and Phase Invert, with eq1's IDs; Auto Gain is comp1's own, above.
     plugkit::ui::addOutputParameters (layout, outputParameterIds());
-    // The Limiter, last: on or off, and its Ceiling, linear in dB.
-    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { limiterId, 1 }, "Limiter", defaults.limiter),
-                floatParameter (ceilingId, "Ceiling", linearRange (parameterRanges::ceiling), defaults.ceilingDb, ceilingText()));
-    // Processing Mode's choices are stored in sessions by index, so their order never changes (ADR 0003). Hosts can't
-    // automate it: a switch changes the latency the host compensates for, and fades the output out and in.
-    layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { processingModeId, 1 },
-                                                              "Processing Mode",
-                                                              juce::StringArray { "Zero Latency", "High Quality" },
-                                                              static_cast<int> (defaults.processingMode),
-                                                              juce::AudioParameterChoiceAttributes().withAutomatable (false)),
-                floatParameter (lookaheadId, "Lookahead", linearRange (parameterRanges::lookahead), defaults.lookaheadMs, withText (2, "ms")));
-    // Oversampling's choices are stored by index too, so their order never changes (ADR 0003). The setting is kept as
-    // stored at any sample rate; one over the rate's cap plays the cap (comp1/Latency.h's maxOversampling). Hosts can't
-    // automate it: a change fades the nonlinear stages' residual out and in.
-    layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { oversamplingId, 1 },
-                                                              "Oversampling",
-                                                              juce::StringArray { "1x", "2x", "4x", "8x" },
-                                                              static_cast<int> (defaults.oversampling),
-                                                              juce::AudioParameterChoiceAttributes().withAutomatable (false)));
-    // Not JUCE's bypass parameter (the processor doesn't override getBypassParameter()), so the host's own bypass
-    // stays separate from it.
-    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { globalBypassId, 1 }, "Global Bypass", defaults.globalBypass));
+    table::addTo (layout, {
+        // The Limiter, last: on or off, and its Ceiling, linear in dB.
+        Bool { limiterId, "Limiter", defaults.limiter },
+        Float { ceilingId, "Ceiling", linear (ranges::ceiling), defaults.ceilingDb, ceilingText() },
+        // Processing Mode's choices are stored in sessions by index, so their order never changes (ADR 0003). Hosts can't
+        // automate it: a switch changes the latency the host compensates for, and fades the output out and in.
+        Choice { processingModeId, "Processing Mode", { "Zero Latency", "High Quality" }, static_cast<int> (defaults.processingMode), false },
+        Float { lookaheadId, "Lookahead", linear (ranges::lookahead), defaults.lookaheadMs, fixedText (2, "ms") },
+        // Oversampling's choices are stored by index too, so their order never changes (ADR 0003). The setting is kept as
+        // stored at any sample rate; one over the rate's cap plays the cap (comp1/Latency.h's maxOversampling). Hosts can't
+        // automate it: a change fades the nonlinear stages' residual out and in.
+        Choice { oversamplingId, "Oversampling", { "1x", "2x", "4x", "8x" }, static_cast<int> (defaults.oversampling), false },
+        // Not JUCE's bypass parameter (the processor doesn't override getBypassParameter()), so the host's own bypass
+        // stays separate from it.
+        Bool { globalBypassId, "Global Bypass", defaults.globalBypass },
+    });
     return layout;
 }
 

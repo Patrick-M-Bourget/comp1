@@ -142,6 +142,7 @@ if(COMP1_BUILD_PLUGIN)
         plugin/MeterLabelTest.cpp
         plugin/OutputMeterTest.cpp
         plugin/OutputPopoverTest.cpp
+        plugin/ParameterTextTest.cpp
         plugin/OversamplingParameterTest.cpp
         plugin/PluginShellTest.cpp
         plugin/ProcessingModePopoverTest.cpp
