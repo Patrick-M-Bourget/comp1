@@ -25,6 +25,10 @@ static std::vector<std::vector<float>> rampChannels (int firstAbsoluteIndex, int
 }
 
 // One piece of a ramp. The piece keeps its own slices, so the block is valid for the piece's lifetime.
+// In an anonymous namespace: other test files define a Piece of their own, and two inline constructors of one name
+// let the linker keep either (an ODR violation that crashed this file's tests on GitHub's macOS runners).
+namespace
+{
 struct Piece
 {
     std::vector<const float*> pointers;
@@ -41,6 +45,7 @@ struct Piece
         block = { pointers.data(), static_cast<int> (pointers.size()), numSamples };
     }
 };
+} // namespace
 
 TEST_CASE ("DryWet split delays the Dry path by the Wet path's latency in High Quality, by nothing in Zero Latency, and keeps the delay fed")
 {
