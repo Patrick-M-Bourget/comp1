@@ -427,7 +427,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     CHECK (listed == expected);
 }
 
-TEST_CASE ("Multi-function knobs: Release carries Hold on its ring with Auto Release as an icon above it, Drive carries Colour, and Gate Threshold carries Gate Range; each ring is its own control, read as its parameter")
+TEST_CASE ("Multi-function knobs: Release carries Hold on its ring with Auto Release as an icon above it, Drive carries Colour, Ratio carries Knee in the Compressor's panel, and Gate Threshold carries Gate Range; each ring is its own control, read as its parameter")
 {
     host::EditorHost host;
     auto& main = host.expandedView().mainPanel();
@@ -465,8 +465,20 @@ TEST_CASE ("Multi-function knobs: Release carries Hold on its ring with Auto Rel
         CHECK (rings.front()->getBounds() == knobs.front()->getBounds());
         CHECK (rings.front()->getExplicitFocusOrder() == knobs.front()->getExplicitFocusOrder() + 1);
     }
-    // Hold and Gate Range have no knobs of their own any more.
-    CHECK (host.findAll<staple::Knob> ([] (staple::Knob& k) { return k.getTitle() == "Hold" || k.getTitle() == "Gate Range" || k.getTitle() == "Colour"; }).empty());
+    // Knee on Ratio's ring in the Compressor's panel, its one knob, next after Ratio in Tab's order.
+    auto& ratio = host.knob ("Ratio");
+    auto& panel = main.compressorPanel();
+    auto& knee = panel.knee();
+    CHECK (knee.getTitle() == "Knee");
+    CHECK (panel.panel().knobs() == staple::SlideOutPanel::Knobs::oneWithRing);
+    CHECK_FALSE (panel.panel().secondKnob().isVisible());
+    CHECK (knee.getBounds() == ratio.getBounds());
+    CHECK (knee.getExplicitFocusOrder() == ratio.getExplicitFocusOrder() + 1);
+    host.edit (parameters::kneeId, 12.0f);
+    REQUIRE (host.settleUntil ([&] { return std::abs (knee.getValue() - 12.0) < 0.05; }));
+
+    // Hold, Gate Range, Colour and Knee have no knobs of their own any more.
+    CHECK (host.findAll<staple::Knob> ([] (staple::Knob& k) { return k.isShowing() && (k.getTitle() == "Hold" || k.getTitle() == "Gate Range" || k.getTitle() == "Colour" || k.getTitle() == "Knee"); }).empty());
 }
 
 TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Ratio as 4:1 and infinity:1, Ceiling in dBFS")

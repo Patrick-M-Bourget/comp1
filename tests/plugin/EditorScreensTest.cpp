@@ -32,7 +32,7 @@ auto sine (double amplitude)
 
 } // namespace
 
-TEST_CASE ("Expanded View snapshots: default at 100% and 200%, on mono, with Comp Follow on and off, in High Quality, with signal playing, a lit Clip Light, and the Preset browser open", "[.screens]")
+TEST_CASE ("Expanded View snapshots: default at 100% and 200%, on mono, with Comp Follow on and off, the Compressor's panel open, in High Quality, with signal playing, a lit Clip Light, and the Preset browser open", "[.screens]")
 {
     host::EditorHost host;
     openOn (host, juce::AudioChannelSet::stereo());
@@ -53,6 +53,11 @@ TEST_CASE ("Expanded View snapshots: default at 100% and 200%, on mono, with Com
     snapshot (host, "expanded-comp-follow-on");
     REQUIRE (host.processor.stopFollowingComp());
     snapshot (host, "expanded-comp-follow-off");
+    // The Compressor's panel open beside Comp: Threshold, the icons, Follow, and Ratio with Knee on its ring.
+    host.edit (comp1::parameters::kneeId, 12.0f);
+    host.openCompressorPanel();
+    snapshot (host, "expanded-compressor-panel-open");
+    host.expandedView().mainPanel().showCompressorPanel (false, false);
     host.processor.session().editHistory().undo();
     host.processor.session().editHistory().undo();
     host.processor.session().editHistory().undo();

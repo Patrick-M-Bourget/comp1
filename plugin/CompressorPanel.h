@@ -4,6 +4,7 @@
 #include "LevelHistory.h"
 #include "PluginProcessor.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
+#include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/staple/controls/PillButton.h"
 #include "plugkit/ui/staple/controls/SlideOutPanel.h"
 
@@ -17,8 +18,8 @@ namespace comp1
 
 // The Compressor's slide-out panel, the suite's (staple::SlideOutPanel, eq1's dynamics section), opened by the » beside
 // Comp: Threshold as the fader at its left, over the Detection Level; at the column's top Detection Source (lit while
-// External) and the held Detection Audition; the Follow pill (Comp Follow) under them; and Ratio and Knee as its two small
-// knobs ("R", "K"). Threshold and Ratio are attached on ADR 0004's terms (CompFollowAttachment): grabbing either while
+// External) and the held Detection Audition; the Follow pill (Comp Follow) under them; and Ratio as its one small knob
+// ("R") with Knee on its ring (staple::SlideOutPanel::Knobs::oneWithRing, a staple::ParameterRing). Threshold and Ratio are attached on ADR 0004's terms (CompFollowAttachment): grabbing either while
 // Comp Follow is on stops following, and while following they show the followed values; the pill turns Comp Follow on
 // through followComp() and off through stopFollowingComp().
 //
@@ -34,7 +35,7 @@ public:
     staple::SlideOutPanel& panel() { return slideOut; }
     staple::ThresholdFader& threshold() { return slideOut.threshold(); }
     staple::Knob& ratio() { return slideOut.firstKnob(); }
-    staple::Knob& knee() { return slideOut.secondKnob(); }
+    staple::ParameterRing& knee() { return *kneeRing; }
     staple::PillButton& compFollow() { return follows; }
     staple::IconButton& detectionSource() { return source; }
     staple::IconButton& detectionAudition() { return audition; }
@@ -54,7 +55,7 @@ private:
     bool holdingAudition = false;
     double detectionLevel;
     std::optional<CompFollowAttachment> thresholdAttachment, ratioAttachment;
-    std::unique_ptr<juce::SliderParameterAttachment> kneeAttachment;
+    std::unique_ptr<staple::ParameterRing> kneeRing;
     std::unique_ptr<juce::ParameterAttachment> sourceAttachment;
 };
 
