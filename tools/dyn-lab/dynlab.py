@@ -388,7 +388,7 @@ def opto_step(fast_db, slow_db, level_db, wanted_db, fast_pole, slow_pole, setti
 
 
 class Detector:
-    """The smooth branching peak detector of the paper's eq. 12, run in the log domain on the gain
+    """The smooth branching peak detector of the paper's eq. 16, run in the log domain on the gain
     computer's output: it smooths the Gain Reduction the Transfer Curve asks for, capped at Range, rising
     with Attack and falling with Release, each one pole. Hold, which the paper lacks, keeps the Gain Reduction where it
     is for Hold ms whenever it stops rising, before Release begins; a rise at any point restarts it. With Auto
