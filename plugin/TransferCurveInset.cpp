@@ -33,14 +33,20 @@ TransferCurveInset::TransferCurveInset (PluginProcessor& p, LevelHistory& histor
     setInterceptsMouseClicks (false, true);
     curve.setAccessible (false);
     addAndMakeVisible (curve);
-    // The Threshold handle last, over the Ratio handle.
-    for (const auto which : { InsetHandle::ratio, InsetHandle::threshold })
+    // The Threshold handle last, over the Ratio handle and the Knee marks.
+    for (const auto which : { InsetHandle::ratio, InsetHandle::kneeLow, InsetHandle::kneeHigh, InsetHandle::threshold })
     {
         auto& h = handleComponents[static_cast<std::size_t> (which)];
-        h = std::make_unique<staple::DragHandle> (static_cast<staple::DragHandle::Owner&> (*this), which == InsetHandle::threshold ? "Threshold handle" : "Ratio handle", insets::handleHitRadius,
-                                                  which == InsetHandle::threshold ? juce::MouseCursor::LeftRightResizeCursor
-                                                                                  : juce::MouseCursor::UpDownResizeCursor);
-        addAndMakeVisible (*h);
+        const auto name = which == InsetHandle::threshold ? "Threshold handle"
+                          : which == InsetHandle::ratio   ? "Ratio handle"
+                          : which == InsetHandle::kneeLow ? "Knee low mark"
+                                                          : "Knee high mark";
+        h = std::make_unique<staple::DragHandle> (static_cast<staple::DragHandle::Owner&> (*this), name,
+                                                  isKneeMark (which) ? insets::kneeMarkHitRadius : insets::handleHitRadius,
+                                                  which == InsetHandle::ratio ? juce::MouseCursor::UpDownResizeCursor
+                                                                              : juce::MouseCursor::LeftRightResizeCursor);
+        addChildComponent (*h);
+        h->setVisible (! isKneeMark (which));
     }
 
     auto& editHistory = processor.session().editHistory();
@@ -64,15 +70,18 @@ juce::Point<float> TransferCurveInset::handleCentre (InsetHandle which) const
 
 InsetHandle TransferCurveInset::whichIs (const staple::DragHandle& handle) const
 {
-    return &handle == handleComponents[static_cast<std::size_t> (InsetHandle::threshold)].get() ? InsetHandle::threshold : InsetHandle::ratio;
+    for (const auto which : { InsetHandle::threshold, InsetHandle::ratio, InsetHandle::kneeLow, InsetHandle::kneeHigh })
+        if (&handle == handleComponents[static_cast<std::size_t> (which)].get())
+            return which;
+    return InsetHandle::threshold;
 }
 
 staple::handles::Look TransferCurveInset::lookOf (const staple::DragHandle& handle) const { return lookOf (whichIs (handle)); }
 
 staple::handles::Look TransferCurveInset::lookOf (InsetHandle which) const
 {
-    return { .radius = insets::handleRadius,
-             .selected = drag.has_value() && handleOf (drag->setting) == which,
+    return { .radius = isKneeMark (which) ? insets::kneeMarkRadius : insets::handleRadius,
+             .selected = drag.has_value() && drag->grabbed == which,
              .hovered = handleComponents[static_cast<std::size_t> (which)]->hovered,
              .alpha = bypassFade.dim (1.0f) };
 }
@@ -94,7 +103,11 @@ bool TransferCurveInset::showsKnee() const
     if (drag)
         return drag->setting == DragSetting::knee;
     const auto& h = *handleComponents[static_cast<std::size_t> (InsetHandle::threshold)];
-    return h.hovered && h.altHeld;
+    const auto markHovered = [this] (InsetHandle which) {
+        const auto& mark = *handleComponents[static_cast<std::size_t> (which)];
+        return mark.isVisible() && mark.hovered;
+    };
+    return (h.hovered && h.altHeld) || markHovered (InsetHandle::kneeLow) || markHovered (InsetHandle::kneeHigh);
 }
 
 std::optional<juce::Rectangle<float>> TransferCurveInset::kneeShading() const
@@ -112,7 +125,8 @@ void TransferCurveInset::kneeCueChanged()
 {
     auto& h = *handleComponents[static_cast<std::size_t> (InsetHandle::threshold)];
     // The Knee drag is vertical.
-    h.setMouseCursor (showsKnee() ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::LeftRightResizeCursor);
+    const bool altOnThreshold = showsKnee() && (drag ? drag->grabbed == InsetHandle::threshold : h.hovered);
+    h.setMouseCursor (altOnThreshold ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::LeftRightResizeCursor);
     h.updateMouseCursor();
     drawnKneeCue = kneeCue();
     repaint();
@@ -140,6 +154,17 @@ void TransferCurveInset::layOutHandles()
     };
     handleComponents[static_cast<std::size_t> (InsetHandle::threshold)]->place (at (played.thresholdDb));
     handleComponents[static_cast<std::size_t> (InsetHandle::ratio)]->place (at (0.0));
+    // The Knee marks, on the graph: shown while the knee is wider than none.
+    const auto onGraph = [] (double inputDb) { return std::clamp (inputDb, -TransferCurveGraph::scaleDb, 0.0); };
+    const bool soft = played.kneeDb > 0.0;
+    for (const auto which : { InsetHandle::kneeLow, InsetHandle::kneeHigh })
+    {
+        auto& mark = *handleComponents[static_cast<std::size_t> (which)];
+        const double sign = which == InsetHandle::kneeLow ? -1.0 : 1.0;
+        mark.place (at (onGraph (played.thresholdDb + sign * played.kneeDb / 2.0)));
+        if (mark.isVisible() != soft && ! (drag && drag->grabbed == which))
+            mark.setVisible (soft);
+    }
 }
 
 void TransferCurveInset::paint (juce::Graphics& g)
@@ -207,16 +232,21 @@ void TransferCurveInset::setKneeTravel (double travel)
     repaint();
 }
 
+void TransferCurveInset::setKneeDb (double db)
+{
+    const auto range = knee.getNormalisableRange();
+    kneeValue.setValue (std::clamp (db, static_cast<double> (range.start), static_cast<double> (range.end)), juce::sendNotificationSync);
+    layOutHandles();
+    repaint();
+}
+
 TransferCurveInset::DragSetting TransferCurveInset::settingOf (InsetHandle which, const juce::ModifierKeys& mods)
 {
     if (which == InsetHandle::ratio)
         return DragSetting::ratio;
+    if (isKneeMark (which))
+        return DragSetting::knee;
     return mods.isAltDown() ? DragSetting::knee : DragSetting::threshold;
-}
-
-InsetHandle TransferCurveInset::handleOf (DragSetting setting)
-{
-    return setting == DragSetting::ratio ? InsetHandle::ratio : InsetHandle::threshold;
 }
 
 void TransferCurveInset::anchorAt (const juce::MouseEvent& e)
@@ -235,7 +265,8 @@ void TransferCurveInset::anchorAt (const juce::MouseEvent& e)
             break;
         case DragSetting::knee:
             beginKneeEdit();
-            drag->from = kneeTravel();
+            // In dB from a mark, which drags across at the input axis's scale; in its travel from Alt on Threshold.
+            drag->from = isKneeMark (drag->grabbed) ? kneeValue.getValue() : kneeTravel();
             break;
     }
     drag->offset = e.getOffsetFromDragStart().toFloat();
@@ -243,7 +274,7 @@ void TransferCurveInset::anchorAt (const juce::MouseEvent& e)
 
 void TransferCurveInset::grab (staple::DragHandle& handle, const juce::MouseEvent& e)
 {
-    drag = Drag { .setting = settingOf (whichIs (handle), e.mods) };
+    drag = Drag { .grabbed = whichIs (handle), .setting = settingOf (whichIs (handle), e.mods) };
     edits.grab (e.mods);
     anchorAt (e);
     // The grab may have turned Comp Follow off, which leaves the curve where it was.
@@ -256,7 +287,7 @@ void TransferCurveInset::dragTo (const juce::MouseEvent& e)
     if (! drag)
         return;
     // Shift or Alt pressed or let go mid-drag carries on from where the settings are, at the new speed or setting.
-    const auto settingNow = settingOf (handleOf (drag->setting), e.mods);
+    const auto settingNow = settingOf (drag->grabbed, e.mods);
     if (edits.shiftChanged (e.mods) || settingNow != drag->setting)
     {
         const bool cueChanged = settingNow != drag->setting;
@@ -276,7 +307,15 @@ void TransferCurveInset::dragTo (const juce::MouseEvent& e)
             setRatioTravel (drag->from + moved.y / knob::dragPixels * speed);
             break;
         case DragSetting::knee:
-            setKneeTravel (drag->from - moved.y / knob::dragPixels * speed);
+            if (isKneeMark (drag->grabbed))
+            {
+                // Each end moves at the input axis's scale, so the width moves twice as far; away from Threshold widens.
+                const double sign = drag->grabbed == InsetHandle::kneeLow ? -1.0 : 1.0;
+                const double dbPerPixel = TransferCurveGraph::scaleDb / std::max (1, curve.getWidth());
+                setKneeDb (drag->from + 2.0 * sign * moved.x * dbPerPixel * speed);
+            }
+            else
+                setKneeTravel (drag->from - moved.y / knob::dragPixels * speed);
             break;
     }
     repaint();

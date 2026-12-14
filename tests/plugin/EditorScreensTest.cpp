@@ -369,6 +369,17 @@ TEST_CASE ("Expanded View snapshots: the Transfer Curve inset's handles with sig
     harness::writeSnapshot (inset, "inset-knee-alt-dragged", {}, 2.0f);
     threshold.mouseUp (harness::mouseEvent (threshold, thresholdCentreNow + juce::Point<float> { 0.0f, -30.0f }, {}, thresholdCentreNow));
     threshold.mouseExit (harness::mouseEvent (threshold, thresholdCentreNow + juce::Point<float> { 30.0f, 0.0f }));
+    host.edit (comp1::parameters::kneeId, 12.0f);
+    host.playFor (0.3, sine (0.5));
+
+    // A soft knee's two marks on the curve, the high one hovered: the knee region and the Knee card.
+    auto& mark = inset.handle (comp1::InsetHandle::kneeHigh);
+    REQUIRE (host.settleUntil ([&] { return mark.isVisible(); }));
+    const auto markCentre = inset.handleCentre (comp1::InsetHandle::kneeHigh) - mark.getPosition().toFloat();
+    mark.mouseEnter (harness::mouseEvent (mark, markCentre));
+    host.playFor (0.3, sine (0.5));
+    harness::writeSnapshot (inset, "inset-knee-marks-hovered", {}, 2.0f);
+    mark.mouseExit (harness::mouseEvent (mark, markCentre + juce::Point<float> { 30.0f, 0.0f }));
     host.edit (comp1::parameters::kneeId, 6.0f);
 
     // Under Global Bypass, still playing so the dot stays up: the inset's curve, dot and handles dimmed.

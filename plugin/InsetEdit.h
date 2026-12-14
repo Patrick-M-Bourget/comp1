@@ -14,6 +14,8 @@ namespace insets
 {
 inline constexpr int side = 160, padding = 6;
 inline constexpr float handleRadius = 6.0f, handleHitRadius = 10.0f;
+// The Transfer Curve inset's Knee marks: smaller than a handle, and the circle a press takes one in.
+inline constexpr float kneeMarkRadius = 3.5f, kneeMarkHitRadius = 7.0f;
 } // namespace insets
 
 // The edit half the display's insets share (the Transfer Curve inset's, the Timing Response inset's), beside the drag

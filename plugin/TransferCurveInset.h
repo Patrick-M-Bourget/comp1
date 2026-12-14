@@ -19,11 +19,13 @@
 namespace comp1
 {
 
-// The Transfer Curve inset's two handles.
+// The Transfer Curve inset's handles.
 enum class InsetHandle
 {
     threshold, // at the knee: the curve at input = Threshold
     ratio,     // at the curve's right end: input 0 dB
+    kneeLow,   // the knee's two ends: the curve at input = Threshold less half the Knee,
+    kneeHigh,  // and plus half of it
 };
 
 // The Transfer Curve inset: a small Transfer Curve Graph over the Level tab's top-left corner (Display), so the
@@ -52,6 +54,11 @@ enum class InsetHandle
 //   the settings are, as Shift does. While Alt is held over the handle or the drag is setting Knee, the inset shades
 //   the knee region (kneeShading) and the readout card shows "Knee 6.00 dB", over the inset so nothing moves, both
 //   following Knee and Threshold from any route on the tick, and the handle's cursor turns up-down. Shift is the knobs' fine drag, so Knee takes Alt, which does nothing else here.
+// - **Knee marks:** while Knee is wider than none, two small handles (insets::kneeMarkRadius) mark the knee's ends on the
+//   curve, at Threshold less and plus half the Knee. Either drags across to set Knee symmetrically about Threshold,
+//   which stays put: dragged away from Threshold it widens, toward it it narrows, at the input axis's scale for each
+//   end (so twice that for the Knee's width). Hovered or dragged, the knee region shades and the card reads
+//   "Knee 6.00 dB", as with Alt. Under the Threshold handle, which is drawn over them, a hard knee's marks don't show.
 // - **Keys:** while focused, left and right step Threshold, up and down Ratio, and Alt with up and down Knee, each 1% of
 //   its parameter's travel (0.2% with Shift), as the knobs' arrows do: right raises Threshold, up raises Ratio and up
 //   widens Knee.
@@ -112,10 +119,11 @@ private:
         knee,
     };
     static DragSetting settingOf (InsetHandle which, const juce::ModifierKeys& mods);
-    static InsetHandle handleOf (DragSetting setting);
+    static bool isKneeMark (InsetHandle which) { return which == InsetHandle::kneeLow || which == InsetHandle::kneeHigh; }
 
     struct Drag
     {
+        InsetHandle grabbed = InsetHandle::threshold;
         DragSetting setting = DragSetting::threshold;
         double from = 0.0; // the dragged setting at the anchor: Threshold in dB, or Ratio or Knee in its parameter's travel
         juce::Point<float> offset; // the drag's offset from its start at the anchor
@@ -141,6 +149,7 @@ private:
     void setRatioTravel (double travel);
     double ratioTravel() const;
     void setKneeTravel (double travel);
+    void setKneeDb (double db);
     double kneeTravel() const;
     // Whether the Knee cue shows: Alt held over the Threshold handle, or the drag setting Knee.
     bool showsKnee() const;
@@ -161,7 +170,7 @@ private:
     PluginProcessor& processor;
     juce::RangedAudioParameter &threshold, &ratio, &knee;
     TransferCurveGraph curve;
-    std::array<std::unique_ptr<staple::DragHandle>, 2> handleComponents;
+    std::array<std::unique_ptr<staple::DragHandle>, 4> handleComponents;
     // What the attachments write from: a slider each, never shown.
     juce::Slider thresholdValue, ratioValue, kneeValue;
     std::optional<CompFollowAttachment> thresholdAttachment, ratioAttachment;
