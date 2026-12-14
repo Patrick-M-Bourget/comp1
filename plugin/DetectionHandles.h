@@ -16,7 +16,7 @@
 namespace comp1
 {
 
-// The Detection EQ's handles on the Spectrum display (#307): its bands set where you see them, as eq1's Band handles are.
+// The Detection EQ's handles on the Spectrum display: its bands set where you see them, as eq1's Band handles are.
 //
 // - **Detection High-Pass and Detection Low-Pass:** a handle each on the display's 0 dB line at its Frequency, dragged
 //   left and right.

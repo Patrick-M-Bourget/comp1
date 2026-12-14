@@ -1,4 +1,4 @@
-// The Detection EQ's handles on the Spectrum display (DetectionHandles, #307): drag a band where you see it.
+// The Detection EQ's handles on the Spectrum display (DetectionHandles): drag a band where you see it.
 
 #include "EditorHost.h"
 #include "Host.h"
