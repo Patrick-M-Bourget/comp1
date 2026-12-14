@@ -9,6 +9,7 @@
 #include "plugkit/ui/UiScaleMenu.h"
 #include "plugkit/ui/ViewSwitch.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/controls/CompactRow.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -521,11 +522,10 @@ TEST_CASE ("At every UI Scale and at the Compact View's minimum, default and max
         if (group->isVisible())
             CHECK_FALSE (header.wordmarkArea().intersects (group->getBounds()));
     CHECK (host.outputReadout().getWidth() >= host.outputReadout().getIdealWidth());
-    // The Stereo readout at its widest, "Stereo 100%", has room for its whole text above the Compact View's minimum:
-    // it doesn't shrink to its label. At 780 px plugkit's Full | Compact switch takes that room, so it shows "ST" until
-    // the Compact View is widened to the suite's Compact size (#300).
+    // The Stereo readout at its widest, "Stereo 100%", has room for its whole text beside plugkit's Full | Compact
+    // switch at every Compact size: it doesn't shrink to its label.
     REQUIRE (host.stereoReadout().getButtonText() == "Stereo 100%");
-    CHECK (host.stereoReadout().isShrunk() == (size.x == compactWindow.minimum.x));
+    CHECK_FALSE (host.stereoReadout().isShrunk());
     // In every Style: the body's Compact Slots, Comp's section and its meter inside it, none overlapping another, each
     // one's controls inside it; the meter as tall as the body. Every Style's rectangles are the same: the parts', the
     // slots' primaries' and Comp's (ADR 0011).
@@ -544,6 +544,9 @@ TEST_CASE ("At every UI Scale and at the Compact View's minimum, default and max
         std::vector<juce::Rectangle<int>> placed;
         for (auto* part : body.getChildren())
         {
+            // The slab lies behind the row (below).
+            if (part == &body.controlSlab())
+                continue;
             CAPTURE (part->getName());
             REQUIRE (part->isVisible());
             CHECK (body.getLocalBounds().contains (part->getBounds()));
@@ -570,17 +573,24 @@ TEST_CASE ("At every UI Scale and at the Compact View's minimum, default and max
         // Slot A, Comp, slot B and the meter.
         CHECK (placed.size() == 4);
         CHECK (body.gainReductionMeter().getHeight() == body.getHeight());
-        // One row filling the body, left to right: slot A, Comp, slot B, then the meter at its right; the slots and
-        // Comp centred down it.
+        // One row, left to right: slot A, Comp, slot B on the suite's Compact slab (staple::compactRow), then the meter
+        // at the body's right; the slab centred in the room the meter leaves, the slots and Comp inside it, each centred
+        // down the slab's content area.
         const auto meter = body.gainReductionMeter().getBounds();
         CHECK (meter.getRight() == body.getWidth());
         CHECK (slotA.getRight() < compressor->getX());
         CHECK (compressor->getRight() < slotB.getX());
         CHECK (slotB.getRight() < meter.getX());
+        const auto slab = body.controlSlab().getBounds();
+        CHECK (body.controlSlab().isVisible());
+        CHECK (slab.getRight() + staple::compactRow::metersGap <= meter.getX());
+        CHECK (std::abs (slab.getCentreY() - body.getHeight() / 2) <= 1);
+        const auto content = staple::ControlSlab::contentArea (slab);
         for (juce::Component* part : { static_cast<juce::Component*> (&slotA), compressor, static_cast<juce::Component*> (&slotB) })
         {
             CAPTURE (part->getName());
-            CHECK (std::abs (part->getBounds().getCentreY() - body.getHeight() / 2) <= 1);
+            CHECK (slab.contains (part->getBounds()));
+            CHECK (std::abs (part->getBounds().getCentreY() - content.getCentreY()) <= 1);
         }
         placed.push_back (in (body));
         placed.push_back (slotA.primary().getBounds());

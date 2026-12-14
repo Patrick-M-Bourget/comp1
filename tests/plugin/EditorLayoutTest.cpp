@@ -398,7 +398,7 @@ TEST_CASE ("Each meter is labelled under its bar, COMP and OUT, the labels overl
 }
 
 
-TEST_CASE ("At the Expanded View's minimum and default widths, in Zero Latency and in High Quality, the footer holds the Stereo readout at full length, and at the Compact View's 780 px the Stereo readout and the Saturation readout after it shrunk to ST and SAT (the Expanded View shows Drive in the Character section), between the Processing Mode readout and the Output readout")
+TEST_CASE ("At the Expanded View's minimum and default widths, in Zero Latency and in High Quality, the footer holds the Stereo readout at full length, and in the Compact View the Saturation readout after it, both at full length too (the Expanded View shows Drive in the Character section), between the Processing Mode readout and the Output readout")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -417,18 +417,17 @@ TEST_CASE ("At the Expanded View's minimum and default widths, in Zero Latency a
     auto& stereo = host.stereoReadout();
     auto& saturation = host.saturationReadout();
     REQUIRE (host.settleUntil ([&] { return stereo.getButtonText() == "Stereo 100%" && saturation.getButtonText() == "SAT +24 dB"; }));
-    // The minimum is 780 px for the Compact View, 1356 px for the Expanded View.
-    CHECK (window.minimum.x == (compact ? 780 : 1356));
+    // The minimum is 960 px for the Compact View (the suite's Compact size, limiter1's), 1356 px for the Expanded View.
+    CHECK (window.minimum.x == (compact ? 960 : 1356));
 
-    // At 780 px plugkit's Full | Compact switch takes the room the Compact View's readouts had at full length, until
-    // the Compact View is widened to the suite's Compact size (#300).
-    CHECK (stereo.isShrunk() == compact);
+    // Beside plugkit's Full | Compact switch, there is room for every readout's whole text.
+    CHECK_FALSE (stereo.isShrunk());
     const auto hq = host.inEditor (host.processingModeReadout()), st = host.inEditor (stereo), out = host.inEditor (host.outputReadout());
     CHECK (st.getX() == hq.getRight() + staple::tokens::footer::gap);
     CHECK (saturation.isShowing() == compact);
     if (compact)
     {
-        CHECK (saturation.isShrunk());
+        CHECK_FALSE (saturation.isShrunk());
         const auto sat = host.inEditor (saturation);
         CHECK (sat.getX() == st.getRight() + staple::tokens::footer::gap);
         CHECK (sat.getRight() + staple::tokens::footer::gap == out.getX());

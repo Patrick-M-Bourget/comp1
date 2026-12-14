@@ -2,9 +2,11 @@
 
 #include "Parameters.h"
 #include "Sections.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/controls/CompactRow.h"
 
 #include <algorithm>
 
@@ -30,6 +32,11 @@ void place (staple::Knob& knob, juce::Label& label, juce::Rectangle<int> area)
 
 // The height of a knob diameter across with its label.
 int knobWithLabel (float diameter) { return diameterOf (diameter) + ControlSection::labelGap + ControlSection::labelHeight; }
+
+// The room above a slot's primary for its icon: a HeroControl's top icon and its gap.
+constexpr int iconRoom = staple::HeroControl::topIcon + staple::HeroControl::topIconsGap;
+
+bool isAutoRelease (const CompactSlotControl& control) { return *control.parameterId == parameters::autoReleaseId; }
 } // namespace
 
 CompactSlot::CompactSlot (const juce::String& name, PluginProcessor& p)
@@ -42,7 +49,13 @@ CompactSlot::CompactSlot (const juce::String& name, PluginProcessor& p)
     primaryKnob.setExplicitFocusOrder (1);
     companionKnob.setExplicitFocusOrder (2);
     companionToggle.setExplicitFocusOrder (2);
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &primaryKnob, &primaryLabel, &companionKnob, &companionLabel, &companionToggle })
+    // Above the primary, but after it for Tab, as the Companion it is.
+    autoIcon.setExplicitFocusOrder (2);
+    autoIcon.setClickingTogglesState (true);
+    autoIcon.setLitColour (staple::tokens::colour::text1);
+    autoIcon.setIconSize (13.0f);
+    staple::setHelp (autoIcon, "Release follows the music", "Auto Release");
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &primaryKnob, &primaryLabel, &companionKnob, &companionLabel, &companionToggle, &autoIcon })
         addChildComponent (*c);
     primaryKnob.setVisible (true);
     primaryLabel.setVisible (true);
@@ -80,8 +93,14 @@ void CompactSlot::show (const CompactSlotRow& row, bool crossfading)
     primaryLabel.setText (row.primary.text, juce::dontSendNotification);
 
     auto& companionParameter = parameter (row.companion);
-    const bool toggle = isOnOff (companionParameter);
-    if (toggle)
+    const bool icon = isAutoRelease (row.companion);
+    const bool toggle = ! icon && isOnOff (companionParameter);
+    if (icon)
+    {
+        autoIcon.setTitle (companionParameter.getName (100));
+        companionToggleAttachment = std::make_unique<juce::ButtonParameterAttachment> (companionParameter, autoIcon);
+    }
+    else if (toggle)
     {
         companionToggle.setButtonText (row.companion.text);
         companionToggle.setTitle (companionParameter.getName (100));
@@ -94,9 +113,10 @@ void CompactSlot::show (const CompactSlotRow& row, bool crossfading)
         controls::describe (companionKnob, companionParameter);
         companionLabel.setText (row.companion.text, juce::dontSendNotification);
     }
+    autoIcon.setVisible (icon);
     companionToggle.setVisible (toggle);
-    companionKnob.setVisible (! toggle);
-    companionLabel.setVisible (! toggle);
+    companionKnob.setVisible (! toggle && ! icon);
+    companionLabel.setVisible (! toggle && ! icon);
     resized();
 
     // A screen reader keeps the handlers it holds, so it is told their names and values changed: one reading a control
@@ -136,6 +156,8 @@ void CompactSlot::paintOverChildren (juce::Graphics& g)
 
 juce::Component& CompactSlot::companion()
 {
+    if (autoIcon.isVisible())
+        return autoIcon;
     if (companionToggle.isVisible())
         return companionToggle;
     return companionKnob;
@@ -156,12 +178,14 @@ int CompactSlot::idealWidth()
 
 int CompactSlot::idealHeight()
 {
-    return knobWithLabel (knobSize::large) + layout::gap + std::max (knobWithLabel (knobSize::small), ControlSection::toggleHeight);
+    return iconRoom + knobWithLabel (knobSize::large) + layout::gap + std::max (knobWithLabel (knobSize::small), ControlSection::toggleHeight);
 }
 
 void CompactSlot::resized()
 {
     auto area = getLocalBounds();
+    const auto top = area.removeFromTop (iconRoom);
+    autoIcon.setBounds (juce::Rectangle<int> (staple::HeroControl::topIcon, staple::HeroControl::topIcon).withCentre ({ top.getCentreX(), top.getY() + staple::HeroControl::topIcon / 2 }));
     place (primaryKnob, primaryLabel, area.removeFromTop (knobWithLabel (knobSize::large)));
     area.removeFromTop (layout::gap);
     place (companionKnob, companionLabel, area);
@@ -177,6 +201,9 @@ CompactView::CompactView (PluginProcessor& p, LevelHistory& history)
       compressor ("Compressor", p), gainReduction (makeGainReductionMeter (history))
 {
     setName ("Compact View");
+    // Behind the row; a screen reader passes it.
+    slab.setAccessible (false);
+    addAndMakeVisible (slab);
     hero.emplace (addCompKnob (compressor, p, compAttachment, ControlSection::Place::ownColumn, knobSize::hero), p, history);
 
     int order = 0;
@@ -209,17 +236,18 @@ void CompactView::followStyle()
 
 void CompactView::resized()
 {
-    auto row = getLocalBounds();
-    gainReduction.setBounds (row.removeFromRight (layout::meterWidth));
-    row.removeFromRight (layout::gap);
-    // Three equal columns, each part centred in its own and down the body.
-    const int column = row.getWidth() / 3;
-    const auto centreIn = [this] (juce::Component& part, juce::Rectangle<int> area, int width, int height) {
-        part.setBounds (juce::Rectangle<int> (width, height).withCentre ({ area.getCentreX(), getHeight() / 2 }));
+    // The suite's Compact row: three columns on the slab, the meter at the right.
+    const int rowHeight = std::max (CompactSlot::idealHeight(), compressor.idealHeight());
+    const auto row = staple::compactRow::layOut (getLocalBounds(), 3, rowHeight, layout::meterWidth);
+    gainReduction.setBounds (row.meters);
+    slab.setBounds (row.slab);
+    // Each part centred on its column, across and down; Comp's section may run a few px into the gaps either side.
+    const auto centreIn = [] (juce::Component& part, juce::Rectangle<int> column, int width, int height) {
+        part.setBounds (juce::Rectangle<int> (width, height).withCentre (column.getCentre()));
     };
-    centreIn (*slots[0], row.removeFromLeft (column), CompactSlot::idealWidth(), CompactSlot::idealHeight());
-    centreIn (compressor, row.removeFromLeft (column), compressor.idealWidth(), compressor.idealHeight());
-    centreIn (*slots[1], row, CompactSlot::idealWidth(), CompactSlot::idealHeight());
+    centreIn (*slots[0], row.controls[0], CompactSlot::idealWidth(), CompactSlot::idealHeight());
+    centreIn (compressor, row.controls[1], compressor.idealWidth(), compressor.idealHeight());
+    centreIn (*slots[1], row.controls[2], CompactSlot::idealWidth(), CompactSlot::idealHeight());
 }
 
 } // namespace comp1

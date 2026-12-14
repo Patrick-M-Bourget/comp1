@@ -9,6 +9,9 @@
 #include "comp1/Style.h"
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/controls/ControlSlab.h"
+#include "plugkit/ui/staple/controls/HeroControl.h"
+#include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/controls/Knob.h"
 #include "plugkit/ui/staple/controls/Tween.h"
 
@@ -72,7 +75,9 @@ static_assert (
 static_assert (std::size (compactSlots) == styleCount, "compactSlots has a row for every Style");
 
 // A Compact Slot: a primary knob at the kit's large size with its label under it, and its Companion under that, a
-// toggle or a knob at the kit's small size with its label. It keeps its controls and rebinds them (show): a Style
+// toggle or a knob at the kit's small size with its label. Auto Release, Release's own switch, is instead an icon
+// above the primary (Icon::automatic, as on the Expanded View's Release; the suite's rule, Pat, Dec 14: toggles like
+// Auto or Sync are icons above their knob), in room every slot keeps above its primary, so nothing moves. It keeps its controls and rebinds them (show): a Style
 // change attaches them to another row's parameters, titles them with those parameters' names and shows the
 // Companion's kind, writing nothing. Its size is the same for every row (idealWidth, idealHeight), and so is where
 // each control sits in it. Tab walks the primary, then the Companion.
@@ -116,6 +121,7 @@ private:
     staple::Knob primaryKnob, companionKnob;
     juce::Label primaryLabel, companionLabel;
     juce::ToggleButton companionToggle;
+    staple::IconButton autoIcon { "Auto Release", staple::Icon::automatic };
     std::unique_ptr<juce::SliderParameterAttachment> primaryAttachment, companionKnobAttachment;
     std::unique_ptr<juce::ButtonParameterAttachment> companionToggleAttachment;
     // The slot as it looked before the rebinding, drawn at 1 - the crossfade's progress until it ends.
@@ -138,9 +144,10 @@ private:
 // - The Gain Reduction meter: the compressor's, on the editor's level history, as tall as the body, and no stop for Tab;
 //   a screen reader reaches it last.
 //
-// The meter is at the body's right edge, and the room left of it is three equal columns, slot A, Comp and slot B each
-// centred in its own and centred down the body. Nothing's place depends on the Style, so a Style change moves nothing;
-// a larger window spreads the row out and makes the meter taller. Both views' controls attach to the same host
+// The suite's Compact standard (staple::compactRow, as limiter1's Compact view): the meter at the body's right edge, as
+// tall as the body, and slot A, Comp and slot B in the row's columns on the floating bell slab (staple::ControlSlab),
+// centred in the room the meter leaves, each centred down its column. Nothing's place depends on the Style, so a Style
+// change moves nothing; a larger window moves the slab to its new centre and makes the meter taller. Both views' controls attach to the same host
 // parameters, so an edit in one shows in the other.
 class CompactView final : public juce::Component
 {
@@ -149,6 +156,8 @@ public:
     ~CompactView() override;
 
     GainReductionMeter& gainReductionMeter() { return gainReduction; }
+    // The slab the row sits on, behind it.
+    staple::ControlSlab& controlSlab() { return slab; }
     // Compact Slot A (0) or B (1).
     CompactSlot& compactSlot (std::size_t index) { return *slots[index]; }
     HeroComp& heroComp() { return *hero; }
@@ -164,6 +173,7 @@ private:
     void followStyle();
 
     PluginProcessor& processor;
+    staple::ControlSlab slab;
     std::array<std::unique_ptr<CompactSlot>, 2> slots;
     ControlSection compressor;
     GainReductionMeter gainReduction;
