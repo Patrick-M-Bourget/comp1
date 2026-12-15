@@ -14,21 +14,25 @@ concurrency:
 # Each step runs one stage of plugkit's check harness (plugkit's README.md, "A plugin's CI"), at the tag
 # plugkit.conf pins, so a local run of the harness checks what CI checks. The job names are the ones
 # plugkit's merge-on-green.sh waits for.
-# macOS runs on the agent Mac, a self-hosted runner (plugkit's README.md, "A plugin's CI"): GitHub's Actions budget
-# for this private repository doesn't stretch to its macOS minutes. Windows runs on GitHub's runners, on main only, so
-# a pull request has the macOS job alone, which plugkit.conf's CI_JOBS tells merge-on-green.sh to require.
+# macOS runs on GitHub's macOS runners, free since the repository went public, so pull requests no longer queue for
+# the agent Mac and plugin validation never meets the test builds installed there. The agent Mac's self-hosted runners
+# stay registered as a fallback: set the repository variable MACOS_RUNNER to self-hosted to send the macOS job there
+# (a fork's pull request still runs on GitHub's runners). Windows runs on main only, so a pull request has the macOS
+# job alone, which plugkit.conf's CI_JOBS tells merge-on-green.sh to require.
 jobs:
   build:
     # Draft pull requests skip CI (Pat, 2026-12-11): the loop's drafts are reviewed before they are marked ready.
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.name == 'Windows x64' && 'windows-latest'
+      || (matrix.name == 'macOS Universal' && vars.MACOS_RUNNER == 'self-hosted' && !github.event.pull_request.head.repo.fork) && fromJSON('["self-hosted","macOS","ARM64"]')
+      || 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(github.event_name == 'push'
-          && '[{"name":"macOS Universal","os":["self-hosted","macOS","ARM64"]},{"name":"Windows x64","os":"windows-latest"}]'
-          || '[{"name":"macOS Universal","os":["self-hosted","macOS","ARM64"]}]') }}
+          && '[{"name":"macOS Universal"},{"name":"Windows x64"}]'
+          || '[{"name":"macOS Universal"}]') }}
     defaults:
       run:
         shell: bash
@@ -37,7 +41,7 @@ jobs:
       # On GitHub's runners sccache caches compiled objects in the GitHub Actions cache, so unchanged JUCE modules
       # and sources aren't compiled again; on the agent Mac it keeps them in its own cache folder, between jobs.
       # Universal macOS objects (two -arch flags) are cached too.
-      SCCACHE_GHA_ENABLED: ${{ matrix.name == 'Windows x64' && 'true' || 'false' }}
+      SCCACHE_GHA_ENABLED: ${{ (matrix.name == 'macOS Universal' && vars.MACOS_RUNNER == 'self-hosted' && !github.event.pull_request.head.repo.fork) && 'false' || 'true' }}
       SCCACHE_CACHE_MULTIARCH: "1"
       CMAKE_C_COMPILER_LAUNCHER: sccache
       CMAKE_CXX_COMPILER_LAUNCHER: sccache
@@ -47,7 +51,6 @@ jobs:
 
       # The dependencies are fetched outside the checkout on the agent Mac, where they stay between jobs
       # (actions/checkout cleans the checkout), and into .deps on GitHub's runners, which the cache below restores.
-      # The agent Mac has Ninja already.
       - name: Dependencies folder
         run: |
           if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
@@ -55,6 +58,11 @@ jobs:
           else
             echo "FETCHCONTENT_BASE_DIR=${{ github.workspace }}/.deps" >> "$GITHUB_ENV"
           fi
+
+      # The agent Mac has Ninja already; GitHub's macOS runners don't.
+      - name: Install Ninja
+        if: runner.os == 'macOS' && runner.environment == 'github-hosted'
+        run: brew install ninja
 
       # Puts cl and Visual Studio's Ninja on the PATH, so the harness builds with Ninja.
       - name: MSVC developer environment
@@ -127,8 +135,8 @@ jobs:
 
       - name: CPU budget
         timeout-minutes: 3
-        # The agent Mac may be busy with other work, which the stage then doesn't measure (exit 3): a warning, not
-        # a failure.
+        # The runner may be busy with other work, which the stage then doesn't measure (exit 3): a warning, not a
+        # failure.
         run: |
           "$PLUGKIT/scripts/check.sh" cpu || {
             status=$?

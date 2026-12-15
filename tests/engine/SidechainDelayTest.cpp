@@ -23,6 +23,10 @@ static std::vector<std::vector<float>> rampChannels (int firstAbsoluteIndex, int
     return channels;
 }
 
+// In an anonymous namespace: other test files define a Piece of their own, and two inline constructors of one name
+// let the linker keep either (an ODR violation that crashed this file's tests on GitHub's macOS runners).
+namespace
+{
 struct Piece
 {
     std::vector<const float*> pointers;
@@ -35,6 +39,7 @@ struct Piece
         block = { pointers.data(), static_cast<int> (pointers.size()), numSamples };
     }
 };
+} // namespace
 
 TEST_CASE ("Sidechain Delay returns the Zero Latency piece's own pointer")
 {
