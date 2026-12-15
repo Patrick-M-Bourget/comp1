@@ -144,12 +144,15 @@ jobs:
             [ "$status" = 3 ]
           }
 
+      # ThreadSanitizer and plugin validation are the slowest macOS steps, and macOS runners are the scarce ones, so a
+      # pull request leaves them out (as eq1 does) and they run on main after the merge.
       - name: Engine tests under ThreadSanitizer
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && github.event_name == 'push'
         timeout-minutes: 25
         run: '"$PLUGKIT/scripts/check.sh" tsan'
 
       - name: Validate plugins (pluginval, auval, clap-validator, Sidechain routing, AAX and Standalone built)
+        if: runner.os == 'Windows' || github.event_name == 'push'
         timeout-minutes: 8
         run: '"$PLUGKIT/scripts/check.sh" validate'
 
