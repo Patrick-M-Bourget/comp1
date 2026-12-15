@@ -194,31 +194,18 @@ const std::vector<FactoryPresetInfo>& factoryPresetInfo()
 }
 
 // The Factory Presets the plugin bundles (presets/factory), each named by its file's name without the extension, in
-// factoryPresetInfo()'s order and with its group and Try note. The names are UTF-8, as they hold an en dash
-// ("Vocals \u2013 One-Knob Lead"). A file the table leaves out comes last, in no group.
+// factoryPresetInfo()'s order and with its group and Try note (plugkit's PresetLibrary::bundledFactoryPresets). The
+// names are UTF-8, as they hold an en dash ("Vocals \u2013 One-Knob Lead"). A file the table leaves out comes last, in
+// no group.
 std::vector<plugkit::ui::PresetLibrary::FactoryPresetData> factoryPresets (const juce::String& fileExtension)
 {
-    std::vector<plugkit::ui::PresetLibrary::FactoryPresetData> files;
-    for (int i = 0; i < FactoryPresets::namedResourceListSize; ++i)
-    {
-        int size = 0;
-        const auto* data = FactoryPresets::getNamedResource (FactoryPresets::namedResourceList[i], size);
-        files.push_back ({ juce::String::fromUTF8 (FactoryPresets::originalFilenames[i]).upToLastOccurrenceOf (fileExtension, false, false),
-                           data,
-                           size });
-    }
-    std::vector<plugkit::ui::PresetLibrary::FactoryPresetData> presets;
+    std::vector<plugkit::ui::PresetLibrary::FactoryPresetInfo> table;
     for (const auto& [name, group, hint] : factoryPresetInfo())
-    {
-        const auto file = std::find_if (files.begin(), files.end(), [n = juce::String::fromUTF8 (name)] (const auto& f) { return f.name == n; });
-        jassert (file != files.end());
-        if (file == files.end())
-            continue;
-        presets.push_back ({ file->name, file->data, file->size, juce::String::fromUTF8 (group), juce::String::fromUTF8 (hint) });
-        files.erase (file);
-    }
-    presets.insert (presets.end(), files.begin(), files.end());
-    return presets;
+        table.push_back ({ group, name, hint, name });
+    return plugkit::ui::PresetLibrary::bundledFactoryPresets (
+        { FactoryPresets::namedResourceListSize, FactoryPresets::namedResourceList, FactoryPresets::originalFilenames, FactoryPresets::getNamedResource },
+        fileExtension,
+        table);
 }
 
 plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::File presetFolder)

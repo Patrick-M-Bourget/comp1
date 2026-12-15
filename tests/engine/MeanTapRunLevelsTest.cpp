@@ -9,8 +9,8 @@
 
 using namespace comp1;
 
-// The tests feed RunLevels samples, Detection Levels and gains by hand, and MeanTap a 4-channel piece whose mean is
-// exact in float, then a piece with no channels.
+// The tests feed RunLevels samples, Detection Levels and gains by hand. MeanTap is plugkit's, tested there
+// (tests/TapRingTest.cpp).
 
 TEST_CASE ("RunLevels' record holds the run's peaks, loudest Detection Level and most Gain Reductions, exactly none at unity, and take() starts afresh")
 {
@@ -54,35 +54,4 @@ TEST_CASE ("RunLevels' record holds the run's peaks, loudest Detection Level and
     CHECK (second.gainReductionDb == fresh.gainReductionDb);
     CHECK (second.gateGainReductionDb == fresh.gateGainReductionDb);
     CHECK (second.limiterGainReductionDb == fresh.limiterGainReductionDb);
-}
-
-TEST_CASE ("MeanTap pushes the mean of a piece's channels, and silence for a piece with no channels")
-{
-    MeanTap tap;
-    tap.prepare (48000.0, 16);
-
-    constexpr int numSamples = 4;
-    const float ch0[] = { 1.0f, 2.0f, 3.0f, -4.0f };
-    const float ch1[] = { 3.0f, 2.0f, -3.0f, 0.0f };
-    const float ch2[] = { 0.0f, 4.0f, 0.0f, 0.0f };
-    const float ch3[] = { 4.0f, 0.0f, 0.0f, -4.0f };
-    const float* channels[] = { ch0, ch1, ch2, ch3 };
-    const ConstAudioBlock piece { .channels = channels, .numChannels = 4, .numSamples = numSamples };
-
-    tap.push (piece);
-
-    std::vector<float> destination (16, 0.0f);
-    const int returned = tap.pop (destination.data(), 16);
-    CHECK (returned == 4);
-    CHECK (std::vector<float> (destination.begin(), destination.begin() + returned) == std::vector<float> { 2.0f, 2.0f, 0.0f, -2.0f });
-
-    const ConstAudioBlock silent { .channels = nullptr, .numChannels = 0, .numSamples = 5 };
-    tap.push (silent);
-    const int silentReturned = tap.pop (destination.data(), 16);
-    CHECK (silentReturned == 5);
-    CHECK (std::vector<float> (destination.begin(), destination.begin() + silentReturned) == std::vector<float> { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f });
-
-    tap.push (piece);
-    tap.skip();
-    CHECK (tap.pop (destination.data(), 16) == 0);
 }
