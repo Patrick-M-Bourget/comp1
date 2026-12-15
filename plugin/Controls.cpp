@@ -151,7 +151,7 @@ void ControlSection::addSelfPlaced (juce::Component& control)
 staple::ParameterRing& ControlSection::addRing (KnobControl& control, const juce::String& parameterId, const juce::String& hint)
 {
     auto ring = std::make_unique<staple::ParameterRing> (control.knob, parameter (parameterId));
-    staple::setHelp (*ring, hint, ring->getTitle());
+    staple::setHelp (*ring, hint.isNotEmpty() ? hint : parameters::helpOf (parameterId), ring->getTitle());
     auto& added = *ring;
     control.ring = &added;
     control.ringed = true;
@@ -172,6 +172,9 @@ ControlSection::KnobControl& ControlSection::addKnob (const juce::String& parame
     if (place == Place::ownColumn || columns.empty() || columns.back().knob != nullptr)
         columns.emplace_back();
     columns.back().knob = &control;
+    // Its parameter's line in the help strip; a hint given later (useReadouts) replaces it.
+    control.hint = parameters::helpOf (parameterId);
+    staple::setHelp (control.knob, control.hint);
     control.knob.setExplicitFocusOrder (++focusOrder);
     addAndMakeVisible (control.knob);
     addAndMakeVisible (control.label);
@@ -186,6 +189,7 @@ juce::ToggleButton& ControlSection::addToggle (const juce::String& parameterId, 
     others.push_back (std::move (owned));
     toggle.setTitle (p.getName (100));
     toggle.setTooltip (p.getName (100));
+    staple::setHelp (toggle, parameters::helpOf (parameterId), p.getName (100));
     if (attached)
         buttonAttachments.push_back (std::make_unique<juce::ButtonParameterAttachment> (p, toggle));
     addControl (toggle, staple::LookAndFeel::idealToggleWidth (text), toggleHeight, newColumn);
@@ -199,6 +203,7 @@ staple::PillButton& ControlSection::addPill (const juce::String& parameterId, co
     auto& pill = *owned;
     others.push_back (std::move (owned));
     pill.setTitle (p.getName (100));
+    staple::setHelp (pill, parameters::helpOf (parameterId), p.getName (100));
     pill.setTooltip (p.getName (100));
     pill.setClickingTogglesState (true);
     if (attached)
@@ -215,6 +220,7 @@ staple::IconButton& ControlSection::addPower (const juce::String& parameterId, b
     others.push_back (std::move (owned));
     power.setTitle (p.getName (100));
     power.setTooltip (p.getName (100) + ": on or off");
+    staple::setHelp (power, parameters::helpOf (parameterId), p.getName (100));
     power.setLitColour (staple::tokens::colour::curveMain);
     power.setClickingTogglesState (true);
     buttonAttachments.push_back (std::make_unique<juce::ButtonParameterAttachment> (p, power));
@@ -231,6 +237,7 @@ juce::ComboBox& ControlSection::addChoice (const juce::String& parameterId, int 
     box.addItemList (p.getAllValueStrings(), 1);
     box.setTitle (p.getName (100));
     box.setTooltip (p.getName (100));
+    staple::setHelp (box, parameters::helpOf (parameterId), p.getName (100));
     choiceAttachments.push_back (std::make_unique<juce::ComboBoxParameterAttachment> (p, box));
     addControl (box, width, choiceHeight, newColumn);
     return box;
@@ -254,6 +261,7 @@ staple::EdgeSelector& ControlSection::addEdgeSelector (const juce::String& param
     }
     selector.setTitle (p.getName (100));
     selector.setTooltip (p.getName (100));
+    staple::setHelp (selector, parameters::helpOf (parameterId), p.getName (100));
     choiceAttachments.push_back (std::make_unique<juce::ComboBoxParameterAttachment> (p, selector));
     addControl (selector, edgeSelectorWidth, edgeSelectorHeight, newColumn);
     return selector;
@@ -271,7 +279,8 @@ void ControlSection::useReadouts()
         control->label.setVisible (false);
         auto* c = control.get();
         control->knob.spokenValue = [this, c] (double plain) { return wordsOf (*c, plain).value; };
-        staple::setHelp (control->knob, control->hint);
+        if (control->hint.isNotEmpty())
+            staple::setHelp (control->knob, control->hint);
     }
     shownLiveness = livenessNow();
     resized();

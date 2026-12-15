@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <stdexcept>
 
 namespace comp1::parameters
@@ -120,6 +121,53 @@ juce::RangedAudioParameter& parameterOf (juce::AudioProcessorValueTreeState& par
         return *parameter;
     jassertfalse;
     throw std::invalid_argument ("No host parameter has the ID " + id.toStdString());
+}
+
+juce::String helpOf (const juce::String& id)
+{
+    static const std::map<juce::String, juce::String> lines {
+        { styleId, "The compressor's character: Clean, VCA, FET, Opto, Vocal, Instrument, Bus or Drums. Picking one sets its controls to suit." },
+        { detectionSourceId, "What the detector listens to: the track itself, or a sidechain from your DAW." },
+        { detectionHighPassOnId, "Turns the detector's high-pass on or off, so bass pushes it less." },
+        { detectionHighPassFrequencyId, "Below this the detector hears less; turn up so bass pumps it less." },
+        { detectionHighPassSlopeId, "How steeply the detector's high-pass cuts; higher is steeper." },
+        { detectionLowPassOnId, "Turns the detector's low-pass on or off, so bright hits push it less." },
+        { detectionLowPassFrequencyId, "Above this the detector hears less; turn down so bright hits push it less." },
+        { detectionLowPassSlopeId, "How steeply the detector's low-pass cuts; higher is steeper." },
+        { detectionBandOnId, "Turns the detector's own EQ band on or off, to make it react more or less to one range." },
+        { detectionBandShapeId, "The detector band's shape: Bell, Low Shelf or High Shelf." },
+        { detectionBandFrequencyId, "Where the detector's band sits." },
+        { detectionBandGainId, "Boost to make it react more to that range; cut to make it react less." },
+        { detectionBandQId, "How narrow the detector's band is; higher is narrower." },
+        { stereoPlacementId, "What it compresses: both sides, only the Mid (the centre), or only the Side." },
+        { stereoLinkId, "How much the two sides share one detector; up holds the stereo image, down lets each side move alone." },
+        { gateId, "Turns the Gate on or off: it turns down the quiet parts between notes." },
+        { gateThresholdId, "Sound below this is turned down; turn up to gate more." },
+        { gateRangeId, "How far the Gate turns sound down; more is quieter." },
+        { gateAttackId, "How fast the Gate opens; longer softens the start of notes." },
+        { gateReleaseId, "How fast the Gate closes; longer lets tails ring." },
+        { gateHoldId, "How long the Gate stays open before it starts closing." },
+        { gatePositionId, "Whether the Gate comes before (Pre) or after (Post) the compressor." },
+        { compId, "How much it squeezes; up compresses harder. While Comp Follow is on it sets Threshold and Ratio." },
+        { compFollowId, "While lit, Comp sets Threshold and Ratio for you; touching either turns it off." },
+        { thresholdId, "The level where it starts to squeeze; drag down to compress more of the signal." },
+        { ratioId, juce::String::fromUTF8 ("How hard it squeezes above Threshold; higher is firmer, \xe2\x88\x9e:1 limits.") },
+        { kneeId, "How gently it starts: a softer knee eases in around Threshold." },
+        { attackId, "How fast it grabs; shorter catches more of each hit's front." },
+        { releaseId, "How fast it lets go; longer is smoother, shorter is punchier." },
+        { autoReleaseId, "While lit, Release follows the music." },
+        { holdId, "How long it holds the squeeze before Release begins." },
+        { rangeId, "The most it will turn down; more lets it take more." },
+        { colourId, "The Style's own distortion, which grows as it squeezes; up adds more." },
+        { saturationId, "Turns Saturation on or off." },
+        { driveId, "How hard it saturates; up adds more distortion." },
+        { saturationPositionId, "Whether Saturation comes before or after the compressor." },
+        { processingModeId, "Zero Latency, or High Quality with Lookahead and Oversampling, which add latency." },
+        { lookaheadId, "How early it sees peaks coming, so it catches them cleanly; adds latency." },
+        { oversamplingId, "Runs the distortion at a higher rate for less aliasing; higher costs more CPU." },
+    };
+    const auto found = lines.find (id);
+    return found != lines.end() ? found->second : juce::String();
 }
 
 bool inHighQuality (juce::AudioProcessorValueTreeState& parameters)

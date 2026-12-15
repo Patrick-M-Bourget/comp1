@@ -121,7 +121,8 @@ public:
     // A knob of diameter, attached unless attached is false.
     KnobControl& addKnob (const juce::String& parameterId, float diameter, const juce::String& label, Place place = Place::ownColumn, bool attached = true);
     // A second parameter on control's ring (staple::ParameterRing, the suite's multi-function knob: Pat, Dec 14), next
-    // after the knob in Tab's order and enabled with the section's controls.
+    // after the knob in Tab's order and enabled with the section's controls. Its help line is hint, or its parameter's
+    // (parameters::helpOf) where hint is empty; addKnob, addToggle, addPower, addChoice and the rest give theirs too.
     staple::ParameterRing& addRing (KnobControl& control, const juce::String& parameterId, const juce::String& hint);
     // An on/off parameter's toggle, labelled text, stacked in the column being filled, or starting a new one.
     juce::ToggleButton& addToggle (const juce::String& parameterId, const juce::String& text, bool newColumn, bool attached = true);

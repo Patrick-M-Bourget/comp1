@@ -67,6 +67,11 @@ inline const juce::String globalBypassId { "global_bypass" };
 // as the signal meets them; then the whole plugin's, Processing Mode, Lookahead, Oversampling and Global Bypass.
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
+// What the control for the host parameter with ID id does, in a line, for the help strip (staple::setHelp): what it
+// does and what turning it up does. Empty for an ID with none (Global Bypass and the Output popover's, which plugkit's
+// controls explain themselves).
+juce::String helpOf (const juce::String& id);
+
 // The host parameter whose ID is id, one of those above: what every control and display that edits or reads one
 // looks it up through.
 juce::RangedAudioParameter& parameterOf (juce::AudioProcessorValueTreeState& parameters, const juce::String& id);

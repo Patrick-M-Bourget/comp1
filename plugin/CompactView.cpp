@@ -54,7 +54,7 @@ CompactSlot::CompactSlot (const juce::String& name, PluginProcessor& p)
     autoIcon.setClickingTogglesState (true);
     autoIcon.setLitColour (staple::tokens::colour::text1);
     autoIcon.setIconSize (13.0f);
-    staple::setHelp (autoIcon, "Release follows the music", "Auto Release");
+    staple::setHelp (autoIcon, parameters::helpOf (parameters::autoReleaseId), "Auto Release");
     for (juce::Component* c : std::initializer_list<juce::Component*> { &primaryKnob, &primaryLabel, &companionKnob, &companionLabel, &companionToggle, &autoIcon })
         addChildComponent (*c);
     primaryKnob.setVisible (true);
@@ -90,6 +90,7 @@ void CompactSlot::show (const CompactSlotRow& row, bool crossfading)
     auto& primaryParameter = parameter (row.primary);
     primaryAttachment = std::make_unique<juce::SliderParameterAttachment> (primaryParameter, primaryKnob);
     controls::describe (primaryKnob, primaryParameter);
+    staple::setHelp (primaryKnob, parameters::helpOf (*row.primary.parameterId));
     primaryLabel.setText (row.primary.text, juce::dontSendNotification);
 
     auto& companionParameter = parameter (row.companion);
@@ -105,17 +106,22 @@ void CompactSlot::show (const CompactSlotRow& row, bool crossfading)
         companionToggle.setButtonText (row.companion.text);
         companionToggle.setTitle (companionParameter.getName (100));
         companionToggle.setTooltip (companionParameter.getName (100));
+        staple::setHelp (companionToggle, parameters::helpOf (*row.companion.parameterId), companionParameter.getName (100));
         companionToggleAttachment = std::make_unique<juce::ButtonParameterAttachment> (companionParameter, companionToggle);
     }
     else
     {
         companionKnobAttachment = std::make_unique<juce::SliderParameterAttachment> (companionParameter, companionKnob);
         controls::describe (companionKnob, companionParameter);
+        staple::setHelp (companionKnob, parameters::helpOf (*row.companion.parameterId));
         companionLabel.setText (row.companion.text, juce::dontSendNotification);
     }
     autoIcon.setVisible (icon);
     companionToggle.setVisible (toggle);
     companionKnob.setVisible (! toggle && ! icon);
+    // The parts this row doesn't use have no parameter, so no line.
+    staple::setNeedsNoHelp (companionToggle, ! toggle);
+    staple::setNeedsNoHelp (companionKnob, toggle || icon);
     companionLabel.setVisible (! toggle && ! icon);
     resized();
 

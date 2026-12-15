@@ -43,7 +43,7 @@ CompressorPanel::CompressorPanel (PluginProcessor& p, LevelHistory& h)
     // Knee on Ratio's ring (Pat, Dec 14), in the panel's one-knob layout; next after Ratio in Tab's order.
     slideOut.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
     kneeRing = std::make_unique<staple::ParameterRing> (ratio(), parameter (parameters::kneeId));
-    staple::setHelp (*kneeRing, "How gently it starts: a soft knee eases in around Threshold", "Knee");
+    staple::setHelp (*kneeRing, parameters::helpOf (parameters::kneeId), "Knee");
     slideOut.addRing (*kneeRing);
     slideOut.setAccentColour (colour::curveMain);
 
@@ -91,6 +91,12 @@ CompressorPanel::CompressorPanel (PluginProcessor& p, LevelHistory& h)
         tick (0.0);
     };
 
+    // What each says in the help strip: its parameter's line.
+    staple::setHelp (fader, parameters::helpOf (parameters::thresholdId), "Threshold");
+    staple::setHelp (ratio(), parameters::helpOf (parameters::ratioId), "Ratio");
+    staple::setHelp (source, parameters::helpOf (parameters::detectionSourceId), "Detection Source");
+    staple::setHelp (audition, "Hold to hear what the detector hears.", "Detection Audition");
+    staple::setHelp (follows, parameters::helpOf (parameters::compFollowId), "Comp Follow");
     slideOut.setIcons (&source, &audition);
     slideOut.setMiddle (&follows);
     tick (0.0);

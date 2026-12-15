@@ -3,6 +3,7 @@
 #include "Parameters.h"
 #include "ShownAutoGain.h"
 #include "comp1/Style.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <algorithm>
@@ -72,6 +73,9 @@ Footer::Footer (PluginProcessor& p, LevelHistory& history)
         addAndMakeVisible (*child);
         child->setExplicitFocusOrder (++order);
     }
+    staple::setHelp (style, parameters::helpOf (parameters::styleId), "Style");
+    staple::setHelp (saturationPosition, parameters::helpOf (parameters::saturationPositionId), "Saturation Position");
+    staple::setHelp (gatePosition, parameters::helpOf (parameters::gatePositionId), "Gate Position");
     showPartsFor (p.view());
 
     addChildComponent (dot);

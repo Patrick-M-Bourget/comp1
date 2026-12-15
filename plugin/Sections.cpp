@@ -5,6 +5,7 @@
 #include "plugkit/ui/Accessibility.h"
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/Fonts.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Icons.h"
 #include "plugkit/ui/staple/Tokens.h"
 
@@ -37,8 +38,7 @@ GateSection::GateSection (PluginProcessor& p) : ControlSection ("Gate", p), proc
     addPower (parameters::gateId, true);
     // Gate Range on Threshold's ring: where it closes, and how far.
     auto& threshold = addKnob (parameters::gateThresholdId, knobSize::medium, "Threshold", Place::underStack);
-    threshold.hint = "Quiet below this";
-    addRing (threshold, parameters::gateRangeId, "How quiet");
+    addRing (threshold, parameters::gateRangeId, {});
     useReadouts();
 }
 
@@ -51,15 +51,15 @@ ControlSection::KnobWords GateSection::wordsOf (const KnobControl& control, doub
 
 CompressorDetailSection::CompressorDetailSection (PluginProcessor& p) : ControlSection ("Compressor Detail", p)
 {
-    addKnob (parameters::rangeId, knobSize::small, "Range").hint = "Most it takes";
+    addKnob (parameters::rangeId, knobSize::small, "Range");
     useReadouts();
 }
 
 GateDetailSection::GateDetailSection (PluginProcessor& p) : ControlSection ("Gate Detail", p)
 {
-    addKnob (parameters::gateAttackId, knobSize::small, "Attack").hint = "How fast it opens";
-    addKnob (parameters::gateHoldId, knobSize::small, "Hold").hint = "Stays open";
-    addKnob (parameters::gateReleaseId, knobSize::small, "Release").hint = "How fast it shuts";
+    addKnob (parameters::gateAttackId, knobSize::small, "Attack");
+    addKnob (parameters::gateHoldId, knobSize::small, "Hold");
+    addKnob (parameters::gateReleaseId, knobSize::small, "Release");
     useReadouts();
 }
 
@@ -79,6 +79,7 @@ public:
     {
         setTitle ("Detection");
         setWantsKeyboardFocus (true);
+        staple::setHelp (*this, "Shows or hides the detector's settings: what it listens to, and its EQ.", "Detection");
     }
 
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override
@@ -126,6 +127,7 @@ DetectionSection::DetectionSection (PluginProcessor& p)
     audition.setLitColour (staple::tokens::colour::anSc);
     audition.setClickingTogglesState (false);
     audition.setWantsKeyboardFocus (true);
+    staple::setHelp (audition, "Hold to hear what the detector hears.", "Detection Audition");
     audition.onStateChange = [this] { auditionStateChanged(); };
     addSelfPlaced (audition);
 

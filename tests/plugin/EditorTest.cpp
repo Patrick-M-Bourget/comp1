@@ -1,5 +1,6 @@
 #include "EditorHost.h"
 #include "plugkit/ui/HeaderBar.h"
+#include "plugkit/ui/staple/Help.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -153,4 +154,11 @@ TEST_CASE ("The header's Undo, Redo, A/B Compare, Copy, Preset arrows and Preset
     auto* list = harness::findChild<juce::ListBox> (browser);
     REQUIRE (list != nullptr);
     CHECK (list->getListBoxModel()->getNumRows() == 2);
+}
+
+TEST_CASE ("Every control says what it does in the help strip, hidden panels' too")
+{
+    harness::OpenEditor<comp1::PluginProcessor> host;
+    INFO (staple::describeControlsWithoutHelp (*host.editor, true));
+    CHECK (staple::controlsWithoutHelp (*host.editor, true).empty());
 }

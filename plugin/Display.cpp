@@ -3,6 +3,7 @@
 #include "Parameters.h"
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/Fonts.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Painting.h"
 #include "plugkit/ui/staple/Tokens.h"
 
@@ -43,6 +44,10 @@ Display::Display (PluginProcessor& p, LevelHistory& history)
     // "Threshold".
     line.setTitle ("Threshold Line");
     line.setTooltip ("Threshold: drag the line up or down");
+    staple::setHelp (views, "Level shows the signal and what it takes; Curve, how it responds; Spectrum, what the detector hears.", "Display");
+    staple::setHelp (line, "Threshold: drag the line down to compress more of the signal.", "Threshold");
+    staple::setHelp (inset, "Drag the Threshold handle across and the Ratio handle up or down; Alt-drag for Knee.", "Transfer Curve");
+    staple::setHelp (timing, "Drag the Attack handle for how fast it grabs, the Release handle for how fast it lets go.", "Timing Response");
     lineAttachment.emplace (line, parameters::parameterOf (p.parameterState(), parameters::thresholdId), p.session().editHistory(),
                             [this] { processor.stopFollowingComp(); }, [this]() -> std::optional<double> {
                                 if (parameters::isOn (*processor.parameterState().getRawParameterValue (parameters::compFollowId)))
