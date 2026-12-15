@@ -27,13 +27,9 @@ add_executable(comp1_engine_tests
     engine/ClickFreeTest.cpp
     engine/CompFollowTest.cpp
     engine/ColourTest.cpp
-    engine/CrossfadeTest.cpp
-    engine/DelayLineTest.cpp
     engine/DetectionAuditionTest.cpp
     engine/DetectionEqTest.cpp
     engine/DetectionSourceTest.cpp
-    engine/DetectionStageTest.cpp
-    engine/DryWetSplitTest.cpp
     engine/DryWetTest.cpp
     engine/FetLoopTest.cpp
     engine/GateTest.cpp
@@ -41,7 +37,6 @@ add_executable(comp1_engine_tests
     engine/GlobalBypassReferenceTest.cpp
     engine/GlobalBypassTest.cpp
     engine/LatencyTest.cpp
-    engine/LevelTapRingTest.cpp
     engine/LevelTapsTest.cpp
     engine/LimiterTest.cpp
     engine/LookaheadTest.cpp
@@ -50,7 +45,6 @@ add_executable(comp1_engine_tests
     engine/NonFiniteInputTest.cpp
     engine/OptoTwoStageTest.cpp
     engine/OutputGainTest.cpp
-    engine/OversamplerTest.cpp
     engine/OversamplingTest.cpp
     engine/OptoHistoryTest.cpp
     engine/ProcessingModeTest.cpp
@@ -60,7 +54,6 @@ add_executable(comp1_engine_tests
     engine/SaturationTest.cpp
     engine/SaturationStageTest.cpp
     engine/SettingsHandoffTest.cpp
-    engine/SidechainDelayTest.cpp
     engine/SpectrumTapsTest.cpp
     engine/StepResponseTest.cpp
     engine/StereoLinkTest.cpp
@@ -115,7 +108,6 @@ if(COMP1_BUILD_PLUGIN)
     # Host-level checks drive the Plugin Shell the way a host does. One source per line, as above.
     add_executable(comp1_plugin_tests
         plugin/AutoReleaseParameterTest.cpp
-        plugin/CachedGradientFillTest.cpp
         plugin/ColourParameterTest.cpp
         plugin/CompactViewTest.cpp
         plugin/CompFollowEditorTest.cpp

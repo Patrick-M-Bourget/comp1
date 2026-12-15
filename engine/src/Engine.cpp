@@ -311,8 +311,8 @@ void Engine::prepare (double sampleRate, int, int numChannels)
     impl->outputLevelChannels.store (outputLevelChannels, std::memory_order_release);
     impl->runLevels = {};
     impl->levelHistory.prepare (sampleRate);
-    impl->inputTap.prepare (sampleRate, plugkit::runSamples);
-    impl->outputTap.prepare (sampleRate, plugkit::runSamples);
+    impl->inputTap.prepare (sampleRate);
+    impl->outputTap.prepare (sampleRate);
     impl->snapToSettings = true;
 }
 
