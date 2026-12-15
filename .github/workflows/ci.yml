@@ -17,7 +17,8 @@ concurrency:
 # macOS runs on GitHub's macOS runners, free since the repository went public, so pull requests no longer queue for
 # the agent Mac and plugin validation never meets the test builds installed there. The agent Mac's self-hosted runners
 # stay registered as a fallback: set the repository variable MACOS_RUNNER to self-hosted to send the macOS job there
-# (a fork's pull request still runs on GitHub's runners). Windows runs on main only, so a pull request has the macOS
+# (a fork's pull request still runs on GitHub's runners), or to self-hosted-pr to send only pull requests' macOS jobs there,
+# so they don't queue for GitHub's few macOS runners while main keeps validating on a clean GitHub Mac. Windows runs on main only, so a pull request has the macOS
 # job alone, which plugkit.conf's CI_JOBS tells merge-on-green.sh to require.
 jobs:
   build:
@@ -25,7 +26,7 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.name == 'Windows x64' && 'windows-latest'
-      || (matrix.name == 'macOS Universal' && vars.MACOS_RUNNER == 'self-hosted' && !github.event.pull_request.head.repo.fork) && fromJSON('["self-hosted","macOS","ARM64"]')
+      || (matrix.name == 'macOS Universal' && !github.event.pull_request.head.repo.fork && (vars.MACOS_RUNNER == 'self-hosted' || (vars.MACOS_RUNNER == 'self-hosted-pr' && github.event_name == 'pull_request'))) && fromJSON('["self-hosted","macOS","ARM64"]')
       || 'macos-latest' }}
     strategy:
       fail-fast: false
@@ -41,7 +42,7 @@ jobs:
       # On GitHub's runners sccache caches compiled objects in the GitHub Actions cache, so unchanged JUCE modules
       # and sources aren't compiled again; on the agent Mac it keeps them in its own cache folder, between jobs.
       # Universal macOS objects (two -arch flags) are cached too.
-      SCCACHE_GHA_ENABLED: ${{ (matrix.name == 'macOS Universal' && vars.MACOS_RUNNER == 'self-hosted' && !github.event.pull_request.head.repo.fork) && 'false' || 'true' }}
+      SCCACHE_GHA_ENABLED: ${{ (matrix.name == 'macOS Universal' && !github.event.pull_request.head.repo.fork && (vars.MACOS_RUNNER == 'self-hosted' || (vars.MACOS_RUNNER == 'self-hosted-pr' && github.event_name == 'pull_request'))) && 'false' || 'true' }}
       SCCACHE_CACHE_MULTIARCH: "1"
       CMAKE_C_COMPILER_LAUNCHER: sccache
       CMAKE_CXX_COMPILER_LAUNCHER: sccache
@@ -144,12 +145,15 @@ jobs:
             [ "$status" = 3 ]
           }
 
+      # ThreadSanitizer and plugin validation are the slowest macOS steps, and macOS runners are the scarce ones, so a
+      # pull request leaves them out (as eq1 does) and they run on main after the merge.
       - name: Engine tests under ThreadSanitizer
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && github.event_name == 'push'
         timeout-minutes: 25
         run: '"$PLUGKIT/scripts/check.sh" tsan'
 
       - name: Validate plugins (pluginval, auval, clap-validator, Sidechain routing, AAX and Standalone built)
+        if: runner.os == 'Windows' || github.event_name == 'push'
         timeout-minutes: 8
         run: '"$PLUGKIT/scripts/check.sh" validate'
 
