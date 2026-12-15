@@ -4,6 +4,7 @@
 #include "Sections.h"
 #include "comp1/Latency.h"
 #include "plugkit/ui/AssumedSampleRate.h"
+#include "plugkit/ui/staple/Help.h"
 
 #include <algorithm>
 
@@ -90,6 +91,8 @@ ProcessingModeSection::ProcessingModeSection (PluginProcessor& p)
     addSelfPlaced (processingMode);
     lookahead = &addKnob (parameters::lookaheadId, knobSize::medium, "Lookahead");
     addSelfPlaced (oversampling);
+    staple::setHelp (processingMode, parameters::helpOf (parameters::processingModeId), "Processing Mode");
+    staple::setHelp (oversampling, parameters::helpOf (parameters::oversamplingId), "Oversampling");
     chipWidth = std::max (processingMode.widestIdealWidth(), oversampling.widestIdealWidth());
 }
 

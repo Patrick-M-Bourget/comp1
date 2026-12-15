@@ -2,6 +2,7 @@
 
 #include "Controls.h"
 #include "Parameters.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <algorithm>
@@ -54,6 +55,10 @@ DetectionHandles::DetectionHandles (PluginProcessor& p)
         h = std::make_unique<staple::DragHandle> (static_cast<staple::DragHandle::Owner&> (*this), juce::String (nameOf (band)) + " handle", hitRadius,
                                                   band == Band::freeBand ? juce::MouseCursor::DraggingHandCursor
                                                                          : juce::MouseCursor::LeftRightResizeCursor);
+        staple::setHelp (*h, band == Band::freeBand ? "Drag to move the detector's band and set its Gain; scroll for Q."
+                             : band == Band::highPass ? "Drag right so the detector hears less bass, and pumps less."
+                                                      : "Drag left so the detector hears fewer highs, and bright hits push it less.",
+                         juce::String (nameOf (band)));
         addAndMakeVisible (*h);
     }
 }

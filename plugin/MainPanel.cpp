@@ -26,15 +26,15 @@ bool isOn (PluginProcessor& processor, const juce::String& id)
 MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
       processor (p),
-      comp ("Comp", "How much it squeezes", heroKnob),
-      attack ("Attack", "How fast it grabs", heroKnob),
-      release ("Release", "How fast it lets go", heroKnob),
+      comp ("Comp", parameters::helpOf (parameters::compId), heroKnob),
+      attack ("Attack", parameters::helpOf (parameters::attackId), heroKnob),
+      release ("Release", parameters::helpOf (parameters::releaseId), heroKnob),
       attackAttachment (parameter (parameters::attackId), attack.knob()),
       releaseAttachment (parameter (parameters::releaseId), release.knob()),
       autoReleaseAttachment (parameter (parameters::autoReleaseId), autoRelease),
       panel (std::make_unique<CompressorPanel> (p, history)),
       drive (parameter (parameters::driveId), "Drive", smallKnob,
-             [this] (double plain) { return controls::readoutValue (parameter (parameters::driveId), plain); }, "How hard it saturates"),
+             [this] (double plain) { return controls::readoutValue (parameter (parameters::driveId), plain); }, parameters::helpOf (parameters::driveId)),
       saturation (parameter (parameters::saturationId).getName (100), staple::Icon::power),
       saturationAttachment (parameter (parameters::saturationId), saturation)
 {
@@ -65,10 +65,10 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
     autoRelease.setLitColour (colours::text1);
     autoRelease.setIconSize (13.0f);
     autoRelease.setTitle (parameter (parameters::autoReleaseId).getName (100));
-    staple::setHelp (autoRelease, "Release follows the music", "Auto Release");
+    staple::setHelp (autoRelease, parameters::helpOf (parameters::autoReleaseId), "Auto Release");
     release.setTopIcons ({ &autoRelease });
     hold = std::make_unique<staple::ParameterRing> (release.knob(), parameter (parameters::holdId));
-    staple::setHelp (*hold, "Wait first: how long it holds before Release", "Hold");
+    staple::setHelp (*hold, parameters::helpOf (parameters::holdId), "Hold");
     release.addRing (*hold);
 
     // The Compressor's panel opens beside Comp; closing it lets go of Detection Audition.
@@ -89,12 +89,12 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
     drive.off = [this] { return ! isOn (processor, parameters::saturationId); };
     // Drive's ring is Colour.
     colour = std::make_unique<staple::ParameterRing> (drive.knob(), parameter (parameters::colourId));
-    staple::setHelp (*colour, "Its own grit", "Colour");
+    staple::setHelp (*colour, parameters::helpOf (parameters::colourId), "Colour");
     saturation.setTitle (parameter (parameters::saturationId).getName (100));
     saturation.setLitColour (colours::curveMain);
     saturation.setIconSize (13.0f);
     saturation.setClickingTogglesState (true);
-    staple::setHelp (saturation, "Turns Saturation on or off");
+    staple::setHelp (saturation, parameters::helpOf (parameters::saturationId));
 
     // Left to right, which is Tab's order too: the knobs with Comp's » after Comp and Release's Auto and Hold with it,
     // then Saturation's switch, Drive and Colour, its ring. Style is the footer's (Pat, Dec 13: mode choices go in the

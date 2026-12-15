@@ -1,7 +1,9 @@
 #include "EditorHost.h"
 #include "Playing.h"
 #include "comp1/Style.h"
+#include "plugkit/ui/HelpStrip.h"
 #include "plugkit/ui/UiScaleMenu.h"
+#include "plugkit/ui/staple/Help.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -480,4 +482,23 @@ TEST_CASE ("Layout snapshots: the Expanded View at its default and minimum sizes
     REQUIRE (host.expandedView().shownView() == comp1::View::compact);
     snapshot (host, "layout-compact");
     footerCloseUps ("compact");
+}
+
+TEST_CASE ("Snapshots: the help strip under the pointer on controls that gained or changed a line", "[.screens]")
+{
+    host::EditorHost host;
+    host.settleAnimations();
+    auto* strip = harness::findChild<plugkit::ui::HelpStrip> (*host.editor);
+    REQUIRE (strip != nullptr);
+    for (const auto* title : { "Comp", "Release", "Colour", "Threshold", "Display", "Style" })
+    {
+        // The showing control whose own line has that title, as the pointer over it shows.
+        auto* control = harness::findChild<juce::Component> (*host.editor, [title] (juce::Component& c) {
+            return c.isShowing() && staple::helpTextOf (c).isNotEmpty() && staple::helpAt (&c).title == title;
+        });
+        REQUIRE (control != nullptr);
+        strip->showHelpOf (control);
+        host.settle();
+        harness::writeSnapshot (*host.editor, juce::String ("help-") + juce::String (title).toLowerCase().replace (" ", "-"), {}, 2.0f);
+    }
 }
