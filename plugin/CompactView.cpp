@@ -90,6 +90,20 @@ void CompactSlot::show (const CompactSlotRow& row, bool crossfading)
     auto& primaryParameter = parameter (row.primary);
     primaryAttachment = std::make_unique<juce::SliderParameterAttachment> (primaryParameter, primaryKnob);
     controls::describe (primaryKnob, primaryParameter);
+    const auto iconFor = [] (const juce::String& id) -> std::optional<staple::Icon> {
+        using I = staple::Icon;
+        if (id == parameters::attackId) return I::attack;
+        if (id == parameters::releaseId) return I::release;
+        if (id == parameters::gateThresholdId) return I::duck;
+        if (id == parameters::detectionHighPassFrequencyId) return I::tone;
+        if (id == parameters::colourId) return I::character;
+        if (id == parameters::rangeId) return I::distance;
+        if (id == parameters::holdId) return I::lookahead;
+        if (id == parameters::kneeId) return I::inflate;
+        return std::nullopt;
+    };
+    primaryKnob.setGlyph (iconFor (primaryParameter.paramID));
+    companionKnob.setGlyph (iconFor (*row.companion.parameterId));
     staple::setHelp (primaryKnob, parameters::helpOf (*row.primary.parameterId));
     primaryLabel.setText (row.primary.text, juce::dontSendNotification);
 

@@ -249,12 +249,12 @@ TEST_CASE ("The Transfer Curve Graph draws its curve as Staple's main curve: an 
     const auto image = graph.createComponentSnapshot (graph.getLocalBounds(), false);
     const auto pixel = [&] (int up) { return image.getPixelAt (at.x, at.y - up); };
 
-    // The line, 2.8 px tall at 45 degrees, covers a pixel next to the point wholly, in curveMain.
+    // The line, 2.8 px tall at 45 degrees, covers a pixel next to the point wholly, in the Graphite accent.
     juce::Colour core;
     for (int up = -2; up <= 2; ++up)
         if (pixel (up).getAlpha() > core.getAlpha())
             core = pixel (up);
-    CHECK (core.getARGB() == staple::tokens::colour::curveMain.getARGB());
+    CHECK (core.getARGB() == staple::tokens::colour::text1.getARGB());
     // 3.5 px out: only the outer halo, faint.
     CHECK (static_cast<int> (pixel (5).getAlpha()) > 0);
     CHECK (static_cast<int> (pixel (5).getAlpha()) < 40);

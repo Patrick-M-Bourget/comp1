@@ -1,6 +1,7 @@
 #include "HeroComp.h"
 
 #include "Parameters.h"
+#include "plugkit/ui/ValueText.h"
 
 namespace comp1
 {
@@ -18,6 +19,10 @@ HeroComp::HeroComp (ControlSection::KnobControl& c, PluginProcessor& p, LevelHis
             })),
       arcColour (c.knob.getArcColour())
 {
+    comp.knob.setNumericFace ([&p] (double percent) {
+        const auto follow = p.parameterState().getRawParameterValue (parameters::compFollowId);
+        return parameters::isOn (*follow) ? plugkit::ui::valueText::percent (percent) : juce::String ("Manual");
+    });
     comp.setRing (ring.handler());
     follow();
 }

@@ -60,6 +60,13 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
         };
     }
 
+    for (auto* hero : { &comp, &attack, &release })
+        hero->knob().setLook (staple::Knob::Look::refined);
+    comp.knob().setGlyph (staple::Icon::transients);
+    attack.knob().setGlyph (staple::Icon::attack);
+    release.knob().setGlyph (staple::Icon::release);
+    drive.setLook (staple::Knob::Look::refined, staple::Icon::clip);
+
     // Release's ring is Hold, and Auto Release its icon above it.
     autoRelease.setClickingTogglesState (true);
     autoRelease.setLitColour (colours::text1);
@@ -69,6 +76,7 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
     release.setTopIcons ({ &autoRelease });
     hold = std::make_unique<staple::ParameterRing> (release.knob(), parameter (parameters::holdId));
     staple::setHelp (*hold, parameters::helpOf (parameters::holdId), "Hold");
+    hold->setStyle (staple::ParameterRing::Style::hairline);
     release.addRing (*hold);
 
     // The Compressor's panel opens beside Comp; closing it lets go of Detection Audition.
@@ -89,6 +97,7 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
     drive.off = [this] { return ! isOn (processor, parameters::saturationId); };
     // Drive's ring is Colour.
     colour = std::make_unique<staple::ParameterRing> (drive.knob(), parameter (parameters::colourId));
+    colour->setStyle (staple::ParameterRing::Style::hairline);
     staple::setHelp (*colour, parameters::helpOf (parameters::colourId), "Colour");
     saturation.setTitle (parameter (parameters::saturationId).getName (100));
     saturation.setLitColour (colours::curveMain);
