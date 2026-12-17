@@ -23,7 +23,7 @@ namespace
 
 using comp1::View;
 
-// The footer's Full | Compact switch (plugkit's ViewSwitch).
+// The footer's view icon (plugkit's ViewSwitch).
 plugkit::ui::ViewSwitch& views (host::EditorHost& host)
 {
     auto* footer = harness::findChild<comp1::Footer> (*host.editor);
@@ -31,10 +31,10 @@ plugkit::ui::ViewSwitch& views (host::EditorHost& host)
     return footer->views();
 }
 
-// Its segment for the view not shown.
+// The view button.
 juce::Button& viewSwitch (host::EditorHost& host) { return host.expandedView().viewSwitch(); }
 
-// A click on the segment for the view not shown, as the user makes it.
+// A click on the view icon, as the user makes it.
 void clickSwitch (host::EditorHost& host) { host::EditorHost::click (viewSwitch (host)); }
 
 // The Expanded View's own components, showing or not: the display, the meters and the sections.
@@ -57,16 +57,16 @@ void checkShows (host::EditorHost& host, View view)
     for (auto* part : expandedParts (host))
         CHECK (part->isShowing() == (view == View::expanded));
     CHECK (editor.header().isShowing());
-    // The footer's switch, the shown view lit: Full is the Expanded View.
+    // The footer's switch, the destination named: Full is the Expanded View.
     CHECK (views (host).isShowing());
     CHECK (views (host).shownView() == (view == View::compact ? plugkit::ui::Session::View::compact : plugkit::ui::Session::View::full));
     CHECK (viewSwitch (host).isShowing());
-    CHECK (viewSwitch (host).getTitle() == (view == View::expanded ? "Compact" : "Full"));
+    CHECK (viewSwitch (host).getTitle() == (view == View::expanded ? "Switch to Compact view" : "Switch to Full view"));
 }
 
 } // namespace
 
-TEST_CASE ("A new instance opens in the Expanded View at its default size, plugkit's Full | Compact switch in the footer just left of the UI Scale menu")
+TEST_CASE ("A new instance opens in the Expanded View at its default size, plugkit's view icon in the footer just left of the UI Scale menu")
 {
     host::EditorHost host;
     CHECK (host.processor.view() == View::expanded);
@@ -77,8 +77,8 @@ TEST_CASE ("A new instance opens in the Expanded View at its default size, plugk
     auto* footer = harness::findChild<comp1::Footer> (*host.editor);
     REQUIRE (footer != nullptr);
     CHECK (sw.getParentComponent() == footer);
-    CHECK (sw.switcher().segment (0).getTitle() == "Full");
-    CHECK (sw.switcher().segment (1).getTitle() == "Compact");
+    CHECK (sw.getIcon() == staple::Icon::compactView);
+    CHECK (sw.getWidth() == staple::tokens::footer::itemHeight);
     // At the right, just before the UI Scale menu, as in every plugin with a Compact view.
     auto& uiScale = host.showing<juce::Component> ("UI Scale");
     CHECK (sw.getRight() < uiScale.getX());
@@ -87,7 +87,7 @@ TEST_CASE ("A new instance opens in the Expanded View at its default size, plugk
     CHECK (harness::findChild<juce::Component> (*footer, [] (juce::Component& c) { return c.getTitle().startsWith ("Switch to the"); }) == nullptr);
 }
 
-TEST_CASE ("A click on the switch's other segment, or Space or Return on it, shows that view, focus staying on that segment")
+TEST_CASE ("Click, Space and Return toggle the view while keeping keyboard focus on one icon")
 {
     host::EditorHost host;
     clickSwitch (host);
@@ -100,18 +100,16 @@ TEST_CASE ("A click on the switch's other segment, or Space or Return on it, sho
     for (const auto key : { juce::KeyPress::spaceKey, juce::KeyPress::returnKey })
     {
         CAPTURE (key);
-        auto& compact = views (host).switcher().segment (1);
-        auto& full = views (host).switcher().segment (0);
-        compact.grabKeyboardFocus();
-        REQUIRE (compact.hasKeyboardFocus (false));
+        auto& button = views (host);
+        button.grabKeyboardFocus();
+        REQUIRE (button.hasKeyboardFocus (false));
         CHECK (host.press (juce::KeyPress (key)));
         checkShows (host, View::compact);
-        CHECK (compact.hasKeyboardFocus (false));
-        full.grabKeyboardFocus();
-        REQUIRE (full.hasKeyboardFocus (false));
+        CHECK (button.hasKeyboardFocus (false));
+        CHECK (button.getIcon() == staple::Icon::fullView);
         CHECK (host.press (juce::KeyPress (key)));
         checkShows (host, View::expanded);
-        CHECK (full.hasKeyboardFocus (false));
+        CHECK (button.hasKeyboardFocus (false));
     }
 }
 
@@ -469,7 +467,7 @@ TEST_CASE ("Tab walks the Compact View: the header, then Clean's Compact Slots a
         rest.add (walked[i]->getTitle());
     CHECK (rest
            == juce::StringArray { "Attack",       "Knee",   "Comp",       "Release", "Auto Release", "Global Bypass", "Style", "Processing Mode",
-                                  "Stereo",       "Saturation", "Output", "Full", "Compact", "UI Scale" });
+                                  "Stereo",       "Saturation", "Output", "Switch to Full view", "UI Scale" });
 }
 
 TEST_CASE ("At every UI Scale and at the Compact View's minimum, default and maximum sizes, the header, the body and the footer don't overlap, nothing in the header or the footer at its widest is clipped, in every Style the body's Compact Slots, Comp and meter are inside it with each control inside its part, in the same rectangles for every Style, and the Preset browser opens inside the window with nothing in it clipped")
@@ -522,7 +520,7 @@ TEST_CASE ("At every UI Scale and at the Compact View's minimum, default and max
         if (group->isVisible())
             CHECK_FALSE (header.wordmarkArea().intersects (group->getBounds()));
     CHECK (host.outputReadout().getWidth() >= host.outputReadout().getIdealWidth());
-    // The Stereo readout at its widest, "Stereo 100%", has room for its whole text beside plugkit's Full | Compact
+    // The Stereo readout at its widest, "Stereo 100%", has room for its whole text beside plugkit's view
     // switch at every Compact size: it doesn't shrink to its label.
     REQUIRE (host.stereoReadout().getButtonText() == "Stereo 100%");
     CHECK_FALSE (host.stereoReadout().isShrunk());
