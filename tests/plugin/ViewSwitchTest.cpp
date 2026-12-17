@@ -466,7 +466,7 @@ TEST_CASE ("Tab walks the Compact View: the header, then Clean's Compact Slots a
     for (auto i = inHeader; i < walked.size(); ++i)
         rest.add (walked[i]->getTitle());
     CHECK (rest
-           == juce::StringArray { "Attack",       "Knee",   "Comp",       "Release", "Auto Release", "Global Bypass", "Style", "Processing Mode",
+           == juce::StringArray { "Attack",       "Knee",   "Comp",       "Release", "Auto Release", "Style", "Processing Mode",
                                   "Stereo",       "Saturation", "Output", "Switch to Full view", "UI Scale" });
 }
 

@@ -36,8 +36,7 @@ public:
 };
 
 // The footer both views share, laid out as every plugin's footer is (the design system's Footer), with its sizes and gaps
-// from staple::tokens::footer: Global Bypass at the far left (plugkit-ui's FooterBypass: the power button, showing Off
-// while on, with "Bypassed" fading in beside it); then the Style selector (plugkit-ui's FooterSelector, as delay1's and
+// from staple::tokens::footer. It begins with the Style selector (plugkit-ui's FooterSelector, as delay1's and
 // eq1's: "Style", then the Style in a filled box with an upward chevron); in the Expanded View, after it, the
 // Saturation and Gate selectors, Saturation Position ("Saturation", Before or After) and Gate Position ("Gate", Pre or
 // Post), as every mode or type choice sits in the bottom bar (staple::mainPanel; Pat, 2026-12-13); at the right, in the Expanded View, the

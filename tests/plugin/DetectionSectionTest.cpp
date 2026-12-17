@@ -237,7 +237,7 @@ TEST_CASE ("Collapsed, the Detection section's summary names the Detection Sourc
     REQUIRE (host.settleUntil ([&] { return summary() == after; }));
 }
 
-TEST_CASE ("With the advanced rows open, Tab reaches the disclosure after the Gate Detail section's Gate Release, then the Detection section's controls only while it is open, then the footer's Global Bypass")
+TEST_CASE ("With the advanced rows open, Tab reaches the disclosure after the Gate Detail section's Gate Release, then the Detection section's controls only while it is open, then the footer's Style selector")
 {
     DetectionHost host;
     const bool open = GENERATE (false, true);
@@ -251,7 +251,7 @@ TEST_CASE ("With the advanced rows open, Tab reaches the disclosure after the Ga
     REQUIRE (host.press (juce::KeyPress (juce::KeyPress::tabKey)));
     auto* next = juce::Component::getCurrentlyFocusedComponent();
     REQUIRE (next != nullptr);
-    CHECK (next->getTitle() == (open ? "Detection Source" : "Global Bypass"));
+    CHECK (next->getTitle() == (open ? "Detection Source" : "Style"));
 
     REQUIRE (host.press (juce::KeyPress (juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0)));
     REQUIRE (host.press (juce::KeyPress (juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0)));
@@ -260,7 +260,7 @@ TEST_CASE ("With the advanced rows open, Tab reaches the disclosure after the Ga
     CHECK (before->getTitle() == "Gate Release");
 }
 
-TEST_CASE ("Open, the Detection section shows its controls and Detection Audition after them: Tab reaches Detection Audition after Detection Free Band Q, then the footer's Global Bypass")
+TEST_CASE ("Open, the Detection section shows its controls and Detection Audition after them: Tab reaches Detection Audition after Detection Free Band Q, then the footer's Style selector")
 {
     DetectionHost host;
     host.processor.setDetectionOpen (true);
@@ -291,14 +291,14 @@ TEST_CASE ("Open, the Detection section shows its controls and Detection Auditio
         auto* focused = juce::Component::getCurrentlyFocusedComponent();
         REQUIRE (focused != nullptr);
         titles.add (focused->getTitle());
-        if (focused->getTitle() == "Global Bypass")
+        if (focused->getTitle() == "Style")
             break;
     }
     CAPTURE (titles.joinIntoString (", "));
     const int last = titles.indexOf ("Detection Free Band Q");
     REQUIRE (last >= 0);
     CHECK (titles[last + 1] == "Detection Audition");
-    CHECK (titles[last + 2] == "Global Bypass");
+    CHECK (titles[last + 2] == "Style");
 }
 
 namespace
