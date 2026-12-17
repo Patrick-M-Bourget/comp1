@@ -293,7 +293,7 @@ constexpr double attackSeconds = 0.01, releaseSeconds = 0.1;
 
 } // namespace
 
-TEST_CASE ("The Level and Gain Reduction Graph shades its Gain Reduction at the Spectrum display's 35 % under its full-strength line; under Global Bypass it dims both to 45 % of their alphas and keeps the levels as they are")
+TEST_CASE ("The Level and Gain Reduction Graph shades its Gain Reduction at the Spectrum display's 35 % under its full-strength line; Global Bypass clears the signal and reduction traces")
 {
     Graphing host;
     compress (host);
@@ -318,7 +318,7 @@ TEST_CASE ("The Level and Gain Reduction Graph shades its Gain Reduction at the 
     CHECK_THAT (graph.gainReductionLineAlpha(), WithinAbs (0.45, 1.0e-6));
     const auto bypassed = graph.createComponentSnapshot (graph.getLocalBounds(), false);
     CHECK (static_cast<int> (bypassed.getPixelAt (x, yAt (5.0)).getAlpha()) < static_cast<int> (applied.getPixelAt (x, yAt (5.0)).getAlpha()));
-    CHECK (bypassed.getPixelAt (x, yAt (50.0)) == applied.getPixelAt (x, yAt (50.0)));
+    CHECK (bypassed.getPixelAt (x, yAt (50.0)).getAlpha() < applied.getPixelAt (x, yAt (50.0)).getAlpha());
 
     host.edit (parameters::globalBypassId, 0.0f);
     REQUIRE (host.settleUntil ([&] { return juce::exactlyEqual (graph.globalBypassFade(), 0.0f); }));

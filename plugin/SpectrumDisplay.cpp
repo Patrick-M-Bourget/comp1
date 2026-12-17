@@ -1,3 +1,4 @@
+#include "plugkit/ui/EditorShell.h"
 #include "SpectrumDisplay.h"
 
 #include "GainReductionShading.h"
@@ -100,6 +101,7 @@ void SpectrumDisplay::tick (double seconds)
     }
     // Drained whether it shows or not, so the taps never fill.
     readTaps();
+    if (plugkit::ui::EditorShell::signalActivity (*this) <= 0) samplesArriving = false;
     // The fade follows Global Bypass whether it shows or not, so it is right whenever it next shows.
     const bool faded = bypassFade.step (seconds);
     // Analysed only while shown, and only as samples arrive: with no audio it holds still. Repainted then, and while
@@ -130,19 +132,21 @@ void SpectrumDisplay::paint (juce::Graphics& g)
     lines.zeroY = 0.0f;
     display::paintGrid (g, lines, { shape.width, shape.height });
 
-    const float shading = gainReductionAlpha();
     const auto origin = DisplayFades::originInWindow (*this);
-    reductionFill.fill (g, gainReductionArea(), colour::dynRange.withAlpha (shading), colour::dynRangeInner.withAlpha (shading), height, origin);
-    // The input's line at full strength, in plugkit-ui's Analyzer's pre line colour, then the output's fill and line
-    // over it through a layer at the output's alpha: the output's line on top where the two meet, as paintAnalyzer
-    // draws its post line over its pre line.
-    g.setColour (colour::anPre);
-    g.strokePath (display::spectrumLine (shape, analyzer, input), juce::PathStrokeType (1.0f));
-    auto outputOnly = analyzer;
-    outputOnly.showPreEq = false;
-    g.beginTransparencyLayer (outputAlpha());
-    display::paintAnalyzer (g, shape, { .settings = outputOnly, .preEq = input, .postEq = output });
-    g.endTransparencyLayer();
+    plugkit::ui::EditorShell::paintSignal (*this, g, [&] {
+        const float shading = gainReductionAlpha();
+        reductionFill.fill (g, gainReductionArea(), colour::dynRange.withAlpha (shading), colour::dynRangeInner.withAlpha (shading), height, origin);
+        // The input's line at full strength, in plugkit-ui's Analyzer's pre line colour, then the output's fill and line
+        // over it through a layer at the output's alpha: the output's line on top where the two meet, as paintAnalyzer
+        // draws its post line over its pre line.
+        g.setColour (colour::anPre);
+        g.strokePath (display::spectrumLine (shape, analyzer, input), juce::PathStrokeType (1.0f));
+        auto outputOnly = analyzer;
+        outputOnly.showPreEq = false;
+        g.beginTransparencyLayer (outputAlpha());
+        display::paintAnalyzer (g, shape, { .settings = outputOnly, .preEq = input, .postEq = output });
+        g.endTransparencyLayer();
+    });
     fades.paint (g, *this);
 
     // The labels go over the fades, unfaded: the Frequency labels along the bottom (without the grid's Display Range

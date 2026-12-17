@@ -154,14 +154,14 @@ TEST_CASE ("With the Gate and the Limiter off, a level that would have them act 
     CHECK_FALSE (host.display().isLimitLit());
 }
 
-TEST_CASE ("With no audio the State Light reads Listening, and under Global Bypass Bypassed")
+TEST_CASE ("With no audio the State Light reads Listening, and stays quiet under Global Bypass")
 {
     Playing host;
     host.playFor (0.3, silence());
     CHECK (host.display().stateText() == "Listening");
     host.edit (parameters::globalBypassId, 1.0f);
     host.playFor (0.1, silence());
-    CHECK (host.display().stateText() == "Bypassed");
+    CHECK (host.display().stateText().isEmpty());
 }
 
 TEST_CASE ("Threshold's fader, in the Compressor's panel, fills its track to the Detection Level, and falls at 20 dB/s after")

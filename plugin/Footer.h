@@ -44,7 +44,7 @@ public:
 // Processing Mode (ProcessingModeItem), Stereo (StereoItem), Saturation (SaturationItem) and Output (OutputReadout); then
 // the view icon (plugkit-ui's ViewSwitch, where every plugin with a Compact view has it) and the UI Scale
 // menu, in that order, which is Tab's order too. Each readout opens its
-// popover (FooterItem). The selector moves right while "Bypassed" shows. Where the row leaves too little room for the
+// popover (FooterItem). Where the row leaves too little room for the
 // Stereo and the Saturation readouts' widest texts, the Stereo readout shrinks to its label, "ST", and where that is not
 // enough, the Saturation readout to "SAT" too. The Saturation readout shows in the Compact View alone (showPartsFor):
 // the Expanded View has Saturation's controls in its own sections.

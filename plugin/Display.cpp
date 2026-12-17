@@ -109,7 +109,7 @@ void Display::tick (double seconds)
     const bool nowLimiting = age (sinceLimiting, limitingRead);
 
     const bool bypassed = parameters::inGlobalBypass (state_);
-    const juce::String word = bypassed ? "Bypassed" : compressing ? "Compressing" : gating ? "Gating" : "Listening";
+    const juce::String word = bypassed ? "" : compressing ? "Compressing" : gating ? "Gating" : "Listening";
     auto& style = parameters::parameterOf (state_, parameters::styleId);
     const auto styleNow = style.getText (style.getValue(), 64);
     const bool limiterNow = parameters::isOn (*state_.getRawParameterValue (parameters::limiterId));
