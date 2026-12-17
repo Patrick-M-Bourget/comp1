@@ -111,9 +111,9 @@ struct EditorHost : harness::OpenEditor<TemporaryPluginProcessor>
         REQUIRE (found != nullptr);
         return *found;
     }
-    plugkit::ui::FooterReadout& outputReadout() { return footer().output().readout(); }
+    plugkit::ui::FooterReadout& outputReadout() { return footer().outputReadout(); }
     // The output popover the readout opens.
-    comp1::OutputPopover& outputPopover() { return footer().output().popover(); }
+    comp1::OutputPopover& outputPopover() { return footer().outputPopover(); }
 
     // The Processing Mode readout, and the Processing Mode popover it opens.
     plugkit::ui::FooterReadout& processingModeReadout() { return footer().processingMode().readout(); }

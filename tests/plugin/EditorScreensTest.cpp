@@ -311,7 +311,7 @@ TEST_CASE ("Footer snapshots: the Output readout with Auto Gain off, then on wit
         snapshot (host, "expanded-" + name);
         // Close up, at 3x: the footer's right end, from just left of the readout, over the window's background.
         auto& footer = host.footer();
-        const auto right = host.editor->getLocalArea (&footer, footer.getLocalBounds().withLeft (footer.output().getX() - 24));
+        const auto right = host.editor->getLocalArea (&footer, footer.getLocalBounds().withLeft (footer.outputReadout().getX() - 24));
         harness::writeSnapshot (*host.editor, "footer-" + name, right, 3.0f);
     }
 }

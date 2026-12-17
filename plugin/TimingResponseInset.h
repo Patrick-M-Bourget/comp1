@@ -70,11 +70,11 @@ enum class TimingHandle
 // A screen reader finds it as a slider titled "Timing Response inset", read with Attack and Release as their knobs
 // read them ("Attack 10.000 ms, Release 100.0 ms"); it is a Tab stop after the Transfer Curve inset. Its handles are hidden
 // from the screen reader and take no focus.
-class TimingResponseInset final : public juce::Component, private plugkit::ui::EditorTick::Client, private staple::DragHandle::Owner
+class CompressorTimingInset final : public juce::Component, private plugkit::ui::EditorTick::Client, private staple::DragHandle::Owner
 {
 public:
-    explicit TimingResponseInset (PluginProcessor& processor);
-    ~TimingResponseInset() override;
+    explicit CompressorTimingInset (PluginProcessor& processor);
+    ~CompressorTimingInset() override;
 
     // Its width at 100% UI Scale; it is as tall as the Transfer Curve inset (insets::side).
     static constexpr int width = 260;
@@ -191,4 +191,6 @@ private:
     plugkit::ui::display::CachedLabels labels;
 };
 
+// Keep the editor-facing name for existing display and harness clients.
+using TimingResponseInset = CompressorTimingInset;
 } // namespace comp1
