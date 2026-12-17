@@ -195,7 +195,9 @@ TEST_CASE ("The Ceiling ring, in the output popover, fills Ceiling's lane down f
     auto& knob = host.knob ("Ceiling");
     const float ceiling = host.value (parameters::ceilingId);
     const auto onLane = knob.getFaceCentre().translated (0.0f, -(knob.getFaceRadius() + staple::tokens::knob::ringOffset));
-    REQUIRE (knob.isOnRing (onLane));
+    REQUIRE (knob.isInRingLane (onLane));
+    CHECK_FALSE (knob.isOnRing (onLane));
+    CHECK_FALSE (knob.hitTest (juce::roundToInt (onLane.x), juce::roundToInt (onLane.y)));
     const auto mods = juce::ModifierKeys::leftButtonModifier;
     knob.mouseDown (harness::mouseEvent (knob, onLane, mods));
     knob.mouseDrag (harness::mouseEvent (knob, onLane.translated (0.0f, -40.0f), mods, onLane));

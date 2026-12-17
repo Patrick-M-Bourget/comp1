@@ -64,11 +64,13 @@ TEST_CASE ("The Compact View's Comp has a Detection Level ring in Staple's lane 
     auto& knob = heroKnob (host);
     const auto at = [&knob] (float out) { return knob.getFaceCentre().translated (0.0f, -(knob.getFaceRadius() + out)); };
     const auto onLane = at (staple::tokens::knob::ringOffset);
-    CHECK (knob.isOnRing (onLane));
+    CHECK (knob.isInRingLane (onLane));
+    CHECK_FALSE (knob.isOnRing (onLane));
+    CHECK_FALSE (knob.hitTest (juce::roundToInt (onLane.x), juce::roundToInt (onLane.y)));
     // The kit's 12 px lane at 10 px out, unscaled: on it just inside its outer edge, off it just past.
     const float outer = staple::tokens::knob::ringOffset + staple::tokens::knob::ringLane / 2.0f;
-    CHECK (knob.isOnRing (at (outer - 1.0f)));
-    CHECK_FALSE (knob.isOnRing (at (outer + 1.0f)));
+    CHECK (knob.isInRingLane (at (outer - 1.0f)));
+    CHECK_FALSE (knob.isInRingLane (at (outer + 1.0f)));
     // Its label under the lane.
     auto* label = knob.getLabel();
     REQUIRE (label != nullptr);

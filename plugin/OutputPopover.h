@@ -1,6 +1,6 @@
 #pragma once
 
-#include "FooterItem.h"
+#include "plugkit/ui/PluginFooter.h"
 #include "LevelHistory.h"
 #include "PluginProcessor.h"
 #include "plugkit/ui/OutputPopover.h"
@@ -18,15 +18,6 @@ using OutputPopover = plugkit::ui::OutputPopover;
 // from the editor's level history, as the Gain Reduction meters hang from their top.
 plugkit::ui::OutputPopover::Options outputPopoverOptions (LevelHistory& history);
 
-// The footer's Output readout and the output popover it opens: one footer item (FooterItem), in both views.
-using OutputItem = FooterItem<OutputPopover>;
-
-// The Output readout (plugkit::ui::OutputReadout, titled "Output", shrinking to "OUT"): Output Gain plus Auto Gain's
-// estimate while Auto Gain is on (PluginProcessor::appliedAutoGainDb), signed to one decimal, "-inf" at Output Gain's
-// silent bottom. While Dry is above Off (parallel compression) a "||" mark leads it, in its ink, and a screen reader is
-// told so by its description. It is drawn in text4, not applied, while Global Bypass is on. While there is an Auto Gain
-// amount to show (shownAutoGain), its description says so, "Includes Auto Gain: -4.2 dB", after the parallel mark's.
-// The footer gives it room for what it reads now.
-FooterReading outputReading (PluginProcessor& processor);
+plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& processor, LevelHistory& history);
 
 } // namespace comp1

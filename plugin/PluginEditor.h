@@ -56,7 +56,7 @@ public:
     // The editor's one reader of the level history, which whatever shows levels over time subscribes to.
     LevelHistory& levelHistory() { return history; }
     GainReductionMeter& gainReductionMeter() { return gainReduction; }
-    staple::LevelRing& ceilingRing() { return *footer.output().popover().ceilingRing(); }
+    staple::LevelRing& ceilingRing() { return *footer.outputPopover().ceilingRing(); }
     DetectionSection& detectionSection() { return detection; }
     // The controls used most, on the slab over the display's foot.
     MainPanel& mainPanel() { return main; }

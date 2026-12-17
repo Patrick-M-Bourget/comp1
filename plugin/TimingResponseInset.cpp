@@ -1,6 +1,7 @@
 #include "TimingResponseInset.h"
 
 #include "Controls.h"
+#include "plugkit/ui/TimingResponseInset.h"
 #include "DisplayFades.h"
 #include "GainReductionShading.h"
 #include "Parameters.h"
@@ -54,30 +55,9 @@ std::vector<juce::Point<double>> verticesOf (const std::array<double, TimingResp
     return vertices;
 }
 
-// A curve's Gain Reduction at ms, from its vertices: straight between them in log time, held past its ends.
-double along (const std::vector<juce::Point<double>>& vertices, double ms)
-{
-    if (ms <= vertices.front().x)
-        return vertices.front().y;
-    if (ms >= vertices.back().x)
-        return vertices.back().y;
-    const auto after = std::upper_bound (vertices.begin(), vertices.end(), ms, [] (double t, const juce::Point<double>& v) { return t < v.x; });
-    const auto& b = *after;
-    const auto& a = *(after - 1);
-    return a.y + std::log (ms / a.x) / std::log (b.x / a.x) * (b.y - a.y);
-}
-
-juce::Path pathThrough (std::span<const juce::Point<float>> points)
-{
-    juce::Path path;
-    path.startNewSubPath (points.front());
-    for (const auto& p : points.subspan (1))
-        path.lineTo (p);
-    return path;
-}
 } // namespace
 
-TimingResponseInset::TimingResponseInset (PluginProcessor& p)
+CompressorTimingInset::CompressorTimingInset (PluginProcessor& p)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)), processor (p),
       attack (parameters::parameterOf (p.parameterState(), parameters::attackId)),
       release (parameters::parameterOf (p.parameterState(), parameters::releaseId)), bypassFade (p.parameterState())
@@ -104,11 +84,11 @@ TimingResponseInset::TimingResponseInset (PluginProcessor& p)
     follow();
 }
 
-TimingResponseInset::~TimingResponseInset() { endEdit(); }
+CompressorTimingInset::~CompressorTimingInset() { endEdit(); }
 
-bool TimingResponseInset::isWaiting() const { return asked.has_value() && ! (shown.has_value() && shown->request == *asked); }
+bool CompressorTimingInset::isWaiting() const { return asked.has_value() && ! (shown.has_value() && shown->request == *asked); }
 
-juce::Rectangle<float> TimingResponseInset::plot (TimingHandle half) const
+juce::Rectangle<float> CompressorTimingInset::plot (TimingHandle half) const
 {
     auto area = getLocalBounds().toFloat().reduced (static_cast<float> (insets::padding)).withTrimmedTop (captionHeight).withTrimmedBottom (labelHeight);
     const float attackWidth = (area.getWidth() - halfGap) * attackShare;
@@ -117,7 +97,7 @@ juce::Rectangle<float> TimingResponseInset::plot (TimingHandle half) const
     return area.withTrimmedLeft (attackWidth + halfGap);
 }
 
-juce::Range<double> TimingResponseInset::axisMs (TimingHandle half) const
+juce::Range<double> CompressorTimingInset::axisMs (TimingHandle half) const
 {
     if (half == TimingHandle::release)
         return { recoveryFromMs, TimingResponse::timeMsAt (TimingResponse::points - 1) };
@@ -126,75 +106,61 @@ juce::Range<double> TimingResponseInset::axisMs (TimingHandle half) const
     return { parameterRanges::attack.low, TimingResponse::burstSeconds * 1000.0 };
 }
 
-float TimingResponseInset::xAt (TimingHandle half, double ms) const
+using TimingPlot = plugkit::ui::TimingResponseInset::Plot;
+
+float CompressorTimingInset::xAt (TimingHandle half, double ms) const
 {
-    const auto area = plot (half);
-    const auto axis = axisMs (half);
-    const double share = std::log10 (std::max (ms, 1.0e-9) / axis.getStart()) / std::log10 (axis.getEnd() / axis.getStart());
-    return area.getX() + static_cast<float> (share) * area.getWidth();
+    return TimingPlot { plot (half), axisMs (half), scaleDb }.xAt (ms);
 }
 
-double TimingResponseInset::timeAt (TimingHandle half, float x) const
+double CompressorTimingInset::timeAt (TimingHandle half, float x) const
 {
-    const auto area = plot (half);
-    const auto axis = axisMs (half);
-    const double share = (x - area.getX()) / std::max (1.0f, area.getWidth());
-    return axis.getStart() * std::pow (axis.getEnd() / axis.getStart(), share);
+    return TimingPlot { plot (half), axisMs (half), scaleDb }.timeAt (x);
 }
 
-float TimingResponseInset::yAt (double gainReductionDb) const
+float CompressorTimingInset::yAt (double reduction) const
 {
-    const auto area = plot (TimingHandle::attack);
-    return area.getY() + static_cast<float> (std::clamp (gainReductionDb / scaleDb, 0.0, 1.0)) * area.getHeight();
+    return TimingPlot { plot (TimingHandle::attack), axisMs (TimingHandle::attack), scaleDb }.yAt (reduction);
 }
 
-const std::vector<juce::Point<double>>& TimingResponseInset::curve (TimingHandle half) const
+const std::vector<juce::Point<double>>& CompressorTimingInset::curve (TimingHandle half) const
 {
     return half == TimingHandle::attack ? riseCurve : recoveryCurve;
 }
 
-double TimingResponseInset::curveAt (TimingHandle half, double ms) const
+double CompressorTimingInset::curveAt (TimingHandle half, double ms) const
 {
     const auto& vertices = curve (half);
-    return vertices.empty() ? 0.0 : along (vertices, ms);
+    return vertices.empty() ? 0.0 : TimingPlot::along (vertices, ms);
 }
 
-std::optional<juce::Range<double>> TimingResponseInset::slowPartMs() const
+std::optional<juce::Range<double>> CompressorTimingInset::slowPartMs() const
 {
     if (! shown || ! shown->response.slowPartMs)
         return std::nullopt;
     return juce::Range<double> { shown->response.slowPartMs->first, shown->response.slowPartMs->second };
 }
 
-std::vector<juce::Point<float>> TimingResponseInset::pointsThrough (TimingHandle half, const std::vector<juce::Point<double>>& vertices) const
+std::vector<juce::Point<float>> CompressorTimingInset::pointsThrough (TimingHandle half, const std::vector<juce::Point<double>>& vertices) const
 {
-    const auto area = plot (half);
-    const auto axis = axisMs (half);
-    std::vector<juce::Point<float>> points;
-    points.reserve (vertices.size() + 2);
-    points.push_back ({ area.getX(), yAt (along (vertices, axis.getStart())) });
-    for (const auto& v : vertices)
-        if (v.x > axis.getStart() && v.x <= axis.getEnd())
-            points.push_back ({ xAt (half, v.x), yAt (v.y) });
-    points.push_back ({ area.getRight(), yAt (along (vertices, axis.getEnd())) });
-    return points;
+    return TimingPlot { plot (half), axisMs (half), scaleDb }.pointsThrough (vertices);
 }
 
-juce::Component& TimingResponseInset::handle (TimingHandle which) { return *handleComponents[static_cast<std::size_t> (which)]; }
+juce::Component& CompressorTimingInset::handle (TimingHandle which) { return *handleComponents[static_cast<std::size_t> (which)]; }
 
-juce::Point<float> TimingResponseInset::handleCentre (TimingHandle which) const
+juce::Point<float> CompressorTimingInset::handleCentre (TimingHandle which) const
 {
     return handleComponents[static_cast<std::size_t> (which)]->centre;
 }
 
-TimingHandle TimingResponseInset::whichIs (const staple::DragHandle& h) const
+TimingHandle CompressorTimingInset::whichIs (const staple::DragHandle& h) const
 {
     return &h == handleComponents[static_cast<std::size_t> (TimingHandle::attack)].get() ? TimingHandle::attack : TimingHandle::release;
 }
 
-staple::handles::Look TimingResponseInset::lookOf (const staple::DragHandle& h) const { return lookOf (whichIs (h)); }
+staple::handles::Look CompressorTimingInset::lookOf (const staple::DragHandle& h) const { return lookOf (whichIs (h)); }
 
-staple::handles::Look TimingResponseInset::lookOf (TimingHandle which) const
+staple::handles::Look CompressorTimingInset::lookOf (TimingHandle which) const
 {
     return { .radius = insets::handleRadius,
              .selected = drag.has_value() && drag->which == which,
@@ -202,7 +168,7 @@ staple::handles::Look TimingResponseInset::lookOf (TimingHandle which) const
              .alpha = curveAlpha() };
 }
 
-std::optional<juce::Rectangle<float>> TimingResponseInset::readoutBounds() const
+std::optional<juce::Rectangle<float>> CompressorTimingInset::readoutBounds() const
 {
     const auto card = readout();
     if (! card)
@@ -213,7 +179,7 @@ std::optional<juce::Rectangle<float>> TimingResponseInset::readoutBounds() const
     return staple::handles::readoutBeside (handleCentre (card->at), insets::handleRadius, area, card->title, card->value);
 }
 
-std::optional<TimingResponseInset::Readout> TimingResponseInset::readout() const
+std::optional<CompressorTimingInset::Readout> CompressorTimingInset::readout() const
 {
     if (! drag)
         return std::nullopt;
@@ -222,14 +188,14 @@ std::optional<TimingResponseInset::Readout> TimingResponseInset::readout() const
     return Readout { "Release", controls::spokenValue (release, releaseValue.getValue()), TimingHandle::release };
 }
 
-juce::String TimingResponseInset::valueText() const
+juce::String CompressorTimingInset::valueText() const
 {
     return "Attack " + controls::spokenValue (attack, attackValue.getValue()) + ", Release " + controls::spokenValue (release, releaseValue.getValue());
 }
 
-void TimingResponseInset::resized() { layOutHandles(); }
+void CompressorTimingInset::resized() { layOutHandles(); }
 
-void TimingResponseInset::layOutHandles()
+void CompressorTimingInset::layOutHandles()
 {
     const auto place = [this] (TimingHandle half, double ms) {
         const auto area = plot (half);
@@ -240,7 +206,7 @@ void TimingResponseInset::layOutHandles()
     place (TimingHandle::release, processor.heldSettings().holdMs + releaseValue.getValue());
 }
 
-void TimingResponseInset::paint (juce::Graphics& g)
+void CompressorTimingInset::paint (juce::Graphics& g)
 {
     g.setColour (colour::raised);
     g.fillRoundedRectangle (getLocalBounds().toFloat(), size::r3);
@@ -277,27 +243,24 @@ void TimingResponseInset::paint (juce::Graphics& g)
         const auto& vertices = curve (half);
         if (! vertices.empty())
         {
-            const auto line = pathThrough (pointsThrough (half, vertices));
-            auto shaded = line;
-            shaded.lineTo (area.getRight(), area.getY());
-            shaded.lineTo (area.getX(), area.getY());
-            shaded.closeSubPath();
+            const auto line = TimingPlot::pathThrough (pointsThrough (half, vertices));
+            const auto shaded = TimingPlot::shading (line, area);
             g.setColour (colour::dynRange.withMultipliedAlpha (gainReductionShadingAlpha * alpha));
             g.fillPath (shaded);
             if (const auto& edges = band (half))
             {
                 const auto fastest = pointsThrough (half, edges->fastest), slowest = pointsThrough (half, edges->slowest);
-                auto between = pathThrough (fastest);
+                auto between = TimingPlot::pathThrough (fastest);
                 for (auto p = slowest.rbegin(); p != slowest.rend(); ++p)
                     between.lineTo (*p);
                 between.closeSubPath();
                 g.setColour (colour::dynRange.withMultipliedAlpha (bandAlpha * alpha));
                 g.fillPath (between);
                 g.setColour (colour::dynRange.withMultipliedAlpha (bandEdgeAlpha * alpha));
-                g.strokePath (pathThrough (slowest), juce::PathStrokeType (bandEdgeWidth));
+                g.strokePath (TimingPlot::pathThrough (slowest), juce::PathStrokeType (bandEdgeWidth));
                 // Release's band's fastest edge is its curve, drawn next.
                 if (half == TimingHandle::attack)
-                    g.strokePath (pathThrough (fastest), juce::PathStrokeType (bandEdgeWidth));
+                    g.strokePath (TimingPlot::pathThrough (fastest), juce::PathStrokeType (bandEdgeWidth));
             }
             g.setColour (colour::dynRange.withMultipliedAlpha (alpha));
             g.strokePath (line, juce::PathStrokeType (curveLineWidth));
@@ -316,13 +279,13 @@ void TimingResponseInset::paint (juce::Graphics& g)
     labels.paint (g, DisplayFades::originInWindow (*this), texts);
 }
 
-void TimingResponseInset::paintOverChildren (juce::Graphics& g)
+void CompressorTimingInset::paintOverChildren (juce::Graphics& g)
 {
     if (const auto card = readout())
         staple::handles::paintReadoutAt (g, *readoutBounds(), card->title, card->value);
 }
 
-bool TimingResponseInset::follow()
+bool CompressorTimingInset::follow()
 {
     const TimingResponseWorker::Request now { timingResponseShaping (processor.heldSettings()) };
     if (asked != now && worker.ask (now))
@@ -357,27 +320,27 @@ bool TimingResponseInset::follow()
     return true;
 }
 
-void TimingResponseInset::beginEdit (TimingHandle which)
+void CompressorTimingInset::beginEdit (TimingHandle which)
 {
     auto& edit = which == TimingHandle::attack ? attackEdit : releaseEdit;
     if (! edit.has_value())
         edit.emplace (valueOf (which));
 }
 
-void TimingResponseInset::endEdit()
+void CompressorTimingInset::endEdit()
 {
     releaseEdit.reset();
     attackEdit.reset();
 }
 
-void TimingResponseInset::setTime (TimingHandle which, double ms)
+void CompressorTimingInset::setTime (TimingHandle which, double ms)
 {
     const auto range = which == TimingHandle::attack ? parameterRanges::attack : parameterRanges::release;
     valueOf (which).setValue (std::clamp (ms, range.low, range.high), juce::sendNotificationSync);
     layOutHandles();
 }
 
-void TimingResponseInset::anchorAt (const juce::MouseEvent& e)
+void CompressorTimingInset::anchorAt (const juce::MouseEvent& e)
 {
     beginEdit (drag->which);
     // At the setting's own time, which may lie off the axis, where the handle is held at the end.
@@ -386,7 +349,7 @@ void TimingResponseInset::anchorAt (const juce::MouseEvent& e)
     drag->offset = static_cast<float> (e.getDistanceFromDragStartX());
 }
 
-void TimingResponseInset::grab (staple::DragHandle& h, const juce::MouseEvent& e)
+void CompressorTimingInset::grab (staple::DragHandle& h, const juce::MouseEvent& e)
 {
     drag = Drag { .which = whichIs (h) };
     edits.grab (e.mods);
@@ -394,7 +357,7 @@ void TimingResponseInset::grab (staple::DragHandle& h, const juce::MouseEvent& e
     repaint();
 }
 
-void TimingResponseInset::dragTo (const juce::MouseEvent& e)
+void CompressorTimingInset::dragTo (const juce::MouseEvent& e)
 {
     if (! drag)
         return;
@@ -408,7 +371,7 @@ void TimingResponseInset::dragTo (const juce::MouseEvent& e)
     repaint();
 }
 
-void TimingResponseInset::letGo()
+void CompressorTimingInset::letGo()
 {
     if (! drag)
         return;
@@ -417,7 +380,7 @@ void TimingResponseInset::letGo()
     repaint();
 }
 
-bool TimingResponseInset::keyPressed (const juce::KeyPress& key)
+bool CompressorTimingInset::keyPressed (const juce::KeyPress& key)
 {
     const auto arrow = InsetEdit::arrowOf (key);
     if (! arrow)
@@ -432,15 +395,15 @@ bool TimingResponseInset::keyPressed (const juce::KeyPress& key)
     return true;
 }
 
-bool TimingResponseInset::keyStateChanged (bool isKeyDown)
+bool CompressorTimingInset::keyStateChanged (bool isKeyDown)
 {
     edits.keyStateChanged (isKeyDown);
     return false;
 }
 
-void TimingResponseInset::focusLost (FocusChangeType) { edits.focusLost(); }
+void CompressorTimingInset::focusLost (FocusChangeType) { edits.focusLost(); }
 
-void TimingResponseInset::tick (double seconds)
+void CompressorTimingInset::tick (double seconds)
 {
     const auto before = std::array { handleCentre (TimingHandle::attack), handleCentre (TimingHandle::release) };
     // Hidden (the Spectrum tab, the Compact View), it asks for nothing: it catches up when it shows again.
@@ -456,7 +419,7 @@ void TimingResponseInset::tick (double seconds)
     edits.announce (*this, valueText());
 }
 
-std::unique_ptr<juce::AccessibilityHandler> TimingResponseInset::createAccessibilityHandler()
+std::unique_ptr<juce::AccessibilityHandler> CompressorTimingInset::createAccessibilityHandler()
 {
     return plugkit::ui::accessibility::handler (*this, juce::AccessibilityRole::slider, [this] { return valueText(); });
 }

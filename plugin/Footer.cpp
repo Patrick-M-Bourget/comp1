@@ -48,44 +48,34 @@ void AutoGainDot::paint (juce::Graphics& g)
 }
 
 Footer::Footer (PluginProcessor& p, LevelHistory& history)
-    : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)), processor (p),
-      bypass (p.parameterState(), parameters::globalBypassId),
+    : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p, history)), processor (p),
       style (parameters::parameterOf (p.parameterState(), parameters::styleId),
              p.session().editHistory(),
              "Style",
              styleChip (p, parameters::parameterOf (p.parameterState(), parameters::styleId).getAllValueStrings())),
       saturationPosition (parameters::parameterOf (p.parameterState(), parameters::saturationPositionId), p.session().editHistory(), "Saturation"),
       gatePosition (parameters::parameterOf (p.parameterState(), parameters::gatePositionId), p.session().editHistory(), "Gate"),
-      processingModeItem (processingModeReading (p), p), stereoItem (stereoReading (p), p), saturationItem (saturationReading (p), p),
-      outputItem (outputReading (p), p, p.parameterState(), outputPopoverOptions (history)), viewSwitcher (p.session()), uiScale (p.session())
+      processingModeItem (processingModeReading (p), p), stereoItem (stereoReading (p), p), saturationItem (saturationReading (p), p)
 {
-    // "Bypassed" shows or hides beside the power button, so the selector moves.
-    bypass.onChange = [this] (bool) {
-        tick (0.0);
-        resized();
-    };
-    // Left to right, which is Tab's order.
-    int order = 0;
-    for (juce::Component* child :
-         std::initializer_list<juce::Component*> { &bypass, &style, &saturationPosition, &gatePosition, &advanced, &processingModeItem, &stereoItem, &saturationItem, &outputItem,
-                                                   &viewSwitcher, &uiScale })
-    {
-        addAndMakeVisible (*child);
-        child->setExplicitFocusOrder (++order);
-    }
+    addLeft (style);
+    addLeft (saturationPosition);
+    addLeft (gatePosition);
+    addRight (advanced);
+    addRight (processingModeItem, [this] { return processingModeItem.idealWidth(); });
+    addRight (stereoItem, [this] { return stereoItem.idealWidth(); });
+    addRight (saturationItem, [this] { return saturationItem.idealWidth(); });
     staple::setHelp (style, parameters::helpOf (parameters::styleId), "Style");
     staple::setHelp (saturationPosition, parameters::helpOf (parameters::saturationPositionId), "Saturation Position");
     staple::setHelp (gatePosition, parameters::helpOf (parameters::gatePositionId), "Gate Position");
     showPartsFor (p.view());
 
     addChildComponent (dot);
-    outputItem.onTextChanged = [this] { resized(); };
-    tick (0.0);
+    refresh();
 }
 
 Footer::~Footer() = default;
 
-void Footer::tick (double)
+bool Footer::tickItems (const Reading& reading)
 {
     const auto amount = shownAutoGain (processor);
     if (amount.has_value())
@@ -93,6 +83,14 @@ void Footer::tick (double)
             dot.setTooltip (tooltip);
     if (const bool shown = amount.has_value(); shown != dot.isVisible())
         dot.setVisible (shown);
+    juce::StringArray description;
+    if (reading.parallel)
+        description.add ("Parallel compression on: Dry is mixed in");
+    if (amount)
+        description.add ("Includes Auto Gain: " + *amount);
+    if (const auto text = description.joinIntoString (". "); text != outputReadout().getDescription())
+        outputReadout().setDescription (text);
+    return false;
 }
 
 void Footer::showPartsFor (View shown)
@@ -111,21 +109,10 @@ void Footer::showPartsFor (View shown)
     }
 }
 
-void Footer::resized()
+void Footer::layoutItems (juce::Rectangle<int> row)
 {
     namespace footer = staple::tokens::footer;
-    // The pieces in a row centred down it, in from its sides, footer::gap apart: Global Bypass and the selector from the
-    // left, the UI Scale menu, the view switch and the readouts from the right.
-    auto row = getLocalBounds().reduced (footer::inset, 0);
-    row = row.withSizeKeepingCentre (row.getWidth(), footer::itemHeight);
-    bypass.setBounds (row.removeFromLeft (bypass.getIdealWidth()));
-    row.removeFromLeft (footer::gap);
-    uiScale.setBounds (row.removeFromRight (footer::itemHeight));
-    row.removeFromRight (footer::gap);
-    viewSwitcher.setBounds (row.removeFromRight (viewSwitcher.idealWidth()));
-    // The gap left of the view switch holds the Auto Gain dot, so the readout doesn't move as it shows.
-    dot.setBounds (row.removeFromRight (footer::gap));
-    outputItem.setBounds (row.removeFromRight (std::max (footer::outputWidth, outputItem.idealWidth())));
+    dot.setBounds (outputReadout().getRight(), row.getY(), footer::gap, row.getHeight());
     row.removeFromRight (footer::gap);
     style.setBounds (row.removeFromLeft (std::min (row.getWidth(), style.getIdealWidth())));
     row.removeFromLeft (footer::gap);

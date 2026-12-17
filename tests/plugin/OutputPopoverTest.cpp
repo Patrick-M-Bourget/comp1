@@ -638,7 +638,7 @@ TEST_CASE ("The Auto Gain dot sits just right of the Output readout, centred dow
 
     // In the gap between the readout and the UI Scale menu, centred down the readout.
     const auto bounds = dot.getBounds();
-    const auto output = footer.output().getBounds();
+    const auto output = footer.outputReadout().getBounds();
     CHECK (bounds.getX() >= output.getRight());
     CHECK (bounds.getRight() <= footer.uiScaleMenu().getX());
     CHECK (bounds.getCentreY() == output.getCentreY());
