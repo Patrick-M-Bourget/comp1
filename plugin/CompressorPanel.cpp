@@ -44,6 +44,9 @@ CompressorPanel::CompressorPanel (PluginProcessor& p, LevelHistory& h)
     slideOut.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
     kneeRing = std::make_unique<staple::ParameterRing> (ratio(), parameter (parameters::kneeId));
     staple::setHelp (*kneeRing, parameters::helpOf (parameters::kneeId), "Knee");
+    ratio().setLook (staple::Knob::Look::refined);
+    ratio().setGlyph (staple::Icon::transients);
+    kneeRing->setStyle (staple::ParameterRing::Style::hairline);
     slideOut.addRing (*kneeRing);
     slideOut.setAccentColour (colour::curveMain);
 

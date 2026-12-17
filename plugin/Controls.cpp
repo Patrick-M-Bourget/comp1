@@ -93,7 +93,7 @@ juce::Font labelFont() { return staple::font (size::fs2); }
 
 void setUpKnob (staple::Knob& knob, juce::Label& label, const juce::String& text)
 {
-    knob.setArcColour (colour::curveMain);
+    knob.setLook (staple::Knob::Look::refined);
     label.setText (text, juce::dontSendNotification);
     label.setJustificationType (juce::Justification::centred);
     label.setFont (labelFont());
@@ -111,6 +111,14 @@ ControlSection::KnobControl::KnobControl (juce::RangedAudioParameter& p, float d
     : parameter (p), knob (diameter, p.getName (100))
 {
     controls::setUpKnob (knob, label, labelText);
+    if (p.paramID == parameters::gateThresholdId)
+        knob.setGlyph (staple::Icon::duck);
+    else if (p.paramID == parameters::gateAttackId)
+        knob.setGlyph (staple::Icon::attack);
+    else if (p.paramID == parameters::gateReleaseId)
+        knob.setGlyph (staple::Icon::release);
+    else if (p.paramID == parameters::rangeId)
+        knob.setGlyph (staple::Icon::distance);
 }
 
 ControlSection::ControlSection (const juce::String& title, PluginProcessor& p)
@@ -151,6 +159,7 @@ void ControlSection::addSelfPlaced (juce::Component& control)
 staple::ParameterRing& ControlSection::addRing (KnobControl& control, const juce::String& parameterId, const juce::String& hint)
 {
     auto ring = std::make_unique<staple::ParameterRing> (control.knob, parameter (parameterId));
+    ring->setStyle (staple::ParameterRing::Style::hairline);
     staple::setHelp (*ring, hint.isNotEmpty() ? hint : parameters::helpOf (parameterId), ring->getTitle());
     auto& added = *ring;
     control.ring = &added;

@@ -1,3 +1,4 @@
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "Section.h"
 
 #include "plugkit/ui/staple/Fonts.h"
@@ -24,7 +25,7 @@ void Section::paint (juce::Graphics& g)
     if (captioned)
     {
         g.setFont (staple::captionFont());
-        g.setColour (colour::curveMain);
+        g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain));
         g.drawText (getName().toUpperCase(), bounds.withHeight (titleHeight), juce::Justification::centredLeft, true);
         return;
     }

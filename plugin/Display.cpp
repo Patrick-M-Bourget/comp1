@@ -1,3 +1,4 @@
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "Display.h"
 
 #include "Parameters.h"
@@ -161,7 +162,7 @@ juce::Rectangle<float> Display::limitArea() const
 void Display::paintOverChildren (juce::Graphics& g)
 {
     const bool compressing = state == "Compressing";
-    staple::paintStateLight (g, lightArea(), compressing ? colour::curveMain : state == "Gating" ? colour::dynRange : colour::text3, state);
+    staple::paintStateLight (g, lightArea(), compressing ? staple::LookAndFeel::accent (*this, colour::curveMain) : state == "Gating" ? colour::dynRange : colour::text3, state);
 
     g.setFont (staple::capsLabelFont());
     g.setColour (colour::text3);

@@ -18,6 +18,10 @@ HeroComp::HeroComp (ControlSection::KnobControl& c, PluginProcessor& p, LevelHis
             })),
       arcColour (c.knob.getArcColour())
 {
+    comp.knob.setNumericFace ([&p] (double percent) {
+        const auto follow = p.parameterState().getRawParameterValue (parameters::compFollowId);
+        return parameters::isOn (*follow) ? juce::String (percent, 0) + "%" : juce::String ("Manual");
+    });
     comp.setRing (ring.handler());
     follow();
 }

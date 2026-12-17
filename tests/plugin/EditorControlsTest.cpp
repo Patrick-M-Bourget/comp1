@@ -1002,3 +1002,16 @@ TEST_CASE ("The Expanded View's knob readouts write values as eq1 does: dB to a 
     CHECK (readout (parameters::ratioId, 4.0) == "4:1");
     CHECK (readout (parameters::colourId, 100.0) == "100%");
 }
+
+TEST_CASE ("Comp1 uses the refined main controls and independent hairline rings")
+{
+    host::EditorHost host;
+    auto& panel = host.expandedView().mainPanel();
+    for (auto* hero : { &panel.compControl(), &panel.attackControl(), &panel.releaseControl() })
+    {
+        CHECK (hero->knob().getLook() == staple::Knob::Look::refined);
+        CHECK (hero->knob().getGlyph().has_value());
+    }
+    CHECK (panel.holdRing().getStyle() == staple::ParameterRing::Style::hairline);
+    CHECK (panel.colourRing().getStyle() == staple::ParameterRing::Style::hairline);
+}
