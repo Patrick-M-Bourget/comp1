@@ -87,7 +87,7 @@ TEST_CASE ("The Compact View's Comp has a Detection Level ring in Staple's lane 
     CHECK (hero (host).detectionLevelRing().ringValue().isEmpty());
 }
 
-TEST_CASE ("The Compact View's Detection Level ring follows the Detection Level, under Global Bypass and Detection Audition too, and falls at 20 dB/s after")
+TEST_CASE ("The Compact View's Detection Level ring settles under Global Bypass and follows Detection Level again when enabled")
 {
     host::Playing host;
     showCompactView (host);
@@ -103,6 +103,11 @@ TEST_CASE ("The Compact View's Detection Level ring follows the Detection Level,
 
     const auto tone = host::sine (std::pow (10.0, -12.0 / 20.0));
     host.playFor (0.3, tone);
+    if (how == "Global Bypass")
+    {
+        CHECK (ring.shownDb() == -60.0);
+        host.edit (parameters::globalBypassId, 0.0f);
+    }
     CHECK (host.keepPlayingUntil (tone, [&] { return std::abs (ring.shownDb() + 12.0) <= 0.5; }));
     host::checkFallsAt20DbPerSecond (host, [&] { return ring.shownDb(); }, -60.0);
     host.processor.setDetectionAudition (false);

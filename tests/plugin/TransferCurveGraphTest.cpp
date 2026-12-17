@@ -284,7 +284,7 @@ TEST_CASE ("With no audio and no edits the Transfer Curve Graph asks for no repa
     host.graph().setCachedComponentImage (nullptr);
 }
 
-TEST_CASE ("Under Global Bypass the Transfer Curve Graph dims its curve and dot to 45 % of their alphas, and an edit still moves the curve")
+TEST_CASE ("Under Global Bypass the Transfer Curve Graph dims the configured curve and hides the live dot, and an edit still moves the curve")
 {
     Graphing host;
     host.setCurve (-20.0f, 4.0f, 0.0f, 60.0f);
@@ -313,7 +313,7 @@ TEST_CASE ("Under Global Bypass the Transfer Curve Graph dims its curve and dot 
     CHECK_THAT (graph.curveAlpha(), WithinAbs (1.0, 1.0e-6));
 }
 
-TEST_CASE ("An editor opened under Global Bypass shows the Transfer Curve Graph's curve and dot dimmed at once")
+TEST_CASE ("An editor opened under Global Bypass shows the Transfer Curve Graph's curve dimmed at once")
 {
     Graphing host;
     host.edit (parameters::globalBypassId, 1.0f);

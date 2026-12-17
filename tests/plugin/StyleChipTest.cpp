@@ -157,7 +157,7 @@ TEST_CASE ("The Style chip follows a Style changed by undo, a restored session, 
     REQUIRE (host.settleUntil ([&] { return shownStyle (host) == "Vocal"; }));
 }
 
-TEST_CASE ("The Style selector is in the footer of both views, after Global Bypass and before the readouts, and neither view has a Style section")
+TEST_CASE ("The Style selector is in the footer of both views, before the readouts, and neither view has a Style section")
 {
     host::EditorHost host;
     const auto view = GENERATE (comp1::View::expanded, comp1::View::compact);
@@ -171,11 +171,10 @@ TEST_CASE ("The Style selector is in the footer of both views, after Global Bypa
     auto& selector = footer.styleSelector();
     auto& chip = styleChip (host);
     CHECK (selector.isParentOf (&chip));
-    auto& bypass = footer.globalBypass();
     auto& processingMode = footer.processingMode();
-    CHECK (bypass.getRight() + staple::tokens::footer::gap == selector.getX());
+    CHECK (staple::tokens::footer::inset == selector.getX());
     CHECK (selector.getRight() < processingMode.getX());
-    CHECK (bypass.getExplicitFocusOrder() < selector.getExplicitFocusOrder());
+    CHECK (selector.getExplicitFocusOrder() == 1);
     CHECK (selector.getExplicitFocusOrder() < processingMode.getExplicitFocusOrder());
     // Wide enough for its label and its longest choice, whichever it shows.
     CHECK (selector.getWidth() == selector.getIdealWidth());

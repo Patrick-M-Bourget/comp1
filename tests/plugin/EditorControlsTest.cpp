@@ -579,7 +579,7 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
     }
     // In order: the header's first, then these.
     // The main panel left to right, the Compressor's panel open beside Comp, then the advanced rows.
-    juce::StringArray order { "Presets", "Level", "Curve", "Spectrum", "Threshold Line", "Output Meter", "Comp", "Compressor Panel",
+    juce::StringArray order { "Presets", "Global Bypass", "Level", "Curve", "Spectrum", "Threshold Line", "Output Meter", "Comp", "Compressor Panel",
                               "Threshold", "Comp Follow", "Ratio", "Knee", "Attack", "Auto Release", "Release", "Hold", "Saturation",
                               "Drive", "Colour", "Range", "Gate", "Gate Threshold", "Gate Range",
                               "Gate Attack", "Gate Hold", "Gate Release", "Detection" };
@@ -591,7 +591,7 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
         for (const auto& title : detection)
             CHECK_FALSE (titles.contains (title));
     // The Saturation and Gate selectors in the footer, after Style, as every mode or type choice is.
-    order.addArray (juce::StringArray { "Global Bypass", "Style", "Saturation Position", "Gate Position", "Advanced controls", "Processing Mode", "Stereo", "Output", "Switch to Compact view",
+    order.addArray (juce::StringArray { "Style", "Saturation Position", "Gate Position", "Advanced controls", "Processing Mode", "Stereo", "Output", "Switch to Compact view",
                                         "UI Scale" });
     int last = -1;
     for (const auto& title : order)
@@ -965,8 +965,8 @@ TEST_CASE ("Tab walks the Compact View: the header, the Compact Slots and Comp, 
     }
     CHECK_FALSE (titles.contains ("Gain Reduction"));
     // In order: the header's first, then these, the body's five (Clean's) one after another.
-    const juce::StringArray order { "Presets", "Attack",        "Knee",  "Comp",            "Release",      "Auto Release",
-                                    "Global Bypass", "Style", "Processing Mode", "Stereo", "Saturation", "Output",
+    const juce::StringArray order { "Presets", "Global Bypass", "Attack",        "Knee",  "Comp",            "Release",      "Auto Release",
+                                    "Style", "Processing Mode", "Stereo", "Saturation", "Output",
                                     "Switch to Full view", "UI Scale" };
     int last = -1;
     for (const auto& title : order)
@@ -977,7 +977,7 @@ TEST_CASE ("Tab walks the Compact View: the header, the Compact Slots and Comp, 
         last = std::max (last, at);
     }
     const int attack = titles.indexOf ("Attack");
-    CHECK (titles.indexOf ("Global Bypass") == attack + 5);
+    CHECK (titles.indexOf ("Style") == attack + 5);
 
     // Shift+Tab, backwards.
     std::vector<juce::Component*> back;

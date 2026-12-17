@@ -32,7 +32,6 @@ plugkit::ui::OutputPopover::Options outputPopoverOptions (LevelHistory& history)
 plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& processor, LevelHistory& history)
 {
     plugkit::ui::PluginFooter::Config config;
-    config.globalBypassId = parameters::globalBypassId;
     config.outputGainId = parameters::outputGainId;
     config.viewSwitch = true;
     config.popover = outputPopoverOptions (history);

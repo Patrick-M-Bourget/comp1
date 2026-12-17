@@ -207,7 +207,7 @@ TEST_CASE ("The Spectrum display shades the gap where the output is under the in
     }
 }
 
-TEST_CASE ("Where the input and the output meet, with no Gain Reduction, the Spectrum display draws the output's line over the input's, with or without Global Bypass")
+TEST_CASE ("Where the input and the output meet, with no Gain Reduction, the Spectrum display draws the output's line over the input's and hides both in Global Bypass")
 {
     SpectrumHost host;
     host.edit (parameters::ratioId, 1.0f);
@@ -224,6 +224,12 @@ TEST_CASE ("Where the input and the output meet, with no Gain Reduction, the Spe
         // The input's line, in the Analyzer's pre line colour, then the output's, in its line colour, where the
         // input's was: the last stroke over it.
         const auto inputLine = strokes.lastIn (staple::tokens::colour::anPre), outputLine = strokes.lastIn (staple::tokens::colour::anLine);
+        if (bypassed)
+        {
+            CHECK_FALSE (inputLine.has_value());
+            CHECK_FALSE (outputLine.has_value());
+            continue;
+        }
         REQUIRE (inputLine.has_value());
         REQUIRE (outputLine.has_value());
         CHECK (*inputLine < *outputLine);
@@ -231,7 +237,7 @@ TEST_CASE ("Where the input and the output meet, with no Gain Reduction, the Spe
     }
 }
 
-TEST_CASE ("Under Global Bypass the Spectrum display dims the output and the Gain Reduction shading, and keeps showing the gap")
+TEST_CASE ("Under Global Bypass the Spectrum display fades the signal traces and preserves the underlying readings")
 {
     SpectrumHost host;
     REQUIRE (host.gapSettlesAt (tone, knownGainReductionDb, 0.5));
@@ -258,7 +264,7 @@ TEST_CASE ("Under Global Bypass the Spectrum display dims the output and the Gai
         return juce::exactlyEqual (fade, 1.0f);
     }));
     CHECK (monotonic);
-    // Bypassed: both at 45 % of their alphas, the gap still there to show what the compressor would do.
+    // The signal layer disappears while the underlying measurements stay intact.
     CHECK_THAT (spectrum.outputAlpha(), WithinAbs (0.45, 1.0e-6));
     CHECK_THAT (spectrum.gainReductionAlpha(), WithinAbs (0.1575, 1.0e-6));
     CHECK (spectrum.gainReductionArea().contains (x, (inputY + outputY) / 2.0f));

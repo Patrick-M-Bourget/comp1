@@ -37,7 +37,7 @@ namespace comp1
 //
 // Right of the switch, the State Light (staple::paintStateLight, as every plugin's): "Compressing" in curve-main while
 // the compressor's Gain Reduction is over stateThresholdDb, else "Gating" in dyn-range while the Gate's is, else
-// "Listening" in text3, and "Bypassed" in text3 under Global Bypass, each held for stateHoldSeconds after it stops. At
+// "Listening" in text3, hidden during Global Bypass, each held for stateHoldSeconds after it stops. At
 // the top right, the Style's name in capitals (text3), as reverb1 names its Space; left of it, while the Limiter is on,
 // the Limit light: "LIMIT" with a dot lit in dyn-range while the Limiter's Gain Reduction is over stateThresholdDb (held
 // as the state is), else dim.
