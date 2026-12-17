@@ -369,7 +369,6 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Colour");
     expected.push_back ("Comp");
     expected.push_back ("Comp Follow");
-    expected.push_back ("Compact");
     expected.push_back ("Compressor Panel");
     expected.push_back ("Copy A to B");
     expected.push_back ("Curve");
@@ -391,7 +390,6 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Drums");
     expected.push_back ("Dry");
     expected.push_back ("Factory");
-    expected.push_back ("Full");
     expected.push_back ("Gain Reduction");
     expected.push_back ("Gate");
     expected.push_back ("Gate Attack");
@@ -437,6 +435,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Stereo Link");
     expected.push_back ("Stereo Placement");
     expected.push_back ("Style");
+    expected.push_back ("Switch to Compact view");
     expected.push_back ("Threshold");
     expected.push_back ("Threshold Line");
     expected.push_back ("Timing Response inset");
@@ -592,7 +591,7 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
         for (const auto& title : detection)
             CHECK_FALSE (titles.contains (title));
     // The Saturation and Gate selectors in the footer, after Style, as every mode or type choice is.
-    order.addArray (juce::StringArray { "Global Bypass", "Style", "Saturation Position", "Gate Position", "Advanced controls", "Processing Mode", "Stereo", "Output", "Full", "Compact",
+    order.addArray (juce::StringArray { "Global Bypass", "Style", "Saturation Position", "Gate Position", "Advanced controls", "Processing Mode", "Stereo", "Output", "Switch to Compact view",
                                         "UI Scale" });
     int last = -1;
     for (const auto& title : order)
@@ -889,13 +888,11 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "Ceiling",
                                                "Close Preset browser",
                                                "Comp",
-                                               "Compact",
                                                "Copy A to B",
                                                "Drive",
                                                "Drums",
                                                "Dry",
                                                "Factory",
-                                               "Full",
                                                "Gain Reduction",
                                                "Global Bypass",
                                                "Guitar",
@@ -926,6 +923,7 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "Show User Presets Folder",
                                                "Stereo",
                                                "Style",
+                                               "Switch to Full view",
                                                "UI Scale",
                                                "Undo",
                                                "User",
@@ -968,8 +966,8 @@ TEST_CASE ("Tab walks the Compact View: the header, the Compact Slots and Comp, 
     CHECK_FALSE (titles.contains ("Gain Reduction"));
     // In order: the header's first, then these, the body's five (Clean's) one after another.
     const juce::StringArray order { "Presets", "Attack",        "Knee",  "Comp",            "Release",      "Auto Release",
-                                    "Global Bypass", "Style", "Processing Mode", "Stereo", "Saturation", "Output", "Full",
-                                    "Compact", "UI Scale" };
+                                    "Global Bypass", "Style", "Processing Mode", "Stereo", "Saturation", "Output",
+                                    "Switch to Full view", "UI Scale" };
     int last = -1;
     for (const auto& title : order)
     {

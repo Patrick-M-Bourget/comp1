@@ -66,7 +66,7 @@ PluginEditor::PluginEditor (PluginProcessor& p)
         p.setAdvancedOpen (open);
         followAdvanced();
     };
-    // The footer's Full | Compact switch (plugkit's ViewSwitch) has set the session's view, as the menu's View section
+    // The footer's view icon (plugkit's ViewSwitch) has set the session's view, as the menu's View section
     // does.
     footer.views().onPicked = [this] {
         applyUiScale();

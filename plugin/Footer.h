@@ -43,7 +43,7 @@ public:
 // Post), as every mode or type choice sits in the bottom bar (staple::mainPanel; Pat, 2026-12-13); at the right, in the Expanded View, the
 // Advanced toggle (plugkit-ui's FooterAdvanced), which opens and closes that view's advanced rows, then the readouts:
 // Processing Mode (ProcessingModeItem), Stereo (StereoItem), Saturation (SaturationItem) and Output (OutputReadout); then
-// the Full | Compact switch (plugkit-ui's ViewSwitch, where every plugin with a Compact view has it) and the UI Scale
+// the view icon (plugkit-ui's ViewSwitch, where every plugin with a Compact view has it) and the UI Scale
 // menu, in that order, which is Tab's order too. Each readout opens its
 // popover (FooterItem). The selector moves right while "Bypassed" shows. Where the row leaves too little room for the
 // Stereo and the Saturation readouts' widest texts, the Stereo readout shrinks to its label, "ST", and where that is not
@@ -78,12 +78,12 @@ public:
     plugkit::ui::FooterSelector& saturationPositionSelector() { return saturationPosition; }
     plugkit::ui::FooterSelector& gatePositionSelector() { return gatePosition; }
 
-    // The Full | Compact switch (plugkit-ui's ViewSwitch), just left of the UI Scale menu: Full is the Expanded View. A
+    // The view icon (plugkit-ui's ViewSwitch), just left of the UI Scale menu: Full is the Expanded View. A
     // pick sets the session's view, as the UI Scale menu's View section does, then calls the switch's onPicked, which
     // the editor answers; the switch follows the session's view on the editor's tick.
     plugkit::ui::ViewSwitch& views() { return PluginFooter::viewSwitch(); }
-    // The switch's segment for the view not shown: a click on it, or Space or Return, shows that view.
-    juce::Button& viewSwitch() { return PluginFooter::viewSwitch().switcher().segment (processor.view() == View::compact ? 0 : 1); }
+    // The shared view button: a click on it, or Space or Return, shows that view.
+    juce::Button& viewSwitch() { return PluginFooter::viewSwitch(); }
     // Shows the footer's pieces for the view shown: the Expanded View's Advanced toggle and selectors, or the Compact
     // View's Saturation readout.
     void showPartsFor (View shown);
