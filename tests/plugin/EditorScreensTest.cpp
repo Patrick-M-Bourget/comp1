@@ -487,10 +487,11 @@ TEST_CASE ("Layout snapshots: the Expanded View at its default and minimum sizes
 TEST_CASE ("Snapshots: the help strip under the pointer on controls that gained or changed a line", "[.screens]")
 {
     host::EditorHost host;
+    openOn (host, juce::AudioChannelSet::stereo());
     host.settleAnimations();
     auto* strip = harness::findChild<plugkit::ui::HelpStrip> (*host.editor);
     REQUIRE (strip != nullptr);
-    for (const auto* title : { "Comp", "Release", "Colour", "Threshold", "Display", "Style" })
+    for (const auto* title : { "Output Meter", "Comp", "Release", "Colour", "Threshold", "Display", "Style" })
     {
         // The showing control whose own line has that title, as the pointer over it shows.
         auto* control = harness::findChild<juce::Component> (*host.editor, [title] (juce::Component& c) {
@@ -498,6 +499,8 @@ TEST_CASE ("Snapshots: the help strip under the pointer on controls that gained 
         });
         REQUIRE (control != nullptr);
         strip->showHelpOf (control);
+        if (juce::String (title) == "Output Meter")
+            CHECK (strip->shown().text.endsWith ("dBFS"));
         host.settle();
         harness::writeSnapshot (*host.editor, juce::String ("help-") + juce::String (title).toLowerCase().replace (" ", "-"), {}, 2.0f);
     }

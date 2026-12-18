@@ -73,7 +73,10 @@ TEST_CASE ("An over lights its own channel's Clip Light, which stays lit until c
     if (clear == 0)
     {
         auto& light = host.showing<juce::Component> (channel == 0 ? "Clip Light Left" : "Clip Light Right");
-        meter.mouseDown (harness::mouseEvent (meter, meter.getLocalArea (&light, light.getLocalBounds()).getCentre().toFloat()));
+        const auto point = meter.getLocalArea (&light, light.getLocalBounds()).getCentre().toFloat();
+        meter.mouseDown (harness::mouseEvent (meter, point, juce::ModifierKeys::rightButtonModifier));
+        CHECK (host.processor.isClipLit (channel));
+        meter.mouseDown (harness::mouseEvent (meter, point, juce::ModifierKeys::leftButtonModifier));
     }
     else
     {
