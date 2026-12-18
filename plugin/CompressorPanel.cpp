@@ -16,7 +16,7 @@ namespace colour = staple::tokens::colour;
 
 CompressorPanel::CompressorPanel (PluginProcessor& p, LevelHistory& h)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)), processor (p), history (h),
-      slideOut (parameterRanges::threshold.low, parameterRanges::threshold.high, "Ratio", "R", "Knee", "K"), follows ("Follow"),
+      slideOut (parameterRanges::threshold.low, parameterRanges::threshold.high, "Ratio", "Ratio", "Knee", "Knee"), follows ("Follow"),
       detectionLevel (plugkit::levelFloorDb)
 {
     auto& state = processor.parameterState();
