@@ -60,7 +60,7 @@ constexpr std::array everyStyle { comp1::Style::Clean, comp1::Style::VCA,       
 
 } // namespace
 
-TEST_CASE ("The Compact View's Comp knob is the kit's hero, a Compact Slot's primary the kit's large and a knob Companion the kit's small, while the Expanded View's Comp stays large")
+TEST_CASE ("The Compact View's Comp knob is the kit's hero, a Compact Slot's primary the kit's large and a knob Companion the kit's medium, while the Expanded View's Comp stays large")
 {
     host::EditorHost host;
     CHECK (host.knob ("Comp").getDiameter() == staple::tokens::knob::gain);
@@ -68,7 +68,7 @@ TEST_CASE ("The Compact View's Comp knob is the kit's hero, a Compact Slot's pri
     CHECK (compactKnob (host, "Comp").getDiameter() == staple::tokens::knob::hero);
     // Clean: Attack over Knee in slot A.
     CHECK (compactKnob (host, "Attack").getDiameter() == staple::tokens::knob::gain);
-    CHECK (compactKnob (host, "Knee").getDiameter() == staple::tokens::knob::small);
+    CHECK (compactKnob (host, "Knee").getDiameter() == staple::tokens::knob::frequency);
 }
 
 TEST_CASE ("Each Style's Compact Slots show its row, A's primary and Companion then B's, titled with their parameters' names and nothing else; each writes its parameter as one undo step, Comp Follow staying on")
@@ -200,10 +200,13 @@ TEST_CASE ("Following a Style change, a Preset load or an A/B switch, the Compac
     REQUIRE (host.processor.chooseStyle (comp1::Style::Opto));
     host.settle();
     CHECK_THAT (compactKnob (host, "Detection High-Pass Frequency").getValue(), WithinAbs (150.0, 0.01));
+    CHECK (compactKnob (host, "Detection High-Pass Frequency").paintFaceContent != nullptr);
     CHECK (compact<juce::ToggleButton> (host, "Detection High-Pass").getToggleState());
     REQUIRE (host.processor.chooseStyle (comp1::Style::Drums));
     host.settle();
     CHECK_THAT (compactKnob (host, "Drive").getValue(), WithinAbs (9.0, 1.0e-4));
+    CHECK (compactKnob (host, "Drive").paintFaceContent == nullptr);
+    CHECK (compactKnob (host, "Drive").getGlyph() == staple::Icon::clip);
     CHECK (compact<juce::ToggleButton> (host, "Saturation").getToggleState());
 }
 
