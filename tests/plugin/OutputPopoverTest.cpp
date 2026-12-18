@@ -116,7 +116,7 @@ namespace
 
 // The output popover's controls, in Tab's order: each titled with its host parameter's name.
 // plugkit's shared one, as eq1's with its optional Ceiling, Dry, Wet and Limiter.
-const juce::StringArray popoverControls { "Output Gain", "Ceiling", "Pan Mode", "Output Pan", "Dry", "Wet", "Phase Invert", "Auto Gain", "Limiter" };
+const juce::StringArray popoverControls { "Output Gain", "Output Pan", "Ceiling", "Pan Mode", "Dry", "Wet", "Phase Invert", "Auto Gain", "Limiter" };
 
 } // namespace
 
@@ -337,7 +337,7 @@ void press (plugkit::ui::PopoverSlider& slider, float x, float dx = 0.0f, int cl
 
 } // namespace
 
-TEST_CASE ("The output popover holds Dry then Wet as level sliders under Output Pan and over the toggle row, in both views")
+TEST_CASE ("The output popover holds Dry then Wet as level sliders under the gain and pan ring and over the toggle row, in both views")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -357,11 +357,16 @@ TEST_CASE ("The output popover holds Dry then Wet as level sliders under Output 
         CHECK (slider->getTooltip().startsWith (slider->getTitle() + ": "));
     }
     const auto d = inPopover (dry), w = inPopover (wet);
-    const auto pan = inPopover (host.showing<plugkit::ui::PopoverSlider> ("Output Pan"));
+    auto* ring = popover.outputPanRing();
+    REQUIRE (ring != nullptr);
+    CHECK (ring->isShowing());
+    const auto pan = inPopover (*ring);
+    const auto gain = inPopover (host.showing<juce::Component> ("Output Gain"));
     const auto a = inPopover (host.showing<plugkit::ui::OutputToggle> ("Auto Gain"));
-    // As plugkit lays its shared popover out: Dry over Wet under Output Pan, as wide, over the toggle row.
-    CHECK (d.getX() == pan.getX());
-    CHECK (d.getWidth() == pan.getWidth());
+    // Pan wraps Gain. The two level sliders span the space below both knobs.
+    CHECK (pan == gain);
+    CHECK (d.getWidth() > pan.getWidth());
+    CHECK (d.getCentreX() == popover.getCardBounds().getCentreX());
     CHECK (w.getX() == d.getX());
     CHECK (w.getWidth() == d.getWidth());
     CHECK (pan.getBottom() < d.getY());
