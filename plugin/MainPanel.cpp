@@ -151,7 +151,7 @@ void MainPanel::resized()
 
     // Drive, its face on the main knobs' line, Colour's ring over its knob, and Saturation's switch centred above it as
     // a hero's icons sit (staple::HeroControl::setTopIcons).
-    drive.setBounds (row.right.getX(), faceY - drive.knob().getIdealSize() / 2, sideColumn, drive.idealHeight());
+    drive.alignInColumn (row.right.withWidth (sideColumn), faceY, heroes.getBottom() - staple::HeroControl::titleHeight);
     colour->setBounds (drive.knob().getBounds() + drive.getPosition());
     const int side = staple::HeroControl::topIcon;
     saturation.setBounds (juce::Rectangle<int> (side, side).withCentre ({ drive.getBounds().getCentreX(), drive.getY() - staple::HeroControl::topIconsGap - side / 2 }));
