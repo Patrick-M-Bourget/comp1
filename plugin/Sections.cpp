@@ -37,7 +37,7 @@ GateSection::GateSection (PluginProcessor& p) : ControlSection ("Gate", p), proc
 {
     addPower (parameters::gateId, true);
     // Gate Range on Threshold's ring: where it closes, and how far.
-    auto& threshold = addKnob (parameters::gateThresholdId, knobSize::medium, "Threshold", Place::underStack);
+    auto& threshold = addKnob (parameters::gateThresholdId, knobSize::medium, "Threshold");
     addRing (threshold, parameters::gateRangeId, {});
     useReadouts();
 }
@@ -51,15 +51,15 @@ ControlSection::KnobWords GateSection::wordsOf (const KnobControl& control, doub
 
 CompressorDetailSection::CompressorDetailSection (PluginProcessor& p) : ControlSection ("Compressor Detail", p)
 {
-    addKnob (parameters::rangeId, knobSize::small, "Range");
+    addKnob (parameters::rangeId, knobSize::medium, "Range");
     useReadouts();
 }
 
 GateDetailSection::GateDetailSection (PluginProcessor& p) : ControlSection ("Gate Detail", p)
 {
-    addKnob (parameters::gateAttackId, knobSize::small, "Attack");
-    addKnob (parameters::gateHoldId, knobSize::small, "Hold");
-    addKnob (parameters::gateReleaseId, knobSize::small, "Release");
+    addKnob (parameters::gateAttackId, knobSize::medium, "Attack");
+    addKnob (parameters::gateHoldId, knobSize::medium, "Hold");
+    addKnob (parameters::gateReleaseId, knobSize::medium, "Release");
     useReadouts();
 }
 
@@ -103,7 +103,6 @@ private:
 DetectionSection::DetectionSection (PluginProcessor& p)
     : ControlSection ("Detection", p), processor (p), disclosureButton (std::make_unique<Disclosure> (*this))
 {
-    using staple::Icon;
     // First in Tab's order, before the controls it shows and hides.
     addSelfPlaced (*disclosureButton);
     disclosureButton->onClick = [this] {
@@ -111,17 +110,17 @@ DetectionSection::DetectionSection (PluginProcessor& p)
         show (processor.detectionOpen(), true);
     };
     addChoice (parameters::detectionSourceId, 96, true);
-    addToggle (parameters::detectionHighPassOnId, "High-Pass", false);
-    addKnob (parameters::detectionHighPassFrequencyId, knobSize::small, "Frequency", Place::underStack);
-    addKnob (parameters::detectionHighPassSlopeId, knobSize::small, "Slope");
+    addToggle (parameters::detectionHighPassOnId, "High-Pass", true);
+    addKnob (parameters::detectionHighPassFrequencyId, knobSize::medium, "Frequency", Place::underStack);
+    addKnob (parameters::detectionHighPassSlopeId, knobSize::medium, "Slope");
     addToggle (parameters::detectionLowPassOnId, "Low-Pass", true);
-    addKnob (parameters::detectionLowPassFrequencyId, knobSize::small, "Frequency", Place::underStack);
-    addKnob (parameters::detectionLowPassSlopeId, knobSize::small, "Slope");
+    addKnob (parameters::detectionLowPassFrequencyId, knobSize::medium, "Frequency", Place::underStack);
+    addKnob (parameters::detectionLowPassSlopeId, knobSize::medium, "Slope");
     addToggle (parameters::detectionBandOnId, "Free Band", true);
-    addEdgeSelector (parameters::detectionBandShapeId, { Icon::bell, Icon::lowShelf, Icon::highShelf }, {}, false);
-    addKnob (parameters::detectionBandFrequencyId, knobSize::small, "Frequency", Place::underStack);
-    addKnob (parameters::detectionBandGainId, knobSize::small, "Gain");
-    addKnob (parameters::detectionBandQId, knobSize::small, "Q");
+    addKnob (parameters::detectionBandFrequencyId, knobSize::medium, "Frequency", Place::underStack);
+    addChoice (parameters::detectionBandShapeId, 96, true);
+    addKnob (parameters::detectionBandGainId, knobSize::medium, "Gain", Place::underStack);
+    addKnob (parameters::detectionBandQId, knobSize::medium, "Q");
     audition.setTitle ("Detection Audition");
     audition.setTooltip ("Detection Audition: hold to hear what the detector hears");
     audition.setLitColour (staple::tokens::colour::anSc);

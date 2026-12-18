@@ -96,7 +96,7 @@ int mainSlabHeight (host::EditorHost& host, juce::Component& sections)
 
 } // namespace
 
-TEST_CASE ("At its default size the Expanded View is the header, the display with the Gain Reduction meter and the Output Meter's rail at its right, the main panel's slab floating over the display's foot, and the footer; the advanced rows open the slab across the body, the display giving them the height they need")
+TEST_CASE ("At its default size the Expanded View is the header, the display with the Gain Reduction meter and the Output Meter's rail at its right, the main panel's slab floating over the display's foot, and the footer; the advanced rows widen the slab to fit the controls, the display giving them the height they need")
 {
     host::EditorHost host;
     REQUIRE (host.editor->getWidth() == 1400);
@@ -126,15 +126,16 @@ TEST_CASE ("At its default size the Expanded View is the header, the display wit
     CHECK (areas.display.contains (areas.levelTab));
     CHECK (areas.levelTab.getBottom() == areas.display.getBottom());
 
-    // Opening the advanced rows spreads the slab across the body with them over the main panel, and the display ends
+    // Opening the advanced rows widens the slab with them over the main panel, and the display ends
     // where the slab's bell starts, the meters and their labels a gap above the slab, the window keeping its size while
     // the display keeps its minimum.
     showAdvanced (host, true, false);
     CHECK (host.editor->getHeight() == 860);
     const auto shown = areasOf (*host.editor);
     const int bell = slabOf (sections).bellHeight();
-    CHECK (shown.sections.getX() == 14);
-    CHECK (shown.sections.getWidth() == 1372);
+    CHECK (shown.sections.getWidth() > areas.sections.getWidth());
+    CHECK (shown.sections.getWidth() < shown.display.getWidth());
+    CHECK (std::abs (shown.sections.getCentreX() - shown.display.getCentreX()) <= 1);
     CHECK (shown.sections.getBottom() == areas.sections.getBottom());
     CHECK (shown.sections.getHeight() > areas.sections.getHeight());
     CHECK (shown.display.getBottom() == shown.sections.getY() + bell);
@@ -149,6 +150,7 @@ TEST_CASE ("At its default size the Expanded View is the header, the display wit
     const auto open = areasOf (*host.editor);
     CHECK (host.expandedView().extraMinimumHeight() > 0);
     CHECK (host.editor->getHeight() == comp1::PluginProcessor::expandedWindow.minimum.y + host.expandedView().extraMinimumHeight());
+    CHECK (open.sections.getWidth() == shown.sections.getWidth());
     CHECK (open.display.getHeight() >= comp1::PluginEditor::minimumDisplayHeight);
     CHECK (open.display.getHeight() < comp1::PluginEditor::minimumDisplayHeight + 4);
     CHECK (open.sections.getBottom() + 12 == open.footer.getY());
@@ -160,7 +162,7 @@ TEST_CASE ("At its default size the Expanded View is the header, the display wit
     CHECK (host.editor->getHeight() == grown);
 }
 
-TEST_CASE ("At every UI Scale and at the minimum, default and maximum sizes, the advanced rows shut or open, nothing overlaps but the floating slab over the display, and only the display grows, with the slab's width while it spans the body")
+TEST_CASE ("At every UI Scale and at the minimum, default and maximum sizes, the advanced rows shut or open, nothing overlaps but the floating slab over the display, and only the display and meters grow")
 {
     host::EditorHost host;
     auto* menu = harness::findChild<plugkit::ui::UiScaleMenu> (*host.editor);
@@ -186,7 +188,7 @@ TEST_CASE ("At every UI Scale and at the minimum, default and maximum sizes, the
     const auto areas = areasOf (*host.editor);
 
     const juce::Rectangle<int> inside { 14, 14, size.x - 28, size.y - 28 };
-    // Shut, the slab floats over the display's foot, inside it; open, it spans the body under the display, which ends
+    // Shut, the slab floats over the display's foot, inside it; open, it stays centred under the display, which ends
     // where its bell starts.
     const std::vector<juce::Rectangle<int>> rows { areas.header, areas.display, areas.gainReduction, areas.outputMeter, areas.footer };
     if (advanced)
@@ -211,12 +213,11 @@ TEST_CASE ("At every UI Scale and at the minimum, default and maximum sizes, the
     // Even at the minimum with every advanced section open, the graph keeps room to read.
     CHECK (areas.display.getHeight() >= comp1::PluginEditor::minimumDisplayHeight);
 
-    // What the window grows by goes to the display, and its width to the slab while it spans the body; the rest keep
-    // their size.
+    // The graph and meters take up spare space. Controls stay grouped.
     const int wider = size.x - minimum.x, taller = size.y - minimum.y;
     CHECK (areas.display.getWidth() == smallest.display.getWidth() + wider);
     CHECK (areas.display.getHeight() == smallest.display.getHeight() + taller);
-    CHECK (areas.sections.getWidth() == smallest.sections.getWidth() + (advanced ? wider : 0));
+    CHECK (areas.sections.getWidth() == smallest.sections.getWidth());
     CHECK (areas.sections.getHeight() == smallest.sections.getHeight());
     CHECK (areas.outputMeter.getWidth() == smallest.outputMeter.getWidth());
     CHECK (areas.gainReduction.getWidth() == smallest.gainReduction.getWidth());

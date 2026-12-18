@@ -218,18 +218,20 @@ void PluginEditor::layOutBody (juce::Rectangle<int> area)
     const int bell = slab.bellHeight();
     const int height = slabHeight();
 
-    // The slab: with the advanced rows hidden it floats over the display's foot, centred under the display and as wide as
-    // the main panel's row (staple::mainPanel::slabWidth); with them open it spans the body, and the display and meters
-    // end where its bell starts.
-    juce::Rectangle<int> slabBounds;
-    if (advancedShown)
-        slabBounds = area.withTop (area.getBottom() - height);
-    else
+    // Keep the controls grouped and centred on the graph. Reserve the Detection
+    // row's full width even when folded, so opening it never shifts the dials.
+    int width = main.idealWidth() + staple::mainPanel::extraRoom;
+    for (const auto& row : advancedRows())
     {
-        const int width = std::min (area.getWidth(), main.idealWidth() + 2 * staple::ControlSlab::paddingSide + staple::mainPanel::extraRoom);
-        const int displayWidth = area.getWidth() - metersWidth - layout::gap;
-        slabBounds = juce::Rectangle<int> (width, height).withCentre ({ area.getX() + displayWidth / 2, 0 }).withY (area.getBottom() - height);
+        int rowWidth = 0;
+        for (auto* section : row)
+            rowWidth += section->idealWidth() + layout::groupGap;
+        width = std::max (width, rowWidth - layout::groupGap);
     }
+    width = std::min (area.getWidth(), width + 2 * staple::ControlSlab::paddingSide);
+    const int displayWidth = area.getWidth() - metersWidth - layout::gap;
+    const int left = area.getX() + std::max (0, (displayWidth - width) / 2);
+    const juce::Rectangle<int> slabBounds (left, area.getBottom() - height, width, height);
     sections.setBounds (slabBounds);
 
     auto top = advancedShown ? area.withBottom (slabBounds.getY() + bell) : area;

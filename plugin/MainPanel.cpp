@@ -69,7 +69,7 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
 
     // Release's ring is Hold, and Auto Release its icon above it.
     autoRelease.setClickingTogglesState (true);
-    autoRelease.setLitColour (colours::text1);
+    autoRelease.setLitColour (colours::curveMain);
     autoRelease.setIconSize (13.0f);
     autoRelease.setTitle (parameter (parameters::autoReleaseId).getName (100));
     staple::setHelp (autoRelease, parameters::helpOf (parameters::autoReleaseId), "Auto Release");
