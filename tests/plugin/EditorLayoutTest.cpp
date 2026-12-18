@@ -114,6 +114,11 @@ TEST_CASE ("At its default size the Expanded View is the header, the display wit
     // The slab floats over the display's foot, as eq1's does: centred under the display, as wide as the main panel's
     // row with the slab's padding and room, as tall as the bell, the padding and the main panel.
     auto& main = host.expandedView().mainPanel();
+    auto& drive = main.driveKnob();
+    auto* name = main.releaseControl().knob().getLabel();
+    REQUIRE (name != nullptr);
+    CHECK (drive.getY() + drive.labelTop() == main.getLocalArea (name, name->getLocalBounds()).getY());
+    CHECK (drive.getY() + drive.knob().getBounds().getCentreY() == main.heroRow().faceCentreY());
     CHECK (areas.display.contains (areas.sections));
     CHECK (areas.sections.getBottom() == areas.display.getBottom());
     CHECK (std::abs (areas.sections.getCentreX() - areas.display.getCentreX()) <= 1);
