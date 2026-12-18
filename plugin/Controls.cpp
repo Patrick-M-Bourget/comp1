@@ -1,6 +1,7 @@
 #include "Controls.h"
 
 #include "Parameters.h"
+#include "plugkit/ui/eq/ShapeIcon.h"
 #include "plugkit/ui/Accessibility.h"
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/Fonts.h"
@@ -111,7 +112,24 @@ ControlSection::KnobControl::KnobControl (juce::RangedAudioParameter& p, float d
     : parameter (p), knob (diameter, p.getName (100))
 {
     controls::setUpKnob (knob, label, labelText);
-    if (p.paramID == parameters::gateThresholdId)
+    using plugkit::ui::eq::BandGlyph;
+    if (p.paramID == parameters::detectionBandFrequencyId || p.paramID == parameters::detectionHighPassFrequencyId
+        || p.paramID == parameters::detectionLowPassFrequencyId)
+        setBandGlyph (knob, BandGlyph::frequency);
+    else if (p.paramID == parameters::detectionBandQId)
+        setBandGlyph (knob, BandGlyph::q);
+    else if (p.paramID == parameters::detectionBandGainId)
+    {
+        knob.setBipolar (true);
+        knob.setDecibelFace();
+    }
+    else if (p.paramID == parameters::detectionHighPassSlopeId)
+        knob.setGlyph (staple::Icon::lowCut);
+    else if (p.paramID == parameters::detectionLowPassSlopeId)
+        knob.setGlyph (staple::Icon::highCut);
+    else if (p.paramID == parameters::gateHoldId)
+        knob.setGlyph (staple::Icon::lookahead);
+    else if (p.paramID == parameters::gateThresholdId)
         knob.setGlyph (staple::Icon::duck);
     else if (p.paramID == parameters::gateAttackId)
         knob.setGlyph (staple::Icon::attack);
@@ -287,6 +305,7 @@ void ControlSection::useReadouts()
         // it visible.
         control->label.setVisible (false);
         auto* c = control.get();
+        control->knob.onLitChange = [this, c] { repaint (c->label.getBounds()); };
         control->knob.spokenValue = [this, c] (double plain) { return wordsOf (*c, plain).value; };
         if (control->hint.isNotEmpty())
             staple::setHelp (control->knob, control->hint);
@@ -327,7 +346,8 @@ void ControlSection::paint (juce::Graphics& g)
         return;
     for (const auto& control : knobs)
         if (control->knob.isVisible())
-            staple::paintKnobName (g, { control->label.getText(), wordsOf (*control, control->knob.getValue()).live }, control->label.getBounds());
+            staple::paintKnobName (g, { control->label.getText(), wordsOf (*control, control->knob.getValue()).live,
+                                        staple::KnobName::Size::small, true, control->knob.isLit() }, control->label.getBounds());
 }
 
 void ControlSection::KnobControl::setRing (staple::Knob::RingHandler& handler)
@@ -338,7 +358,9 @@ void ControlSection::KnobControl::setRing (staple::Knob::RingHandler& handler)
 
 int ControlSection::knobExtent (const KnobControl& control)
 {
-    // A ring's lane reaches past the face (staple::Knob::setRing), and the label goes under it.
+    // Keep the advanced row on one baseline, including Threshold's outer lane.
+    if (control.knob.getLook() == staple::Knob::Look::refined && (! control.ringed || control.ring != nullptr))
+        return juce::roundToInt (staple::tokens::knob::refined::ringOffset + staple::tokens::knob::ringHitWidth / 2.0f);
     // A ParameterRing's lane, whole, so it stays inside the section and the label goes under it.
     if (control.ring != nullptr)
         return juce::roundToInt (staple::ParameterRing::offset + staple::ParameterRing::lane);
@@ -391,7 +413,7 @@ int ControlSection::idealHeight() const
         height = std::max (height, stackHeight (column));
         if (column.knob != nullptr)
             height = std::max (height,
-                               top + juce::roundToInt (column.knob->knob.getDiameter()) + 2 * knobExtent (*column.knob) + underFace());
+                               top + juce::roundToInt (column.knob->knob.getDiameter()) + knobExtent (*column.knob) + underFace());
     }
     return titleHeight + dividerGap + height;
 }
@@ -401,10 +423,14 @@ void ControlSection::resized()
     const auto area = controlArea();
     const int top = knobTop();
     int x = area.getX();
+    if (columns.size() == 1)
+        x += std::max (0, (area.getWidth() - columnWidth (columns.front())) / 2);
     for (const auto& column : columns)
     {
         const int width = columnWidth (column);
         int y = area.getY();
+        if (! column.knob && column.stack.size() == 1 && column.stack.front().width == powerSize && column.stack.front().height == powerSize)
+            y += (area.getHeight() - underFace() - powerSize) / 2;
         for (const auto& item : column.stack)
         {
             item.component->setBounds (x, y, std::min (width, item.width), item.height);
