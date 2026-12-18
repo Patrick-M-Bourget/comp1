@@ -4,6 +4,7 @@
 #include "Parameters.h"
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/controls/MainPanelRow.h"
+#include "plugkit/ui/staple/controls/ParseValue.h"
 
 #include <algorithm>
 
@@ -75,6 +76,7 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
     staple::setHelp (autoRelease, parameters::helpOf (parameters::autoReleaseId), "Auto Release");
     release.setTopIcons ({ &autoRelease });
     hold = std::make_unique<staple::ParameterRing> (release.knob(), parameter (parameters::holdId));
+    staple::useUnitEntry (*hold, "ms");
     staple::setHelp (*hold, parameters::helpOf (parameters::holdId), "Hold");
     hold->setStyle (staple::ParameterRing::Style::hairline);
     release.addRing (*hold);

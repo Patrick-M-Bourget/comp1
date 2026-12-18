@@ -85,6 +85,8 @@ void showRangeOf (juce::Slider& knob, const juce::RangedAudioParameter& paramete
 void describe (plugkit::ui::KeyboardSlider& knob, const juce::RangedAudioParameter& parameter)
 {
     knob.setTitle (parameter.getName (100));
+    if (parameter.getLabel() == "ms" || parameter.getLabel() == "Hz")
+        staple::useUnitEntry (knob, parameter.getLabel());
     // As its Knob Readout shows it, in eq1's look, the same in both views.
     knob.spokenValue = [&parameter] (double plain) { return readoutValue (parameter, plain); };
     knob.valueFromTextFunction = [&parameter] (const juce::String& text) { return valueFromText (parameter, text); };
