@@ -9,8 +9,8 @@ namespace comp1
 {
 
 // The output popover the footer's Output readout opens: the suite's, plugkit's (eq1's, plugkit::ui::OutputPopover),
-// with comp1's optional pieces (plugkit::ui::OutputExtras): Output Gain with Pan Mode, and Ceiling beside it with the
-// Limiter's Gain Reduction in its ring; Output Pan, then Dry and Wet; then Phase Invert, Auto Gain (A) and the
+// with comp1's optional pieces (plugkit::ui::OutputExtras): Output Gain with a Pan ring and the Pan Mode chip,
+// Ceiling with the Limiter's Gain Reduction ring, then Dry and Wet followed by Phase Invert, Auto Gain (A) and
 // Limiter (L). Opened from the keys, focus moves to Output Gain.
 using OutputPopover = plugkit::ui::OutputPopover;
 
