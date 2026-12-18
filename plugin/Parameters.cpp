@@ -22,23 +22,6 @@ using table::fixedText;
 using table::linear;
 using table::logarithmic;
 
-// Ratio, 1:1 to ∞:1: the travel is the square of 1 - 1/Ratio, the share of the level over Threshold taken off. So ∞:1
-// sits at the top, reached exactly, and the low Ratios, where a step is heard most, get the most travel (2:1 at a
-// quarter, 4:1 just past half). The maths runs in double, as plugkit's logarithmic travel does.
-juce::NormalisableRange<float> ratioRange()
-{
-    return { static_cast<float> (parameterRanges::ratio.low),
-             static_cast<float> (parameterRanges::ratio.high),
-             [] (float, float, float normalised) {
-                 return static_cast<float> (1.0 / (1.0 - std::sqrt (double { normalised })));
-             },
-             [] (float, float, float value) {
-                 const double taken = 1.0 - 1.0 / double { value };
-                 return static_cast<float> (taken * taken);
-             },
-             [] (float, float, float value) { return value; } };
-}
-
 // A level in dB down to Off, Dry's and Wet's: the travel is even in dB from levelTravelFloorDb at its bottom to the
 // range's top, and its bottom is Off (-inf), reached exactly, so a host's 0 is Off. At the floor, a path summed with
 // the other at unity moves the level by under 0.03 dB. The floor makes the span 64 dB, a power of two, so 0 dB, the
@@ -72,21 +55,6 @@ juce::AudioParameterFloatAttributes ceilingText()
         .withValueFromStringFunction ([] (const juce::String& text) {
             const auto parsed = staple::parseValue (text, "dBFS");
             return parsed.has_value() ? static_cast<float> (*parsed) : text.getFloatValue();
-        });
-}
-
-// Ratio's text: ∞ at the top, which inf reads as too.
-juce::AudioParameterFloatAttributes ratioText()
-{
-    static const juce::String infinitySign { juce::CharPointer_UTF8 ("\xe2\x88\x9e") };
-    return juce::AudioParameterFloatAttributes()
-        .withLabel (":1")
-        .withStringFromValueFunction ([] (float value, int) { return std::isinf (value) ? infinitySign : juce::String (value, 2); })
-        .withValueFromStringFunction ([] (const juce::String& text) {
-            const auto trimmed = text.trim();
-            if (trimmed == infinitySign || trimmed.equalsIgnoreCase ("inf"))
-                return std::numeric_limits<float>::infinity();
-            return trimmed.getFloatValue();
         });
 }
 
@@ -234,7 +202,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         Float { compId, "Comp", linear (ranges::comp), defaults.comp, fixedText (1, "%") },
         Bool { compFollowId, "Comp Follow", defaults.compFollow },
         Float { thresholdId, "Threshold", linear (ranges::threshold), defaults.thresholdDb, fixedText (2, "dB") },
-        Float { ratioId, "Ratio", ratioRange(), defaults.ratio, ratioText() },
+        Float { ratioId, "Ratio", table::compressorRatioRange(), defaults.ratio, table::compressorRatioText() },
         Float { kneeId, "Knee", linear (ranges::knee), defaults.kneeDb, fixedText (2, "dB") },
         Float { attackId, "Attack", logarithmic (ranges::attack), defaults.attackMs, fixedText (3, "ms") },
         Float { releaseId, "Release", logarithmic (ranges::release), defaults.releaseMs, fixedText (1, "ms") },
