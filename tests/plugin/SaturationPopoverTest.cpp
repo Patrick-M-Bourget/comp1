@@ -249,11 +249,10 @@ TEST_CASE ("The Expanded View's main panel holds Drive with Colour on its ring a
     host.edit (comp1::parameters::saturationPositionId, 1.0f);
     host.settle();
     CHECK (selector.chip().getButtonText() == "After");
-    // And no longer in the advanced rows.
-    host::EditorHost::click (host.expandedView().advancedToggle());
-    REQUIRE (host.settleUntil ([&] { return ! named ("Gate Detail").empty(); }));
+
+    REQUIRE (host.settleUntil ([&] { return ! named ("Gate").empty(); }));
     CHECK (named ("Saturation Detail").empty());
-    CHECK_FALSE (titlesIn (*named ("Gate Detail").front()).contains ("Gate Position"));
+    CHECK_FALSE (titlesIn (*named ("Gate").front()).contains ("Gate Position"));
     CHECK (host.footer().gatePositionSelector().isShowing());
     CHECK (host.footer().gatePositionSelector().getLabel() == "Gate");
     CHECK (host.footer().gatePositionSelector().getX() > selector.getRight());

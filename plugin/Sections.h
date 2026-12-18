@@ -34,12 +34,6 @@ ControlSection::KnobControl& addCompKnob (ControlSection& section,
                                           ControlSection::Place place = ControlSection::Place::ownColumn,
                                           float diameter = knobSize::large);
 
-// The Expanded View's advanced sections, in the suite's readout look (ControlSection::useReadouts), which show while
-// the footer's Advanced has them open (PluginProcessor::advancedOpen): Compressor Detail, the Gate and
-// Gate Detail side by side, and the Detection section under them. The controls used most are the main panel's
-// (MainPanel.h), Threshold, Ratio and Comp Follow in its Compressor panel (CompressorPanel.h). Each host parameter has
-// one control among them, or in the footer's popovers.
-
 // Gate: the Gate's power switch over Gate Threshold, with Gate Range on its ring; Threshold reads "Off", dimmed, while
 // the Gate is off.
 class GateSection final : public ControlSection
@@ -48,20 +42,13 @@ public:
     explicit GateSection (PluginProcessor& processor);
     KnobWords wordsOf (const KnobControl& control, double plain) const override;
 
+    // Align Threshold, Attack, Hold and Release to the compressor's knob and label lines.
+    void alignRow (int faceY, int labelY);
+    int idealWidth() const override { return 4 * (readoutColumn + columnGap); }
+
 private:
     PluginProcessor& processor;
-};
-
-// Compressor Detail, under Show advanced: Range (Hold is on Release's ring, Knee in the Compressor's panel).
-struct CompressorDetailSection final : ControlSection
-{
-    explicit CompressorDetailSection (PluginProcessor& processor);
-};
-
-// Gate Detail, under Show advanced: Gate Attack, Gate Hold and Gate Release (Gate Range is on Threshold's ring).
-struct GateDetailSection final : ControlSection
-{
-    explicit GateDetailSection (PluginProcessor& processor);
+    staple::IconButton& power;
 };
 
 // Saturation, the Saturation popover's (SaturationPopover), in both views: Saturation on/off and Saturation Position

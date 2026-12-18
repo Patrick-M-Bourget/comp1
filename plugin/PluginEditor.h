@@ -31,16 +31,9 @@ namespace comp1
 // with two meters at its right edge, the compressor's Gain Reduction and the Output Meter, each labelled on one line
 // under its bar (COMP, OUT; MeterLabel). The Gate shows on the display's Level view and its State Light, the Limiter on
 // its Limit light. The controls sit on a bell slab (plugkit's ControlSlab) floating over the display's foot, centred
-// under the display and as wide as its main panel's row (MainPanel: Style; Comp, Attack and Release, Comp's panel
-// sliding open beside it; Colour and Drive), no wider, so no dead space sits between them; the slab widens and narrows
-// with the Compressor's panel as it slides.
+// under the display. The slab widens for the Comp drawer and keeps its knob baseline when Detection opens.
 //
-// While the footer's Advanced toggle has them open (PluginProcessor::advancedOpen, saved with the session) the slab
-// widens to fit its longest row. The advanced rows sit over the main panel with Compressor Detail, the Gate and Gate
-// Detail side by side, and under them the Detection section, its height following its slide open or closed
-// (DetectionSection), a hairline under them. Each row keeps its sections at their own width and sits centred, the spare
-// width shared equally between and around them (staple::spreadEvenly), a hairline between. The display and the meters
-// then end where the slab's bell starts. The display takes whatever the window grows by.
+// One row holds compression, drive and gate timing. Detection opens directly above it.
 // Stereo Placement and Stereo Link are in the footer's stereo popover (StereoItem), Lookahead
 // and Oversampling in its Processing Mode popover (ProcessingModePopover), Output Gain, Ceiling, Dry, Wet, Auto Gain and
 // the Limiter in its Output popover.
@@ -60,18 +53,10 @@ public:
     DetectionSection& detectionSection() { return detection; }
     // The controls used most, on the slab over the display's foot.
     MainPanel& mainPanel() { return main; }
-    // The footer's Advanced toggle, which opens and closes the advanced rows, and whether they show.
-    plugkit::ui::FooterAdvanced& advancedToggle() { return footer.advancedToggle(); }
-    bool showsAdvanced() const { return advancedShown; }
-
     // The view shown, which follows the processor's View on the tick, as after a restore. The hidden view's
     // components are hidden; the Level and Gain Reduction Graph and the meters keep their subscriptions meanwhile.
     View shownView() const { return shown; }
-    // How much taller than the Expanded View's own minimum the window must be for the display to keep
-    // minimumDisplayHeight with the slab's advanced rows (and the Detection section, open) under it: none with them
-    // hidden, when the slab floats over the display.
-    // While it is more than none the window's minimum grows by it, and a smaller window grows to it. Rounded up to
-    // whole 4 px, the display may keep a little more than its minimum.
+    // Preserve a readable graph even while editing detector filters.
     int extraMinimumHeight();
     static constexpr int minimumDisplayHeight = 240;
     // The Compact View's body under the shared header and footer (CompactView).
@@ -83,16 +68,7 @@ private:
     void layOutBody (juce::Rectangle<int> area) override;
     // The meters at the display's right, left to right, each with its label.
     std::array<std::pair<juce::Component*, MeterLabel*>, 2> labelledMeters();
-    // The advanced rows, top to bottom, each its sections left to right in signal order: the one description that their
-    // layout, their height and Tab's order read. Empty while they are hidden.
-    std::vector<std::vector<Section*>> advancedRows();
-    // The slab's height: its bell, its padding, the advanced rows while they show, and the main panel.
     int slabHeight();
-    static constexpr int sectionGap = 12;
-    // Lays a row's sections across area, each at its own width, centred with the spare width shared equally between
-    // and around them (staple::spreadEvenly, at least Staple's layout groupGap apart), adding the hairlines between
-    // them to dividers.
-    static void spreadRow (const std::vector<Section*>& row, juce::Rectangle<int> area, std::vector<juce::Rectangle<int>>& dividers);
     // The area last laid out, for laying it out again as the Detection section slides.
     juce::Rectangle<int> bodyArea;
     // The content's height outside the body (the header, the footer and the gaps and padding around them).
@@ -105,25 +81,19 @@ private:
     // the Session's (the envelope of both views'), at open, after a UI Scale pick and on the tick.
     void applyViewWindow();
     void followView();
-    // Shows the advanced rows as the processor holds them, laying the body out again when that changes.
-    void followAdvanced();
-
     // Before every component that subscribes to it, so it outlives them.
     LevelHistory history;
     Display displaySlot;
     GainReductionMeter gainReduction = makeGainReductionMeter (history);
     plugkit::ui::OutputMeter outputMeter;
     MeterLabel compLabel { "Comp" }, outputLabel { "Out" };
-    // The slab and what sits on it: the main panel and the advanced sections. Named "Sections", as a test finds it.
+    // The slab and what sits on it: the main panel, gate and detector. Named "Sections", as a test finds it.
     juce::Component sections;
     // The slab, a bell floating over the display's foot, as limiter1's and gate1's (plugkit's shared ControlSlab).
     staple::ControlSlab slab { staple::ControlSlab::Shape::bell };
     MainPanel main;
     GateSection gate;
-    CompressorDetailSection compressorDetail;
-    GateDetailSection gateDetail;
     DetectionSection detection;
-    bool advancedShown = false;
     Footer footer;
     CompactView compactBody;
     View shown = View::expanded;
@@ -134,7 +104,6 @@ private:
         void tick (double) override
         {
             editor.followView();
-            editor.followAdvanced();
         }
         PluginEditor& editor;
     } viewFollower { *this };

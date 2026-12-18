@@ -47,10 +47,8 @@ const juce::String compactView { "compact" };
 const juce::Identifier detectionOpenProperty { "detection_open" };
 const juce::String openDetectionSection { "open" }, collapsedDetectionSection { "collapsed" };
 
-// Whether the advanced row shows: a view property the session saves and restore takes off, named and valued as
-// delay1's. Its name and values are permanent once released: sessions keep them.
+// Read and discard the former layout flag from older sessions.
 const juce::Identifier advancedProperty { "advanced" };
-const juce::String advancedShown { "open" }, advancedHidden { "closed" };
 
 plugkit::ui::Session::View sessionView (View view) { return view == View::compact ? plugkit::ui::Session::View::compact : plugkit::ui::Session::View::full; }
 
@@ -404,7 +402,6 @@ void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
     auto state = sessionState.saved();
     state.setProperty (displayTabProperty, savedTab (displayTab()), nullptr);
     state.setProperty (detectionOpenProperty, detectionOpen() ? openDetectionSection : collapsedDetectionSection, nullptr);
-    state.setProperty (advancedProperty, advancedOpen() ? advancedShown : advancedHidden, nullptr);
     if (const auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -422,7 +419,6 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
         // Anything but open, a session saved without it included, is collapsed.
         setDetectionOpen (state.getProperty (detectionOpenProperty).toString() == openDetectionSection);
         // Anything but open, a session saved without it included, is closed.
-        setAdvancedOpen (state.getProperty (advancedProperty).toString() == advancedShown);
         for (const auto& property : { detectionOpenProperty, advancedProperty })
             state.removeProperty (property, nullptr);
     });

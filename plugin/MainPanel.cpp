@@ -33,6 +33,8 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
       releaseAttachment (parameter (parameters::releaseId), release.knob()),
       autoReleaseAttachment (parameter (parameters::autoReleaseId), autoRelease),
       panel (std::make_unique<CompressorPanel> (p, history)),
+      range (parameter (parameters::rangeId), "Range", smallKnob,
+             [this] (double plain) { return controls::readoutValue (parameter (parameters::rangeId), plain); }, parameters::helpOf (parameters::rangeId)),
       drive (parameter (parameters::driveId), "Drive", smallKnob,
              [this] (double plain) { return controls::readoutValue (parameter (parameters::driveId), plain); }, parameters::helpOf (parameters::driveId)),
       saturation (parameter (parameters::saturationId).getName (100), staple::Icon::power),
@@ -65,6 +67,7 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
     comp.knob().setGlyph (staple::Icon::transients);
     attack.knob().setGlyph (staple::Icon::attack);
     release.knob().setGlyph (staple::Icon::release);
+    range.setLook (staple::Knob::Look::refined, staple::Icon::distance);
     drive.setLook (staple::Knob::Look::refined, staple::Icon::clip);
 
     // Release's ring is Hold, and Auto Release its icon above it.
@@ -109,7 +112,8 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
     // then Saturation's switch, Drive and Colour, its ring. Style is the footer's (Pat, Dec 13: mode choices go in the
     // bottom bar).
     int order = 0;
-    for (juce::Component* c : { static_cast<juce::Component*> (&heroes), static_cast<juce::Component*> (&saturation),
+    for (juce::Component* c : { static_cast<juce::Component*> (&heroes), static_cast<juce::Component*> (&range),
+                                static_cast<juce::Component*> (&saturation),
                                 static_cast<juce::Component*> (&drive), static_cast<juce::Component*> (colour.get()) })
     {
         addAndMakeVisible (*c);
@@ -151,7 +155,8 @@ void MainPanel::resized()
 
     // Drive, its face on the main knobs' line, Colour's ring over its knob, and Saturation's switch centred above it as
     // a hero's icons sit (staple::HeroControl::setTopIcons).
-    drive.alignInColumn (row.right.withWidth (sideColumn), faceY, heroes.getBottom() - staple::HeroControl::titleHeight);
+    range.alignInColumn (row.right.withWidth (sideColumn), faceY, heroes.getBottom() - staple::HeroControl::titleHeight);
+    drive.alignInColumn (row.right.withTrimmedLeft (sideColumn), faceY, heroes.getBottom() - staple::HeroControl::titleHeight);
     colour->setBounds (drive.knob().getBounds() + drive.getPosition());
     const int side = staple::HeroControl::topIcon;
     saturation.setBounds (juce::Rectangle<int> (side, side).withCentre ({ drive.getBounds().getCentreX(), drive.getY() - staple::HeroControl::topIconsGap - side / 2 }));

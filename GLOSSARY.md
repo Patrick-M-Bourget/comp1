@@ -190,7 +190,7 @@ How far the compressor sees ahead of the audio it processes, in High Quality onl
 _Avoid_: Pre-delay, latency
 
 **Processing Mode readout**:
-The footer's reading of the Processing Mode, in both views, first of the readouts on the footer's right, after the Advanced toggle in the Expanded View: "High Quality 4x", with the Oversampling in force, or "Zero Latency"; dimmed under Global Bypass, as the other readouts are. A click opens the Processing Mode popover, which holds Processing Mode, Lookahead and Oversampling, the last two disabled, not hidden, in Zero Latency. The footer has no Processing Mode chip of its own.
+The footer's reading of the Processing Mode, in both views, first of the readouts on the footer's right: "High Quality 4x", with the Oversampling in force, or "Zero Latency"; dimmed under Global Bypass, as the other readouts are. A click opens the Processing Mode popover, which holds Processing Mode, Lookahead and Oversampling, the last two disabled, not hidden, in Zero Latency. The footer has no Processing Mode chip of its own.
 _Avoid_: High Quality readout, HQ readout, Oversampling readout, quality menu
 
 **Compact View**:
@@ -206,7 +206,7 @@ A Compact Slot's smaller control, a toggle or a small knob, under its primary.
 _Avoid_: Secondary control, sub-knob, satellite
 
 **Expanded View**:
-The editor showing every control, the Detection EQ's among them in the Detection section, and the display's two tabs: Level, the Level and Gain Reduction Graph with the Transfer Curve inset and the Timing Response inset over it, and Spectrum, the Spectrum display. This is the suite's Full view. The shared footer icon switches to Compact view.
+The editor showing every control, the Detection EQ's among them in the Detection section, and the display’s three tabs: Level, the Level and Gain Reduction Graph with the Transfer Curve inset and the Timing Response inset over it, Curve, the transfer curve, and Spectrum, the Spectrum display. The gate timing and compressor controls share one row. Detection opens directly above it. This is the suite's Full view. The shared footer icon switches to Compact view.
 _Avoid_: Advanced view, pro mode
 
 **Level and Gain Reduction Graph**:

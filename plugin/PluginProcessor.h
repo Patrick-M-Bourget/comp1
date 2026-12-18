@@ -227,12 +227,6 @@ public:
     bool detectionOpen() const { return openDetection.load (std::memory_order_relaxed); }
     void setDetectionOpen (bool open) { openDetection.store (open, std::memory_order_relaxed); }
 
-    // Whether the Expanded View's advanced row shows (its Show advanced button): closed for a new instance; saved with
-    // the session, read back on restore (closed for a session saved without it), and in no Preset; not an undo step,
-    // and it makes no side Modified. Any thread.
-    bool advancedOpen() const { return openAdvanced.load (std::memory_order_relaxed); }
-    void setAdvancedOpen (bool open) { openAdvanced.store (open, std::memory_order_relaxed); }
-
     // Detection Audition, while the editor holds it: not a host parameter, and never saved. Any thread.
     void setDetectionAudition (bool held) { heldDetectionAudition.store (held, std::memory_order_relaxed); }
     bool detectionAudition() const { return heldDetectionAudition.load (std::memory_order_relaxed); }
@@ -253,7 +247,6 @@ private:
     plugkit::ui::ClipLights clipLights;
     std::atomic<DisplayTab> chosenDisplayTab { DisplayTab::level };
     std::atomic<bool> openDetection { false };
-    std::atomic<bool> openAdvanced { false };
 
     // Reports to the host the latency of the Processing Mode the host parameter holds (comp1/Latency.h), at the
     // sample rate last prepared: at prepareToPlay(), whenever Processing Mode changes (from the editor, or a host that

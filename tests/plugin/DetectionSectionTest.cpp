@@ -75,19 +75,7 @@ namespace
 
 comp1::DetectionSection& section (host::EditorHost& host) { return host.expandedView().detectionSection(); }
 
-// Shows the advanced sections, where the Detection section lives, as a click on the footer's Advanced toggle does.
-void showAdvanced (host::EditorHost& host)
-{
-    if (! host.expandedView().showsAdvanced())
-        host::EditorHost::click (host.expandedView().advancedToggle());
-    REQUIRE (host.settleUntil ([&] { return host.expandedView().showsAdvanced(); }));
-}
-
-// The editor, its advanced rows open.
-struct DetectionHost : host::EditorHost
-{
-    DetectionHost() { showAdvanced (*this); }
-};
+using DetectionHost = host::EditorHost;
 
 // What a screen reader reads as the disclosure's value.
 juce::String disclosureValue (host::EditorHost& host)
@@ -131,7 +119,7 @@ void checkOpen (host::EditorHost& host, bool open)
 
 } // namespace
 
-TEST_CASE ("The Detection section opens collapsed in the advanced rows, its title a disclosure titled Detection; a click slides it open and closed, the display taking the height it gives up down to its minimum, the window growing only by what keeps the display at its minimum")
+TEST_CASE ("The Detection section starts folded above the main controls, its title a disclosure titled Detection; a click slides it open and closed, the display taking the height it gives up down to its minimum, the window growing only by what keeps the display at its minimum")
 {
     DetectionHost host;
     auto& disclosure = section (host).disclosure();
@@ -237,7 +225,7 @@ TEST_CASE ("Collapsed, the Detection section's summary names the Detection Sourc
     REQUIRE (host.settleUntil ([&] { return summary() == after; }));
 }
 
-TEST_CASE ("With the advanced rows open, Tab reaches the disclosure after the Gate Detail section's Gate Release, then the Detection section's controls only while it is open, then the footer's Style selector")
+TEST_CASE ("Tab reaches the disclosure after the Gate section's Gate Release, then the Detection section's controls only while it is open, then the footer's Style selector")
 {
     DetectionHost host;
     const bool open = GENERATE (false, true);
@@ -317,7 +305,7 @@ struct OpenDetectionHost : host::Playing
 {
     OpenDetectionHost() : host::Playing (testRate, juce::AudioChannelSet::stereo())
     {
-        showAdvanced (*this);
+
         openDetection (true);
     }
 
