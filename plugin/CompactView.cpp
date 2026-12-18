@@ -1,4 +1,5 @@
 #include "CompactView.h"
+#include "plugkit/ui/staple/controls/Wheel.h"
 
 #include "Parameters.h"
 #include "plugkit/ui/eq/ShapeIcon.h"
@@ -223,9 +224,9 @@ int CompactSlot::idealHeight()
 void CompactSlot::resized()
 {
     auto area = getLocalBounds();
-    const auto top = area.removeFromTop (iconRoom);
-    autoIcon.setBounds (juce::Rectangle<int> (staple::HeroControl::topIcon, staple::HeroControl::topIcon).withCentre ({ top.getCentreX(), top.getY() + staple::HeroControl::topIcon / 2 }));
+    area.removeFromTop (iconRoom);
     place (primaryKnob, primaryLabel, area.removeFromTop (knobWithLabel (knobSize::large)));
+    autoIcon.setBounds (staple::Wheel::cornerBounds (primaryKnob, *this, staple::Wheel::Corner::upperRight).constrainedWithin (getLocalBounds()));
     area.removeFromTop (layout::gap);
     place (companionKnob, companionLabel, area);
     // The toggle centred on the small knob's face, as wide as its text.
