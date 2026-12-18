@@ -528,7 +528,7 @@ TEST_CASE ("At every UI Scale and at the Compact View's minimum, default and max
     // one's controls inside it; the meter as tall as the body. Every Style's rectangles are the same: the parts', the
     // slots' primaries' and Comp's (ADR 0011).
     auto& body = editor.compactView();
-    auto* compressor = harness::findChild<juce::Component> (body, [] (juce::Component& c) { return c.getName() == "Compressor"; });
+    auto* compressor = harness::findChild<juce::Component> (body, [] (juce::Component& c) { return c.getTitle() == "Compressor"; });
     REQUIRE (compressor != nullptr);
     auto& slotA = body.compactSlot (0);
     auto& slotB = body.compactSlot (1);

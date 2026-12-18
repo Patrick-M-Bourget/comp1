@@ -27,7 +27,7 @@ namespace comp1
 {
 
 // One control of a Compact Slot's row: its host parameter's ID, and the text it shows, its label under a knob or a
-// toggle's own text. A Companion is a toggle for an on/off parameter, else a small knob.
+// toggle's own text. A Companion is a toggle for an on/off parameter, else a 50 px knob.
 struct CompactSlotControl
 {
     const juce::String* parameterId;
@@ -102,10 +102,10 @@ public:
     bool showsOutgoing() const { return outgoing.isValid(); }
 
     staple::Knob& primary() { return primaryKnob; }
-    // The Companion shown: the toggle or the small knob.
+    // The Companion shown: the toggle or the 50 px knob.
     juce::Component& companion();
 
-    // The widest any row needs, and the height of a primary over a small knob's Companion.
+    // The widest any row needs, and the height of a primary over a 50 px Companion.
     static int idealWidth();
     static int idealHeight();
 

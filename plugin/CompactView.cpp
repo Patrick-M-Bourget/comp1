@@ -1,6 +1,8 @@
 #include "CompactView.h"
 
 #include "Parameters.h"
+#include "plugkit/ui/eq/ShapeIcon.h"
+#include "plugkit/ui/staple/controls/LabelledKnob.h"
 #include "Sections.h"
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Fonts.h"
@@ -27,11 +29,11 @@ void place (staple::Knob& knob, juce::Label& label, juce::Rectangle<int> area)
     const int diameter = diameterOf (knob.getDiameter());
     const juce::Point<int> centre { area.getCentreX(), area.getY() + diameter / 2 };
     knob.setBounds (juce::Rectangle<int> (knob.getIdealSize(), knob.getIdealSize()).withCentre (centre));
-    label.setBounds (area.getX(), area.getY() + diameter + ControlSection::labelGap, area.getWidth(), ControlSection::labelHeight);
+    label.setBounds (area.getX(), area.getY() + diameter + staple::LabelledKnob::gap, area.getWidth(), staple::LabelledKnob::labelHeight);
 }
 
 // The height of a knob diameter across with its label.
-int knobWithLabel (float diameter) { return diameterOf (diameter) + ControlSection::labelGap + ControlSection::labelHeight; }
+int knobWithLabel (float diameter) { return diameterOf (diameter) + staple::LabelledKnob::gap + staple::LabelledKnob::labelHeight; }
 
 // The room above a slot's primary for its icon: a HeroControl's top icon and its gap.
 constexpr int iconRoom = staple::HeroControl::topIcon + staple::HeroControl::topIconsGap;
@@ -40,7 +42,7 @@ bool isAutoRelease (const CompactSlotControl& control) { return *control.paramet
 } // namespace
 
 CompactSlot::CompactSlot (const juce::String& name, PluginProcessor& p)
-    : processor (p), primaryKnob (knobSize::large), companionKnob (knobSize::small)
+    : processor (p), primaryKnob (knobSize::large), companionKnob (knobSize::medium)
 {
     setName (name);
     controls::setUpKnob (primaryKnob, primaryLabel, {});
@@ -52,13 +54,15 @@ CompactSlot::CompactSlot (const juce::String& name, PluginProcessor& p)
     // Above the primary, but after it for Tab, as the Companion it is.
     autoIcon.setExplicitFocusOrder (2);
     autoIcon.setClickingTogglesState (true);
-    autoIcon.setLitColour (staple::tokens::colour::text1);
+    autoIcon.setLitColour (staple::tokens::colour::curveMain);
     autoIcon.setIconSize (13.0f);
     staple::setHelp (autoIcon, parameters::helpOf (parameters::autoReleaseId), "Auto Release");
     for (juce::Component* c : std::initializer_list<juce::Component*> { &primaryKnob, &primaryLabel, &companionKnob, &companionLabel, &companionToggle, &autoIcon })
         addChildComponent (*c);
     primaryKnob.setVisible (true);
-    primaryLabel.setVisible (true);
+    // Leave the labels as readout anchors, as in Advanced. The kit paints the names.
+    primaryKnob.onLitChange = [this] { repaint (primaryLabel.getBounds()); };
+    companionKnob.onLitChange = [this] { repaint (companionLabel.getBounds()); };
     fade.apply = [this] (float progress) { applyCrossfade (progress); };
 }
 
@@ -95,14 +99,18 @@ void CompactSlot::show (const CompactSlotRow& row, bool crossfading)
         if (id == parameters::attackId) return I::attack;
         if (id == parameters::releaseId) return I::release;
         if (id == parameters::gateThresholdId) return I::duck;
-        if (id == parameters::detectionHighPassFrequencyId) return I::tone;
+        if (id == parameters::driveId) return I::clip;
         if (id == parameters::colourId) return I::character;
         if (id == parameters::rangeId) return I::distance;
         if (id == parameters::holdId) return I::lookahead;
         if (id == parameters::kneeId) return I::inflate;
         return std::nullopt;
     };
+    // The same knob is rebound when Style changes. Drop the previous drawing first.
+    primaryKnob.paintFaceContent = {};
     primaryKnob.setGlyph (iconFor (primaryParameter.paramID));
+    if (primaryParameter.paramID == parameters::detectionHighPassFrequencyId)
+        plugkit::ui::eq::setBandGlyph (primaryKnob, plugkit::ui::eq::BandGlyph::frequency);
     companionKnob.setGlyph (iconFor (*row.companion.parameterId));
     staple::setHelp (primaryKnob, parameters::helpOf (*row.primary.parameterId));
     primaryLabel.setText (row.primary.text, juce::dontSendNotification);
@@ -136,7 +144,6 @@ void CompactSlot::show (const CompactSlotRow& row, bool crossfading)
     // The parts this row doesn't use have no parameter, so no line.
     staple::setNeedsNoHelp (companionToggle, ! toggle);
     staple::setNeedsNoHelp (companionKnob, toggle || icon);
-    companionLabel.setVisible (! toggle && ! icon);
     resized();
 
     // A screen reader keeps the handlers it holds, so it is told their names and values changed: one reading a control
@@ -168,6 +175,16 @@ void CompactSlot::applyCrossfade (float progress)
 
 void CompactSlot::paintOverChildren (juce::Graphics& g)
 {
+    if (outgoing.isValid())
+        g.beginTransparencyLayer (fade.value());
+    const auto name = [&g] (const staple::Knob& knob, const juce::Label& label) {
+        if (knob.isVisible())
+            staple::paintKnobName (g, { label.getText(), knob.isEnabled(), staple::KnobName::Size::small, true, knob.isLit() }, label.getBounds());
+    };
+    name (primaryKnob, primaryLabel);
+    name (companionKnob, companionLabel);
+    if (outgoing.isValid())
+        g.endTransparencyLayer();
     if (! outgoing.isValid())
         return;
     g.setOpacity (1.0f - fade.value());
@@ -185,20 +202,22 @@ juce::Component& CompactSlot::companion()
 
 int CompactSlot::idealWidth()
 {
+    namespace refined = staple::tokens::knob::refined;
+    const auto font = staple::font (refined::labelSize, staple::Weight::bold).withExtraKerningFactor (refined::labelTracking);
     int width = diameterOf (knobSize::large) + ControlSection::knobSidePadding;
     for (const auto& row : compactSlots)
         for (const auto* slot : { &row.a, &row.b })
         {
-            width = std::max (width, staple::textWidth (controls::labelFont(), slot->primary.text));
+            width = std::max (width, staple::textWidth (font, juce::String (slot->primary.text).toUpperCase()));
             // A Companion's text, as a toggle's (the wider of the two kinds).
-            width = std::max ({ width, staple::textWidth (controls::labelFont(), slot->companion.text), staple::LookAndFeel::idealToggleWidth (slot->companion.text) });
+            width = std::max ({ width, staple::textWidth (font, juce::String (slot->companion.text).toUpperCase()), staple::LookAndFeel::idealToggleWidth (slot->companion.text) });
         }
     return width;
 }
 
 int CompactSlot::idealHeight()
 {
-    return iconRoom + knobWithLabel (knobSize::large) + layout::gap + std::max (knobWithLabel (knobSize::small), ControlSection::toggleHeight);
+    return iconRoom + knobWithLabel (knobSize::large) + layout::gap + std::max (knobWithLabel (knobSize::medium), ControlSection::toggleHeight);
 }
 
 void CompactSlot::resized()
@@ -212,19 +231,22 @@ void CompactSlot::resized()
     // The toggle centred on the small knob's face, as wide as its text.
     const int toggleWidth = std::min (area.getWidth(), staple::LookAndFeel::idealToggleWidth (companionToggle.getButtonText()));
     companionToggle.setBounds (juce::Rectangle<int> (toggleWidth, ControlSection::toggleHeight)
-                                   .withCentre ({ area.getCentreX(), area.getY() + diameterOf (knobSize::small) / 2 }));
+                                   .withCentre ({ area.getCentreX(), area.getY() + diameterOf (knobSize::medium) / 2 }));
 }
 
 CompactView::CompactView (PluginProcessor& p, LevelHistory& history)
     : processor (p),
       slots { std::make_unique<CompactSlot> ("Compact Slot A", p), std::make_unique<CompactSlot> ("Compact Slot B", p) },
-      compressor ("Compressor", p), gainReduction (makeGainReductionMeter (history))
+      compressor ({}, p), gainReduction (makeGainReductionMeter (history))
 {
     setName ("Compact View");
     // Behind the row; a screen reader passes it.
     slab.setAccessible (false);
     addAndMakeVisible (slab);
     hero.emplace (addCompKnob (compressor, p, compAttachment, ControlSection::Place::ownColumn, knobSize::hero), p, history);
+    // Comp is already named below the dial. Keep the group title for accessibility.
+    compressor.setTitle ("Compressor");
+    compressor.useReadouts();
 
     int order = 0;
     for (juce::Component* part : std::initializer_list<juce::Component*> { slots[0].get(), &compressor, slots[1].get() })
