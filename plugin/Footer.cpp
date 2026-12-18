@@ -60,7 +60,6 @@ Footer::Footer (PluginProcessor& p, LevelHistory& history)
     addLeft (style);
     addLeft (saturationPosition);
     addLeft (gatePosition);
-    addRight (advanced);
     addRight (processingModeItem, [this] { return processingModeItem.idealWidth(); });
     addRight (stereoItem, [this] { return stereoItem.idealWidth(); });
     addRight (saturationItem, [this] { return saturationItem.idealWidth(); });
@@ -97,12 +96,9 @@ void Footer::showPartsFor (View shown)
 {
     // The Expanded View has Saturation's controls in its main panel (Drive and its switch) and its footer (Saturation
     // Position), so its readout is the Compact View's alone.
-    // The Advanced toggle opens the Expanded View's advanced rows, so it is that view's alone, as are the Saturation and
-    // Gate selectors: the Compact View's Saturation popover holds Saturation Position, and it has no Gate.
-    if (const bool compact = shown == View::compact; saturationItem.isVisible() != compact || advanced.isVisible() == compact)
+    if (const bool compact = shown == View::compact; saturationItem.isVisible() != compact || gatePosition.isVisible() == compact)
     {
         saturationItem.setVisible (compact);
-        advanced.setVisible (! compact);
         saturationPosition.setVisible (! compact);
         gatePosition.setVisible (! compact);
         resized();
@@ -123,11 +119,10 @@ void Footer::layoutItems (juce::Rectangle<int> row)
             row.removeFromLeft (footer::gap);
         }
     // What the selector leaves holds, from the right, the Saturation readout, the Stereo readout, the Processing Mode
-    // readout and, where it shows, Advanced, a gap apart: Saturation and Stereo at full length where they can, else
+    // readout, a gap apart: Saturation and Stereo at full length where they can, else
     // Stereo shrunk to its label, else both.
-    const int advancedWidth = advanced.isVisible() ? advanced.getIdealWidth() + footer::gap : 0;
     const int processingModeWidth = processingModeItem.idealWidth();
-    const int room = row.getWidth() - advancedWidth - processingModeWidth - footer::gap;
+    const int room = row.getWidth() - processingModeWidth - footer::gap;
     const int fullStereo = stereoItem.idealWidth(), fullSaturation = saturationItem.isVisible() ? saturationItem.idealWidth() : -footer::gap;
     const int stereoWidth = room >= fullStereo + footer::gap + fullSaturation ? fullStereo : stereoItem.shrunkWidth();
     if (saturationItem.isVisible())
@@ -139,12 +134,7 @@ void Footer::layoutItems (juce::Rectangle<int> row)
     stereoItem.setBounds (row.removeFromRight (stereoWidth));
     row.removeFromRight (footer::gap);
     processingModeItem.setBounds (row.removeFromRight (std::min (row.getWidth(), processingModeWidth)));
-    if (advanced.isVisible())
-    {
-        row.removeFromRight (footer::gap);
-        advanced.setBounds (row.removeFromRight (std::min (row.getWidth(), advanced.getIdealWidth()))
-                                .withSizeKeepingCentre (advanced.getIdealWidth(), plugkit::ui::FooterAdvanced::height));
-    }
+
 }
 
 } // namespace comp1

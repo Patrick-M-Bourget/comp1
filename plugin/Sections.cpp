@@ -4,6 +4,7 @@
 #include "ShownAutoGain.h"
 #include "plugkit/ui/Accessibility.h"
 #include "plugkit/ui/ValueText.h"
+#include "plugkit/ui/GateControls.h"
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Icons.h"
@@ -33,34 +34,44 @@ ControlSection::KnobControl& addCompKnob (ControlSection& section, PluginProcess
     return comp;
 }
 
-GateSection::GateSection (PluginProcessor& p) : ControlSection ("Gate", p), processor (p)
+GateSection::GateSection (PluginProcessor& p) : ControlSection ("Gate", p), processor (p), power (addPower (parameters::gateId, true))
 {
-    addPower (parameters::gateId, true);
     // Gate Range on Threshold's ring: where it closes, and how far.
     auto& threshold = addKnob (parameters::gateThresholdId, knobSize::medium, "Threshold");
     addRing (threshold, parameters::gateRangeId, {});
+    // Give the second set of time controls Gate1's readings, leaving the
+    // compressor's attack and release glyphs easy to distinguish.
+    threshold.knob.setDecibelFace();
+    for (auto* timing : { &addKnob (parameters::gateAttackId, knobSize::medium, "Attack"),
+                          &addKnob (parameters::gateHoldId, knobSize::medium, "Hold"),
+                          &addKnob (parameters::gateReleaseId, knobSize::medium, "Release") })
+        timing->knob.setNumericFace (plugkit::ui::gate::timeText);
+    power.setIconSize (14.0f);
     useReadouts();
 }
 
 ControlSection::KnobWords GateSection::wordsOf (const KnobControl& control, double plain) const
 {
-    if (! isOn (processor, parameters::gateId))
-        return { "Off", false };
+    const bool on = isOn (processor, parameters::gateId);
+    if (&control != knobControls().front().get())
+        return { plugkit::ui::gate::timeText (plain), on };
+    if (! on) return { "Off", false };
     return ControlSection::wordsOf (control, plain);
 }
 
-CompressorDetailSection::CompressorDetailSection (PluginProcessor& p) : ControlSection ("Compressor Detail", p)
+void GateSection::alignRow (int faceY, int labelY)
 {
-    addKnob (parameters::rangeId, knobSize::medium, "Range");
-    useReadouts();
-}
-
-GateDetailSection::GateDetailSection (PluginProcessor& p) : ControlSection ("Gate Detail", p)
-{
-    addKnob (parameters::gateAttackId, knobSize::medium, "Attack");
-    addKnob (parameters::gateHoldId, knobSize::medium, "Hold");
-    addKnob (parameters::gateReleaseId, knobSize::medium, "Release");
-    useReadouts();
+    power.setBounds (titleWidth() + 6, 0, powerSize, 20);
+    const int width = readoutColumn + columnGap;
+    int x = 0;
+    for (const auto& control : knobControls())
+    {
+        const int size = control->knob.getIdealSize();
+        control->knob.setBounds (juce::Rectangle<int> (size, size).withCentre ({ x + width / 2, faceY }));
+        if (control->ring) control->ring->setBounds (control->knob.getBounds());
+        control->label.setBounds (x, labelY, width, staple::LabelledKnob::labelHeight);
+        x += width;
+    }
 }
 
 SaturationSection::SaturationSection (PluginProcessor& p) : ControlSection ("Saturation", p)

@@ -456,26 +456,25 @@ TEST_CASE ("Layout snapshots: the Expanded View at its default and minimum sizes
         host.edit (comp1::parameters::processingModeId, 1.0f);
     };
     const auto& window = comp1::PluginProcessor::expandedWindow;
-    const auto showAdvanced = [&host] (bool advanced, bool detectionOpen) {
-        host.processor.setAdvancedOpen (advanced);
+    const auto showDetection = [&host] (bool detectionOpen) {
+
         host.processor.setDetectionOpen (detectionOpen);
         REQUIRE (host.settleUntil ([&] {
-            return host.expandedView().showsAdvanced() == advanced && host.expandedView().detectionSection().isOpen() == detectionOpen;
+            return host.expandedView().detectionSection().isOpen() == detectionOpen;
         }));
     };
     for (const auto& [size, name] : { std::pair { window.defaultSize, "default" }, std::pair { window.minimum, "minimum" } })
     {
-        showAdvanced (false, false);
+        showDetection (false);
         host.editor->setSize (size.x, size.y);
         snapshot (host, juce::String ("layout-expanded-") + name);
         footerCloseUps (juce::String ("expanded-") + name);
-        showAdvanced (true, false);
-        snapshot (host, juce::String ("layout-expanded-") + name + "-advanced");
+
         // The window grows as far as keeps the display at its minimum.
-        showAdvanced (true, true);
-        snapshot (host, juce::String ("layout-expanded-") + name + "-advanced-detection-open");
+        showDetection (true);
+        snapshot (host, juce::String ("layout-expanded-") + name + "-detection-open");
     }
-    showAdvanced (false, false);
+    showDetection (false);
 
     // The Compact View opens at its minimum, which is its default too.
     host::EditorHost::click (host.expandedView().viewSwitch());

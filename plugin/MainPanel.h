@@ -81,7 +81,7 @@ private:
     void tick (double seconds) override;
     juce::RangedAudioParameter& parameter (const juce::String& id);
     bool following() const;
-    int rightWidth() const { return sideColumn; }
+    int rightWidth() const { return 2 * sideColumn; }
 
     PluginProcessor& processor;
     staple::HeroControl comp, attack, release;
@@ -92,7 +92,7 @@ private:
     // Holds the panel's controls and their attachments; its SlideOutPanel is the hero row's.
     std::unique_ptr<CompressorPanel> panel;
     staple::HeroRow heroes;
-    staple::LabelledKnob drive;
+    staple::LabelledKnob range, drive;
     staple::IconButton saturation;
     juce::ButtonParameterAttachment saturationAttachment;
     std::unique_ptr<staple::ParameterRing> hold, colour;

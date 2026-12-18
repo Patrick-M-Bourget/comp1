@@ -55,20 +55,18 @@ std::vector<juce::Component*> controlsOutsidePanel (host::EditorHost& host, cons
     return controls;
 }
 
-// The advanced rows open by the footer's Advanced toggle and the Detection section open under them, its slide over, so their controls show.
+
 void openDetection (host::EditorHost& host)
 {
-    if (! host.expandedView().showsAdvanced())
-        host::EditorHost::click (host.expandedView().advancedToggle());
-    REQUIRE (host.settleUntil ([&] { return host.expandedView().showsAdvanced(); }));
+
     host.processor.setDetectionOpen (true);
     REQUIRE (host.settleUntil ([&] { return host.expandedView().detectionSection().isOpen(); }));
     host.settleAnimations();
 }
 
 // Every control can be: the output popover, the stereo popover and the Processing Mode popover open (so Output Gain,
-// Auto Gain, the Limiter and Ceiling; Stereo Placement and Stereo Link; and Lookahead and Oversampling show), Show
-// advanced and the Detection section open (so Knee, Hold, Range, Saturation Position, the rest of the Gate and the
+// Auto Gain, the Limiter and Ceiling; Stereo Placement and Stereo Link; and Lookahead and Oversampling show),
+// the Detection section open (so Knee, Hold, Range, Saturation Position, the rest of the Gate and the
 // Detection controls show), Comp Follow off (so Threshold and Ratio are set directly), High Quality (so Lookahead and
 // Oversampling are), on a stereo track (so Stereo Placement and Stereo Link are). The Expanded View's Saturation and
 // Drive are the Character section's.
@@ -307,9 +305,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     presets.onClick();
     host.settleAnimations();
 
-    // With the advanced rows open, collapsed, the Detection section shows its disclosure and none of its controls.
-    host::EditorHost::click (host.expandedView().advancedToggle());
-    REQUIRE (host.settleUntil ([&] { return host.expandedView().showsAdvanced(); }));
+
     auto names = accessibleNames (*host.editor);
     CHECK (names.count ("Detection") == 1);
     CHECK (names.count ("Detection Source") == 0);
@@ -352,7 +348,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     // Every name, for the reviewer to check against GLOSSARY.md, in order: one Clip Light on mono, two on stereo.
     std::vector<juce::String> expected;
     expected.push_back ("A/B Compare");
-    expected.push_back ("Advanced controls");
+
     expected.push_back ("Attack");
     expected.push_back ("Auto Gain");
     expected.push_back ("Auto Release");
@@ -541,7 +537,7 @@ TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Rat
     CHECK_THAT (host.value (parameters::ceilingId), Catch::Matchers::WithinAbs (-9.0f, 1.0e-4));
 }
 
-TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, the Output Meter, the main panel with the Compressor's panel open and the advanced sections, and the footer with its Advanced toggle, reaching every enabled control once with a focus ring; Shift+Tab walks it back")
+TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, the Output Meter, the main panel with the Compressor's panel open and the gate, detector and footer, reaching every enabled control once with a focus ring; Shift+Tab walks it back")
 {
     host::EditorHost host;
     everythingAvailable (host);
@@ -578,10 +574,10 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
         CHECK (std::count (walked.begin(), walked.end(), control) == 1);
     }
     // In order: the header's first, then these.
-    // The main panel left to right, the Compressor's panel open beside Comp, then the advanced rows.
+    // The main panel left to right, the Compressor's panel open beside Comp, then Gate and Detection.
     juce::StringArray order { "Presets", "Global Bypass", "Level", "Curve", "Spectrum", "Threshold Line", "Output Meter", "Comp", "Compressor Panel",
-                              "Threshold", "Comp Follow", "Ratio", "Knee", "Attack", "Auto Release", "Release", "Hold", "Saturation",
-                              "Drive", "Colour", "Range", "Gate", "Gate Threshold", "Gate Range",
+                              "Threshold", "Comp Follow", "Ratio", "Knee", "Attack", "Auto Release", "Release", "Hold", "Range", "Saturation",
+                              "Drive", "Colour", "Gate", "Gate Threshold", "Gate Range",
                               "Gate Attack", "Gate Hold", "Gate Release", "Detection" };
     // The Detection section's own (its Detection Source and Detection Audition are the Compressor panel's too).
     const juce::StringArray detection { "Detection High-Pass", "Detection Low-Pass", "Detection Free Band Q" };
@@ -591,7 +587,7 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
         for (const auto& title : detection)
             CHECK_FALSE (titles.contains (title));
     // The Saturation and Gate selectors in the footer, after Style, as every mode or type choice is.
-    order.addArray (juce::StringArray { "Style", "Saturation Position", "Gate Position", "Advanced controls", "Processing Mode", "Stereo", "Output", "Switch to Compact view",
+    order.addArray (juce::StringArray { "Style", "Saturation Position", "Gate Position", "Processing Mode", "Stereo", "Output", "Switch to Compact view",
                                         "UI Scale" });
     int last = -1;
     for (const auto& title : order)
@@ -709,7 +705,7 @@ TEST_CASE ("Space and Return toggle a toggle, and up and down step a choice, one
     }
 }
 
-TEST_CASE ("Every section toggle is as wide as the kit's ideal width for its label, which draws it whole: the Detection bands' stock toggles, and the pills at the kit's pill width (Follow across the Compressor panel's column); the footer's Advanced toggle at its own ideal width, titled Advanced controls")
+TEST_CASE ("Every section toggle is as wide as the kit's ideal width for its label, which draws it whole: the Detection bands' stock toggles, and the pills at the kit's pill width (Follow across the Compressor panel's column)")
 {
     host::EditorHost host;
     everythingAvailable (host);
@@ -738,13 +734,7 @@ TEST_CASE ("Every section toggle is as wide as the kit's ideal width for its lab
     }
     CHECK (texts.contains ("Follow"));
     CHECK_FALSE (texts.contains ("Show advanced"));
-    // The advanced rows open (everythingAvailable opens them), the footer's toggle shows it, as every plugin's does.
-    auto& advanced = host.expandedView().advancedToggle();
-    CHECK (advanced.isShowing());
-    CHECK (advanced.isOpen());
-    CHECK (advanced.getWidth() == advanced.getIdealWidth());
-    CHECK (advanced.getTitle() == "Advanced controls");
-    CHECK_FALSE (sections.isParentOf (&advanced));
+    CHECK (host.findAll<juce::Button> ([] (juce::Button& button) { return button.getTitle() == "Advanced controls"; }).empty());
 }
 
 TEST_CASE ("Up and down held on a choice chip (the Processing Mode popover's Oversampling) step its choice, one undo step with their repeats, as on a choice; left and right don't step it")

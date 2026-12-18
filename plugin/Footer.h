@@ -4,7 +4,6 @@
 #include "OutputPopover.h"
 #include "PluginProcessor.h"
 #include "plugkit/ui/EditorTick.h"
-#include "plugkit/ui/FooterAdvanced.h"
 #include "plugkit/ui/PluginFooter.h"
 #include "plugkit/ui/FooterSelector.h"
 #include "plugkit/ui/Session.h"
@@ -40,7 +39,6 @@ public:
 // eq1's: "Style", then the Style in a filled box with an upward chevron); in the Expanded View, after it, the
 // Saturation and Gate selectors, Saturation Position ("Saturation", Before or After) and Gate Position ("Gate", Pre or
 // Post), as every mode or type choice sits in the bottom bar (staple::mainPanel; Pat, 2026-12-13); at the right, in the Expanded View, the
-// Advanced toggle (plugkit-ui's FooterAdvanced), which opens and closes that view's advanced rows, then the readouts:
 // Processing Mode (ProcessingModeItem), Stereo (StereoItem), Saturation (SaturationItem) and Output (OutputReadout); then
 // the view icon (plugkit-ui's ViewSwitch, where every plugin with a Compact view has it) and the UI Scale
 // menu, in that order, which is Tab's order too. Each readout opens its
@@ -70,8 +68,6 @@ public:
     SaturationItem& saturation() { return saturationItem; }
     StereoItem& stereo() { return stereoItem; }
     AutoGainDot& autoGainDot() { return dot; }
-    // The Advanced toggle, shown in the Expanded View alone; the editor answers its onToggle.
-    plugkit::ui::FooterAdvanced& advancedToggle() { return advanced; }
     plugkit::ui::FooterSelector& styleSelector() { return style; }
     // Shown in the Expanded View alone (showPartsFor): the Compact View's Saturation popover holds Saturation Position.
     plugkit::ui::FooterSelector& saturationPositionSelector() { return saturationPosition; }
@@ -83,7 +79,7 @@ public:
     plugkit::ui::ViewSwitch& views() { return PluginFooter::viewSwitch(); }
     // The shared view button: a click on it, or Space or Return, shows that view.
     juce::Button& viewSwitch() { return PluginFooter::viewSwitch(); }
-    // Shows the footer's pieces for the view shown: the Expanded View's Advanced toggle and selectors, or the Compact
+    // Shows the footer's pieces for the view shown: the Expanded View's selectors, or the Compact
     // View's Saturation readout.
     void showPartsFor (View shown);
 
@@ -94,7 +90,6 @@ private:
     PluginProcessor& processor;
     plugkit::ui::FooterSelector style, saturationPosition, gatePosition;
     ProcessingModeItem processingModeItem;
-    plugkit::ui::FooterAdvanced advanced;
     StereoItem stereoItem;
     SaturationItem saturationItem;
     AutoGainDot dot;
