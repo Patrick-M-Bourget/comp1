@@ -9,9 +9,9 @@
 //   Comp's name slides the Compressor's panel open beside it (CompressorPanel: Threshold over the Detection Level, Ratio,
 //   Knee, Comp Follow, Detection Source and Detection Audition), as eq1's » opens a Band's dynamics; Attack and Release
 //   move aside as it slides, and so does the slab. Closing lets go of Detection Audition. Release is a multi-function
-//   knob (Pat, Dec 14): Hold on its ring (staple::ParameterRing), and Auto Release as the Auto icon above it.
+//   knob (Pat, Dec 14): Hold on its ring (staple::ParameterRing), and Auto Release at its upper right.
 // - At the right, Drive as a small knob (staple::LabelledKnob) with Colour on its ring, and Saturation's power switch
-//   above it; Drive reads "Off", its name dimmed, while Saturation is off.
+//   at the upper right. Drive reads "Off", its name dimmed, while Saturation is off.
 //
 // Each knob shows only its name under it; its value is in its Knob Readout, and what it does in the help strip
 // (staple::setHelp). Comp is attached through a CompFollowAttachment (ADR 0004): grabbing it while Comp Follow is off
@@ -73,7 +73,7 @@ public:
 
     void resized() override;
 
-    // The right side's column, Drive's with its ring, and Saturation's switch above it.
+    // The right side's column, Drive's with its ring, and Saturation's switch at the upper right.
     static constexpr int sideColumn = 84;
     static constexpr float smallKnob = staple::tokens::knob::frequency;
 

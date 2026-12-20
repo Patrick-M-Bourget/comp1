@@ -1,4 +1,5 @@
 #include "MainPanel.h"
+#include "plugkit/ui/staple/controls/Wheel.h"
 
 #include "Controls.h"
 #include "Parameters.h"
@@ -70,7 +71,7 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
     range.setLook (staple::Knob::Look::refined, staple::Icon::distance);
     drive.setLook (staple::Knob::Look::refined, staple::Icon::clip);
 
-    // Release's ring is Hold, and Auto Release its icon above it.
+    // Release's ring is Hold, and Auto Release sits at its upper right.
     autoRelease.setClickingTogglesState (true);
     autoRelease.setLitColour (colours::curveMain);
     autoRelease.setIconSize (13.0f);
@@ -153,13 +154,12 @@ void MainPanel::resized()
                                         staple::tokens::footer::itemHeight);
     heroes.setBounds (row.heroes);
 
-    // Drive, its face on the main knobs' line, Colour's ring over its knob, and Saturation's switch centred above it as
-    // a hero's icons sit (staple::HeroControl::setTopIcons).
+    // Keep the power action outside Colour's ring, on the same diagonal as Auto Release.
     range.alignInColumn (row.right.withWidth (sideColumn), faceY, heroes.getBottom() - staple::HeroControl::titleHeight);
     drive.alignInColumn (row.right.withTrimmedLeft (sideColumn), faceY, heroes.getBottom() - staple::HeroControl::titleHeight);
     colour->setBounds (drive.knob().getBounds() + drive.getPosition());
-    const int side = staple::HeroControl::topIcon;
-    saturation.setBounds (juce::Rectangle<int> (side, side).withCentre ({ drive.getBounds().getCentreX(), drive.getY() - staple::HeroControl::topIconsGap - side / 2 }));
+    saturation.setBounds (staple::Wheel::cornerBounds (drive.knob(), *this, staple::Wheel::Corner::upperRight,
+                                                       static_cast<float> (colour->getWidth()) / 2).constrainedWithin (getLocalBounds()));
 
     lines = row.dividers;
 }

@@ -445,7 +445,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     CHECK (listed == expected);
 }
 
-TEST_CASE ("Multi-function knobs: Release carries Hold on its ring with Auto Release as an icon above it, Drive carries Colour, Ratio carries Knee in the Compressor's panel, and Gate Threshold carries Gate Range; each ring is its own control, read as its parameter")
+TEST_CASE ("Multi-function knobs: Release carries Hold on its ring with Auto Release at its upper right, Drive carries Colour, Ratio carries Knee in the Compressor's panel, and Gate Threshold carries Gate Range; each ring is its own control, read as its parameter")
 {
     host::EditorHost host;
     auto& main = host.expandedView().mainPanel();
@@ -456,7 +456,9 @@ TEST_CASE ("Multi-function knobs: Release carries Hold on its ring with Auto Rel
     auto& autoRelease = main.autoReleaseButton();
     CHECK (autoRelease.getTitle() == "Auto Release");
     CHECK (release.isParentOf (&autoRelease));
-    CHECK (autoRelease.getBottom() <= release.knob().getY());
+    CHECK (autoRelease.getX() > release.knob().getBounds().getCentreX());
+    CHECK (autoRelease.getBottom() < release.knob().getBounds().getCentreY());
+    CHECK (release.getLocalBounds().contains (autoRelease.getBounds()));
 
     // The ring and the icon set their own parameters; the knob's stays.
     const float releaseBefore = host.value (parameters::releaseId);

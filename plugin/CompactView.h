@@ -76,8 +76,7 @@ static_assert (std::size (compactSlots) == styleCount, "compactSlots has a row f
 
 // A Compact Slot: a primary knob at the kit's large size with its label under it, and its Companion under that, a
 // toggle or a knob at the kit's small size with its label. Auto Release, Release's own switch, is instead an icon
-// above the primary (Icon::automatic, as on the Expanded View's Release; the suite's rule, Pat, Dec 14: toggles like
-// Auto or Sync are icons above their knob), in room every slot keeps above its primary, so nothing moves. It keeps its controls and rebinds them (show): a Style
+// at the upper right of the primary, as in the expanded view. Each slot reserves the same space. It keeps its controls and rebinds them (show): a Style
 // change attaches them to another row's parameters, titles them with those parameters' names and shows the
 // Companion's kind, writing nothing. Its size is the same for every row (idealWidth, idealHeight), and so is where
 // each control sits in it. Tab walks the primary, then the Companion.
