@@ -7,6 +7,10 @@
 
 #include <plugkit/TransferCurve.h>
 
+#include <algorithm>
+#include <cmath>
+#include <optional>
+
 namespace comp1::clean
 {
 
@@ -15,6 +19,28 @@ namespace comp1::clean
 // make one.
 using plugkit::dynamics::Curve;
 using plugkit::dynamics::gainReduction;
+
+// Both Learn and Auto invert the exact soft-knee curve. Prefer the highest
+// threshold reaching the target (even with a Range plateau), clamped to
+// the parameter limits. No setting can help a silent key or a unity ratio.
+inline std::optional<double> thresholdForReduction (double levelDb, Curve curve, double targetDb = 3.0)
+{
+    auto low = parameterRanges::threshold.low;
+    auto high = parameterRanges::threshold.high;
+    curve.thresholdDb = low;
+    if (! std::isfinite (levelDb) || gainReduction (levelDb, curve) <= 0.0)
+        return std::nullopt;
+    const double target = std::min (targetDb, curve.rangeDb);
+    for (int i = 0; i < 32; ++i)
+    {
+        curve.thresholdDb = (low + high) / 2.0;
+        if (gainReduction (levelDb, curve) >= target)
+            low = curve.thresholdDb;
+        else
+            high = curve.thresholdDb;
+    }
+    return high;
+}
 
 inline Curve curveOf (const Settings& settings)
 {

@@ -44,18 +44,6 @@ std::vector<juce::Component*> controlsTitled (host::EditorHost& host, const juce
     });
 }
 
-// The controls titled title outside the Compressor's panel. The panel's Detection Source switch is the one second
-// control in the editor: it sits beside Threshold as eq1's dynamics panel has it, as well as the footer's
-// choice.
-std::vector<juce::Component*> controlsOutsidePanel (host::EditorHost& host, const juce::String& title)
-{
-    auto& panel = host.expandedView().mainPanel().compressorPanel().panel();
-    auto controls = controlsTitled (host, title);
-    std::erase_if (controls, [&panel] (juce::Component* c) { return panel.isParentOf (c); });
-    return controls;
-}
-
-
 void openDetection (host::EditorHost& host)
 {
 
@@ -91,7 +79,6 @@ void openGate (host::EditorHost& host)
 void everythingAvailable (host::EditorHost& host)
 {
     host.edit (parameters::saturationId, 1.0f);
-    host.openCompressorPanel();
     host.edit (parameters::detectionHighPassOnId, 1.0f);
     host.edit (parameters::detectionBandOnId, 1.0f);
     host.edit (parameters::detectionLowPassOnId, 1.0f);
@@ -289,7 +276,7 @@ juce::String avoidedIn (const juce::String& name, const Glossary& glossary)
 
 } // namespace
 
-TEST_CASE ("Every host parameter has exactly one control (Detection Source a second, in the Compressor's panel), titled with its name, that changes it by mouse and by keys")
+TEST_CASE ("Each direct host control changes its parameter by mouse and keys")
 {
     host::EditorHost host;
     everythingAvailable (host);
@@ -298,12 +285,11 @@ TEST_CASE ("Every host parameter has exactly one control (Detection Source a sec
         auto& parameter = dynamic_cast<juce::RangedAudioParameter&> (*each);
         const auto name = parameter.getName (100);
         CAPTURE (name);
-        // The panel's Detection Source switch is the only second control; the footer choice is the one
-        // tested here.
         selectFor (host, name);
-        const bool mirrored = name == "Detection Source";
-        CHECK (controlsTitled (host, name).size() == (mirrored ? 2u : 1u));
-        const auto controls = mirrored ? controlsOutsidePanel (host, name) : controlsTitled (host, name);
+        // Comp Mode operates two parameters. The Level line and the wheel share Threshold.
+        if (name == "Comp Follow" || name == "Threshold") continue;
+        if (name == "Comp") { host.processor.followComp(); host.settle(); }
+        const auto controls = controlsTitled (host, name == "Range" ? "Max GR" : name);
         REQUIRE (controls.size() == 1);
         auto& control = *controls.front();
         REQUIRE (control.isShowing());
@@ -343,13 +329,11 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     auto names = accessibleNames (*host.editor);
     CHECK (names.count ("Detection") == 0);
     CHECK (names.count ("Detection Source") == 1);
-    CHECK (names.count ("Detection Audition") == 0);
+    CHECK (names.count ("Detection Audition") == 1);
     // The opener changes its accessible name when the card opens.
     REQUIRE (names.count ("Show Gate") == 1);
     CHECK (names.at ("Show Gate").front()->getTitle() == "Show Gate");
     names.erase ("Show Gate");
-    // The Compressor's panel open beside Comp, its controls too.
-    host.openCompressorPanel();
     // Open, its controls too, Detection Audition among them.
     openDetection (host);
     openGate (host);
@@ -395,6 +379,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Attack");
     expected.push_back ("Auto Gain");
     expected.push_back ("Auto Release");
+    expected.push_back ("Auto Threshold");
     expected.push_back ("Bass");
     expected.push_back ("Ceiling");
     if (channels == juce::AudioChannelSet::stereo())
@@ -408,8 +393,9 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Colour");
     expected.push_back ("Comp");
     expected.push_back ("Learn Threshold");
-    expected.push_back ("Comp Follow");
-    expected.push_back ("Compressor Panel");
+    expected.push_back ("Comp Control");
+    expected.push_back ("Input");
+    expected.push_back ("Detector Level");
     expected.push_back ("Copy A to B");
     expected.push_back ("Curve");
     expected.push_back ("Low Cut");
@@ -465,7 +451,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Presets");
     expected.push_back ("Previous Preset");
     expected.push_back ("Processing Mode");
-    expected.push_back ("Range");
+    expected.push_back ("Max GR");
     expected.push_back ("Ratio");
     expected.push_back ("Redo");
     expected.push_back ("Release");
@@ -480,7 +466,6 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Stereo Placement");
     expected.push_back ("Style");
     expected.push_back ("Switch to Compact view");
-    expected.push_back ("Threshold");
     expected.push_back ("Threshold Line");
     expected.push_back ("Timing Response inset");
     expected.push_back ("Transfer Curve inset");
@@ -494,7 +479,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     CHECK (listed == expected);
 }
 
-TEST_CASE ("Multi-function knobs: Release carries Hold on its ring with Auto Release at its upper right, Drive carries Colour, Ratio carries Knee in the Compressor's panel, and Gate Release carries Gate Hold; each ring is its own control, read as its parameter")
+TEST_CASE ("Multi-function knobs: Release carries Hold on its ring with Auto Release at its upper right, Drive carries Colour, Ratio carries Knee on the main row, and Gate Release carries Gate Hold; each ring is its own control, read as its parameter")
 {
     host::EditorHost host;
     auto& main = host.expandedView().mainPanel();
@@ -537,11 +522,9 @@ TEST_CASE ("Multi-function knobs: Release carries Hold on its ring with Auto Rel
     }
     // Knee on Ratio's ring in the Compressor's panel, its one knob, next after Ratio in Tab's order.
     auto& ratio = host.knob ("Ratio");
-    auto& panel = main.compressorPanel();
-    auto& knee = panel.knee();
+    auto& knee = main.kneeRing();
     CHECK (knee.getTitle() == "Knee");
-    CHECK (panel.panel().knobs() == staple::SlideOutPanel::Knobs::oneWithRing);
-    CHECK_FALSE (panel.panel().secondKnob().isVisible());
+    CHECK (main.rangeRing().getBounds() == main.compControl().knob().getBounds());
     CHECK (knee.getBounds() == ratio.getBounds());
     CHECK (knee.getExplicitFocusOrder() == ratio.getExplicitFocusOrder() + 1);
     host.edit (parameters::kneeId, 12.0f);
@@ -558,9 +541,6 @@ TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Rat
     for (auto* knob : host.findAll<staple::Knob>())
     {
         CAPTURE (knob->getTitle());
-        // The Compressor's panel's second knob, hidden in its one-knob layout (Knee is on Ratio's ring), is no control.
-        if (knob == &host.expandedView().mainPanel().compressorPanel().panel().secondKnob())
-            continue;
         auto* handler = knob->getAccessibilityHandler();
         REQUIRE (handler != nullptr);
         REQUIRE (handler->getValueInterface() != nullptr);
@@ -589,7 +569,7 @@ TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Rat
     CHECK_THAT (host.value (parameters::ceilingId), Catch::Matchers::WithinAbs (-9.0f, 1.0e-4));
 }
 
-TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, the Output Meter, the main panel with the Compressor's panel open and the gate, detector and footer, reaching every enabled control once with a focus ring; Shift+Tab walks it back")
+TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, the Output Meter, the main panel with the gate, detector and footer, reaching every enabled control once with a focus ring; Shift+Tab walks it back")
 {
     host::EditorHost host;
     everythingAvailable (host);
@@ -628,8 +608,8 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
     // In order: the header's first, then these.
     // Timing comes before Comp. The Gate card owns a separate sequence from its opener.
     juce::StringArray order { "Presets", "Global Bypass", "Level", "Curve", "Detector", open ? "Detection Audition" : "Threshold Line", "Output Meter",
-                              "Attack", "Auto Release", "Release", "Hold", "Comp", "Compressor Panel",
-                              "Threshold", "Comp Follow", "Ratio", "Knee", "Range", "Saturation", "Drive", "Colour", "Gate controls", "Hide Gate" };
+                              "Attack", "Auto Release", "Release", "Hold", "Auto Threshold", "Learn Threshold", "Comp", "Max GR",
+                              "Ratio", "Knee", "Saturation", "Drive", "Colour", "Gate controls", "Hide Gate" };
     int lastGate = -1;
     for (const auto* title : { "Gate Threshold", "Gate Position", "Gate", "Gate Range", "Gate Attack", "Gate Release", "Gate Hold" })
     {
@@ -640,7 +620,7 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
     }
     CHECK (titles.contains ("Detection High-Pass") == open);
     CHECK (titles.contains ("Detection High-Pass Frequency") == open);
-    order.addArray (juce::StringArray { "Style", "Detection Source", "Saturation Position", "Processing Mode", "Stereo", "Output", "Switch to Compact view",
+    order.addArray (juce::StringArray { "Style", "Comp Control", "Detection Source", "Saturation Position", "Processing Mode", "Stereo", "Output", "Switch to Compact view",
                                         "UI Scale" });
     int last = -1;
     for (const auto& title : order)
@@ -747,7 +727,7 @@ TEST_CASE ("Space and Return toggle a toggle, and up and down step a choice, one
                    : choice == "Processing Mode"         ? parameters::processingModeId
                                                          : parameters::oversamplingId;
         auto& parameter = host.parameter (id);
-        auto& control = *controlsOutsidePanel (host, choice).front();
+        auto& control = *controlsTitled (host, choice).front();
         // From its first choice, down to the next and back up.
         host.edit (id, 0.0f);
         host.settle();
@@ -773,20 +753,9 @@ TEST_CASE ("Spectrum exposes one active band switch and the panel pills fit thei
     }
     auto& sections = *host.expandedView().mainPanel().getParentComponent();
     const auto pills = host.findAll<staple::PillButton> ([&sections] (staple::PillButton& p) { return p.isShowing() && sections.isParentOf (&p); });
-    // The Compressor's panel's Follow (Comp Follow) spans its column (staple::SlideOutPanel's middle control), wide enough for its
-    // label; the rest at their ideal width.
-    auto& panel = host.expandedView().mainPanel().compressorPanel().panel();
     juce::StringArray texts;
-    for (auto* pill : pills)
-    {
-        CAPTURE (pill->getButtonText());
-        texts.add (pill->getButtonText());
-        if (panel.isParentOf (pill))
-            CHECK (pill->getWidth() >= pill->idealWidth());
-        else
-            CHECK (pill->getWidth() == pill->idealWidth());
-    }
-    CHECK (texts.contains ("Follow"));
+    for (auto* pill : pills) texts.add (pill->getButtonText());
+    CHECK_FALSE (texts.contains ("Follow"));
     CHECK_FALSE (texts.contains ("Show advanced"));
     CHECK (host.findAll<juce::Button> ([] (juce::Button& button) { return button.getTitle() == "Advanced controls"; }).empty());
 }
@@ -836,7 +805,7 @@ void showCompactView (host::EditorHost& host)
 
 // The host parameters with a control in the Compact View in Clean, the default Style: its Compact Slots' four and Comp,
 // the footer's, then the output popover's, then the Processing Mode popover's.
-const std::set<juce::String> compactParameters { "Attack",    "Knee",      "Release",         "Auto Release", "Comp",    "Global Bypass",
+const std::set<juce::String> compactParameters { "Attack",    "Knee",      "Release",         "Auto Release", "Auto Threshold", "Comp", "Global Bypass",
                                                  "Style",     "Output Gain", "Auto Gain",       "Limiter",      "Ceiling", "Dry",
                                                  "Wet",       "Processing Mode", "Lookahead", "Oversampling", "Output Pan",
                                                  "Pan Mode",  "Phase Invert" };
@@ -856,6 +825,7 @@ TEST_CASE ("In the Compact View in Clean, its Compact Slots' four, Comp, the foo
         auto& parameter = dynamic_cast<juce::RangedAudioParameter&> (*each);
         const auto name = parameter.getName (100);
         CAPTURE (name);
+        if (name == "Comp") { host.processor.followComp(); host.settle(); }
         const auto controls = controlsTitled (host, name);
         if (! compactParameters.contains (name))
         {
@@ -928,10 +898,12 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "Attack",
                                                "Auto Gain",
                                                "Auto Release",
+                                               "Auto Threshold",
                                                "Bass",
                                                "Ceiling",
                                                "Close Preset browser",
                                                "Comp",
+                                               "Comp Control",
                                                "Copy A to B",
                                                "Drive",
                                                "Drums",
@@ -1009,9 +981,9 @@ TEST_CASE ("Tab walks the Compact View: the header, the Compact Slots and Comp, 
         CHECK (std::count (walked.begin(), walked.end(), control) == 1);
     }
     CHECK_FALSE (titles.contains ("Gain Reduction"));
-    // In order: the header's first, then these, the body's six (Clean's) one after another.
-    const juce::StringArray order { "Presets", "Global Bypass", "Attack",        "Knee",  "Comp", "Learn Threshold", "Release",      "Auto Release",
-                                    "Style", "Processing Mode", "Stereo", "Saturation", "Output",
+    // In order: the header's first, then these, the body's seven (Clean's) one after another.
+    const juce::StringArray order { "Presets", "Global Bypass", "Attack",        "Knee",  "Comp", "Auto Threshold", "Learn Threshold", "Release",      "Auto Release",
+                                    "Style", "Comp Control", "Processing Mode", "Stereo", "Saturation", "Output",
                                     "Switch to Full view", "UI Scale" };
     int last = -1;
     for (const auto& title : order)
@@ -1022,7 +994,7 @@ TEST_CASE ("Tab walks the Compact View: the header, the Compact Slots and Comp, 
         last = std::max (last, at);
     }
     const int attack = titles.indexOf ("Attack");
-    CHECK (titles.indexOf ("Style") == attack + 6);
+    CHECK (titles.indexOf ("Style") == attack + 7);
 
     // Shift+Tab, backwards.
     std::vector<juce::Component*> back;

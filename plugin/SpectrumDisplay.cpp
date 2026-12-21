@@ -152,7 +152,7 @@ void SpectrumDisplay::letGoOfDetectionAudition()
 
 void SpectrumDisplay::visibilityChanged()
 {
-    if (! isShowing())
+    if (! audition.isShowing())
         letGoOfDetectionAudition();
 }
 
@@ -247,7 +247,7 @@ void SpectrumDisplay::readTaps()
 
 void SpectrumDisplay::tick (double seconds)
 {
-    if (audition.getToggleState() && (! isShowing() || ! processor.detectionAudition()))
+    if (audition.getToggleState() && (! audition.isShowing() || ! processor.detectionAudition()))
         letGoOfDetectionAudition();
     if (const double rate = plugkit::ui::sampleRateOrAssumed (processor); ! juce::exactlyEqual (rate, sampleRate))
     {

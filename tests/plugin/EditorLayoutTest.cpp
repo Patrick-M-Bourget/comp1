@@ -170,7 +170,7 @@ TEST_CASE ("At every UI Scale and at the minimum, default and maximum sizes, Lev
     CHECK (areas.footer.getHeight() == smallest.footer.getHeight());
 }
 
-TEST_CASE ("The full panel fits at minimum and default widths with either drawer open, at 100 and 200 percent")
+TEST_CASE ("The full panel fits at minimum and default widths with Manual and Follow, at 100 and 200 percent")
 {
     host::EditorHost host;
     const auto& window = comp1::PluginProcessor::expandedWindow;
@@ -186,10 +186,11 @@ TEST_CASE ("The full panel fits at minimum and default widths with either drawer
     for (bool open : { false, true })
     {
         showDetection (host, open);
-        for (bool drawer : { false, true })
+        for (bool follow : { false, true })
         {
-            CAPTURE (open, drawer, percent, size.x);
-            main.showCompressorPanel (drawer, false);
+            CAPTURE (open, follow, percent, size.x);
+            host.edit (comp1::parameters::compFollowId, follow ? 1.0f : 0.0f);
+            host.settle();
             auto inside = sections.getLocalBounds();
             for (auto* c : std::initializer_list<juce::Component*> { &main, &gate })
                 CHECK (inside.contains (c->getBounds()));
@@ -200,7 +201,7 @@ TEST_CASE ("The full panel fits at minimum and default widths with either drawer
             CHECK (main.getY() < slabOf (sections).bulgeHeight());
             const auto y = main.getY() + main.heroRow().faceCentreY();
             int right = 0;
-            for (const auto* name : { "Attack", "Release", "Comp", "Range", "Drive" })
+            for (const auto* name : { "Attack", "Release", "Comp", "Ratio", "Drive" })
             {
                 CAPTURE (name);
                 auto& k = host.showing<staple::Knob> (name);
@@ -292,8 +293,7 @@ TEST_CASE ("At the Expanded View's minimum and default widths, in Zero Latency a
     auto& stereo = host.stereoReadout();
     auto& saturation = host.saturationReadout();
     REQUIRE (host.settleUntil ([&] { return stereo.getButtonText() == "Stereo 100%" && saturation.getButtonText() == "SAT +24 dB"; }));
-    // The minimum is 960 px for the Compact View (the suite's Compact size, limiter1's), 1060 px for the Expanded View.
-    CHECK (window.minimum.x == (compact ? 960 : 1060));
+    CHECK (window.minimum.x == 1060);
 
     // Beside plugkit's Full | Compact switch, there is room for every readout's whole text.
     CHECK_FALSE (stereo.isShrunk());

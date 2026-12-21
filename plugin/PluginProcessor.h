@@ -121,11 +121,8 @@ public:
     // size is whole pixels at every UI Scale.
     static constexpr plugkit::ui::Session::Window expandedWindow { { staple::tokens::layout::editorMediumWidth, staple::tokens::layout::editorMediumHeight },
                                                        { 1060, 680 }, { 2560, 1600 } };
-    // The Compact View's, opening at its minimum: the suite's Compact size, limiter1's (ADR 0012). There the header's
-    // groups, the body's row on its slab (staple::compactRow) with the Gain Reduction meter beside it, and the footer
-    // with every readout at full length beside plugkit's Full | Compact switch fit, and the Preset browser's panel fits
-    // inside its margin. Each size is whole pixels at every UI Scale.
-    static constexpr plugkit::ui::Session::Window compactWindow { { 960, 520 }, { 960, 520 }, { 1600, 1000 } };
+    // Compact changes the controls, keeping the same host window and UI scale.
+    static constexpr auto compactWindow = expandedWindow;
     static const plugkit::ui::Session::Window& windowOf (View view) { return view == View::compact ? compactWindow : expandedWindow; }
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -156,16 +153,22 @@ public:
     // no compression is possible at this level. No detector history or Learn mode goes into state.
     bool learnThreshold (double levelDb);
 
+    // Only the mode is automated. The engine tracks the detector without writing
+    // Threshold back to the host. Leaving Auto from the editor captures its value.
+    bool autoThresholdOn() const;
+    double effectiveThresholdDb() const;
+    void setAutoThreshold (bool enable);
+
     // Comp Follow from the editor (ADR 0004), from the message thread: the plugin writes parameters only inside these
-    // and chooseStyle() or learnThreshold(), never on its own. Each writes inside gestures, as one undo step, and inside a transaction the
+    // and chooseStyle(), setAutoThreshold() or learnThreshold(), never on its own. Each writes inside gestures, as one undo step, and inside a transaction the
     // editor holds, as part of its step, so the switch and the drag that follows are one undo step.
     //
     // stopFollowingComp(), as the editor turns Comp Follow off by editing Threshold or Ratio: while Comp Follow is on,
     // writes it off and the Comp Curve's Threshold and Ratio at Comp, so the output doesn't change, and
-    // returns true. With Comp Follow off it changes nothing and returns false.
+    // returns true. With Auto Threshold active it freezes the live value. Otherwise it leaves Manual alone.
     bool stopFollowingComp();
     // followComp(), as the editor turns Comp Follow on by grabbing Comp: while Comp Follow is off, writes Comp at the
-    // position nearest the stored Threshold on the Style's Comp Curve, clamped to its span, and Comp Follow on, and
+    // position nearest the effective Threshold on the Style's Comp Curve, clamped to its span, and Comp Follow on, and
     // returns true; the Engine then glides onto the Comp Curve. With Comp Follow on it changes nothing and returns false.
     bool followComp();
     // The Threshold in dB and the Ratio (:1) the Style's Comp Curve sets at the current Comp: what the Engine plays
@@ -173,7 +176,7 @@ public:
     double followedThresholdDb() const;
     double followedRatio() const;
     // The Transfer Curve's settings the Engine plays at the host parameters: the Comp Curve's Threshold and Ratio at
-    // Comp while Comp Follow is on (followedThresholdDb, followedRatio), else the stored ones; Knee and Range stored.
+    // Comp while Comp Follow is on (followedThresholdDb, followedRatio), else the live Auto threshold or stored values. Knee and Range stay fixed.
     // Any thread.
     clean::Curve playedCurve() const;
     // The Settings the host parameters hold, as the Plugin Shell hands them to the Engine. Any thread.
@@ -221,8 +224,7 @@ public:
     // The view the editor shows: the Session's (plugkit's Session::View, the suite's Full and Compact views, the
     // Expanded View being comp1's Full). Expanded for a new instance; saved with the session, read back on restore
     // (Expanded for a session saved without it), and in no Preset; not an undo step, and it makes no side Modified.
-    // Each view keeps its own window size (Session::editorSize), so a view opens at its last size, or its default the
-    // first time; showing the view shown changes nothing. Any thread.
+    // Both layouts share the host window size and UI scale.
     View view() const;
     void setView (View view);
     // The hidden view's logical size (as at 100% UI Scale), within its limits: its default until it has been shown.

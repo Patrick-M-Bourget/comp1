@@ -192,25 +192,24 @@ const auto& compactWindow = comp1::PluginProcessor::compactWindow;
 
 } // namespace
 
-TEST_CASE ("Each view keeps its own window size: the Compact View opens at its default, then each at its last size, however often switched")
+TEST_CASE ("Comp1 keeps the host window size through display and layout changes")
 {
     host::EditorHost host;
     hostResize (host, 1500, 900);
-    clickSwitch (host);
-    CHECK (logicalSize (host) == compactWindow.defaultSize);
-    hostResize (host, 1000, 640);
+    for (auto tab : { comp1::DisplayTab::level, comp1::DisplayTab::curve, comp1::DisplayTab::spectrum })
+    {
+        host.processor.setDisplayTab (tab);
+        host.settle();
+        CHECK (logicalSize (host) == juce::Point<int> (1500, 900));
+    }
     clickSwitch (host);
     CHECK (logicalSize (host) == juce::Point<int> (1500, 900));
-    clickSwitch (host);
-    CHECK (logicalSize (host) == juce::Point<int> (1000, 640));
+    hostResize (host, 1200, 760);
     for (int i = 0; i < 6; ++i)
+    {
         clickSwitch (host);
-    CHECK (logicalSize (host) == juce::Point<int> (1000, 640));
-    clickSwitch (host);
-    CHECK (logicalSize (host) == juce::Point<int> (1500, 900));
-    host.settle();
-    CHECK (logicalSize (host) == juce::Point<int> (1500, 900));
-    CHECK (host.processor.hiddenViewSize() == juce::Point<int> (1000, 640));
+        CHECK (logicalSize (host) == juce::Point<int> (1200, 760));
+    }
 }
 
 TEST_CASE ("At each UI Scale the window's limits are the shown view's times the scale, and a host's resize is held to them")
@@ -252,12 +251,12 @@ TEST_CASE ("At each UI Scale the window's limits are the shown view's times the 
     checkLimits (host, View::compact, other);
 }
 
-TEST_CASE ("The View and both views' sizes are saved with the session and restored, into a new instance and into an open editor")
+TEST_CASE ("The View and the shared size are saved with the session and restored, into a new instance and into an open editor")
 {
     host::EditorHost host;
     hostResize (host, 1500, 900);
     clickSwitch (host);
-    hostResize (host, 1000, 640);
+    hostResize (host, 1200, 760);
     const auto saved = host::saved (host.processor);
     CHECK (harness::savedState (saved).getProperty ("editorView") == "compact");
 
@@ -267,19 +266,19 @@ TEST_CASE ("The View and both views' sizes are saved with the session and restor
     CHECK (other.processor.view() == View::compact);
     other.reopen();
     checkShows (other, View::compact);
-    CHECK (logicalSize (other) == juce::Point<int> (1000, 640));
+    CHECK (logicalSize (other) == juce::Point<int> (1200, 760));
     checkLimits (other, View::compact, 100);
     clickSwitch (other);
-    CHECK (logicalSize (other) == juce::Point<int> (1500, 900));
+    CHECK (logicalSize (other) == juce::Point<int> (1200, 760));
 
     // Into an open editor, which follows on its tick.
     host::EditorHost open;
     host::restore (open.processor, saved);
-    REQUIRE (open.settleUntil ([&] { return open.expandedView().shownView() == View::compact && logicalSize (open) == juce::Point<int> (1000, 640); }));
+    REQUIRE (open.settleUntil ([&] { return open.expandedView().shownView() == View::compact && logicalSize (open) == juce::Point<int> (1200, 760); }));
     checkShows (open, View::compact);
     checkLimits (open, View::compact, 100);
     clickSwitch (open);
-    CHECK (logicalSize (open) == juce::Point<int> (1500, 900));
+    CHECK (logicalSize (open) == juce::Point<int> (1200, 760));
 
     // Saving again writes the view as the instance holds it: the Session writes it only when Compact.
     CHECK_FALSE (harness::savedState (open.processor).hasProperty ("editorView"));
@@ -306,7 +305,7 @@ TEST_CASE ("A session saved without the View opens Expanded at its saved size, a
     CHECK (logicalSize (old) == juce::Point<int> (1500, 900));
     // The Compact View, without a size of its own, at its default.
     clickSwitch (old);
-    CHECK (logicalSize (old) == compactWindow.defaultSize);
+    CHECK (logicalSize (old) == juce::Point<int> (1500, 900));
 
     auto unknown = harness::savedXml (saved);
     REQUIRE (unknown != nullptr);
@@ -323,7 +322,7 @@ TEST_CASE ("A session saved without the View opens Expanded at its saved size, a
     REQUIRE (outside->getStringAttribute ("editorView") == "compact");
     outside->removeAttribute ("editorView");
     outside->setAttribute ("view", "compact");
-    outside->setAttribute ("editorWidth", 2400);
+    outside->setAttribute ("editorWidth", 3000);
     outside->setAttribute ("editorHeight", 300);
     outside->setAttribute ("hidden_view_width", 900);
     outside->setAttribute ("hidden_view_height", 9000);
@@ -332,7 +331,7 @@ TEST_CASE ("A session saved without the View opens Expanded at its saved size, a
         return old.expandedView().shownView() == View::compact && logicalSize (old) == juce::Point<int> (compactWindow.maximum.x, compactWindow.minimum.y);
     }));
     clickSwitch (old);
-    CHECK (logicalSize (old) == juce::Point<int> (expandedWindow.minimum.x, expandedWindow.maximum.y));
+    CHECK (logicalSize (old) == juce::Point<int> (expandedWindow.maximum.x, expandedWindow.minimum.y));
 }
 
 TEST_CASE ("The View and the Compact View's size are in no Preset, add no undo step and make no side Modified, and loading a Preset, an A/B switch or Copy and undo leave the View alone")
@@ -466,7 +465,7 @@ TEST_CASE ("Tab walks the Compact View: the header, then Clean's Compact Slots a
     for (auto i = inHeader; i < walked.size(); ++i)
         rest.add (walked[i]->getTitle());
     CHECK (rest
-           == juce::StringArray { "Attack",       "Knee",   "Comp", "Learn Threshold", "Release", "Auto Release", "Style", "Processing Mode",
+           == juce::StringArray { "Attack",       "Knee",   "Comp", "Auto Threshold", "Learn Threshold", "Release", "Auto Release", "Style", "Comp Control", "Processing Mode",
                                   "Stereo",       "Saturation", "Output", "Switch to Full view", "UI Scale" });
 }
 

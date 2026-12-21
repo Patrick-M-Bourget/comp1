@@ -45,6 +45,8 @@ Display::Display (PluginProcessor& p, LevelHistory& history)
     staple::setHelp (timing, "Drag the Attack handle for how fast it grabs, the Release handle for how fast it lets go.", "Timing Response");
     lineAttachment.emplace (line, parameters::parameterOf (p.parameterState(), parameters::thresholdId), p.session().editHistory(),
                             [this] { processor.stopFollowingComp(); }, [this]() -> std::optional<double> {
+                                if (processor.autoThresholdOn())
+                                    return processor.effectiveThresholdDb();
                                 if (parameters::isOn (*processor.parameterState().getRawParameterValue (parameters::compFollowId)))
                                     return processor.followedThresholdDb();
                                 return std::nullopt;
@@ -54,7 +56,7 @@ Display::Display (PluginProcessor& p, LevelHistory& history)
     views.setExplicitFocusOrder (++order);
     addAndMakeVisible (views);
     spectrum.detectionAudition().setExplicitFocusOrder (++order);
-    addChildComponent (spectrum.detectionAudition());
+    addAndMakeVisible (spectrum.detectionAudition());
     for (auto& [tab, name, content] : tabs)
     {
         content.setExplicitFocusOrder (++order);
@@ -121,10 +123,11 @@ void Display::tick (double seconds)
 
 void Display::show (DisplayTab tab)
 {
+    if (tab != shown) spectrum.letGoOfDetectionAudition();
     shown = tab;
     for (auto& [rowTab, name, content] : tabs)
         content.setVisible (rowTab == tab);
-    spectrum.detectionAudition().setVisible (tab == DisplayTab::spectrum);
+    if (onTabChanged) onTabChanged();
     line.setVisible (tab == DisplayTab::level);
     views.setChosen (static_cast<int> (rowOf (tab)));
     repaint();

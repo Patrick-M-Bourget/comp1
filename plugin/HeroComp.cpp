@@ -21,7 +21,6 @@ HeroComp::HeroComp (ControlSection::KnobControl& c, PluginProcessor& p, LevelHis
     plugkit::ui::compressor::configureCompFace (comp.knob, [&p] {
         return parameters::isOn (*p.parameterState().getRawParameterValue (parameters::compFollowId));
     }, threshold);
-    thresholdReading.emplace (threshold, [this] (float) { comp.knob.repaint(); });
     comp.setRing (ring.handler());
     follow();
 }

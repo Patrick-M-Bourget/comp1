@@ -1,7 +1,6 @@
 #pragma once
 
 #include "CompFollowAttachment.h"
-#include "CompressorPanel.h"
 #include "Controls.h"
 #include "LevelHistory.h"
 #include "PluginProcessor.h"
@@ -25,14 +24,8 @@ inline constexpr float hero = staple::tokens::knob::hero, large = staple::tokens
                        small = staple::tokens::knob::small;
 }
 
-// Comp's knob, diameter across (large unless given) and labelled "Comp", added to section where place puts it and
-// attached through attachment, a CompFollowAttachment (ADR 0004): grabbing it while Comp Follow is off follows
-// (followComp), with the edit that follows as one undo step. What the Compact View's Comp is.
-ControlSection::KnobControl& addCompKnob (ControlSection& section,
-                                          PluginProcessor& processor,
-                                          std::optional<CompFollowAttachment>& attachment,
-                                          ControlSection::Place place = ControlSection::Place::ownColumn,
-                                          float diameter = knobSize::large);
+// Both views edit the active parameter. Keep the binding stable for the duration of a host gesture.
+void bindCompWheel (staple::Knob& dial, PluginProcessor& processor, std::optional<CompFollowAttachment>& attachment, bool& followingShown);
 
 // Saturation, the Saturation popover's (SaturationPopover), in both views: Saturation on/off and Saturation Position
 // over Drive, in that order, which is Tab's order too.

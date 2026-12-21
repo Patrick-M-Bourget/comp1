@@ -56,10 +56,10 @@ bool arcDimmed (staple::Knob& knob)
 
 } // namespace
 
-TEST_CASE ("The Compact View's Comp has a Detection Level ring in Staple's lane round the hero's face, display only, and the Expanded View's Comp has none")
+TEST_CASE ("The Compact View's Comp has a Detection Level ring in Staple's lane round the hero's face, display only, and the Expanded View has an editable Max GR ring")
 {
     host::EditorHost host;
-    CHECK_FALSE (host.knob ("Comp").isOnRing (host.knob ("Comp").getFaceCentre().translated (0.0f, -(host.knob ("Comp").getFaceRadius() + staple::tokens::knob::ringOffset))));
+    CHECK (host.knob ("Comp").isOnRing (host.knob ("Comp").getFaceCentre().translated (0.0f, -(host.knob ("Comp").getFaceRadius() + staple::tokens::knob::ringOffset))));
     showCompactView (host);
     auto& knob = heroKnob (host);
     const auto at = [&knob] (float out) { return knob.getFaceCentre().translated (0.0f, -(knob.getFaceRadius() + out)); };
@@ -161,10 +161,11 @@ TEST_CASE ("On a steady level the Compact View's Detection Level ring moves with
     host.edit (parameters::thresholdId, -18.0f);
     host.playFor (0.2, host::silence());
     CHECK (ring.shownDb() == -60.0);
-    CHECK (repaints.count == 1);
-    CHECK (knob.tooltipValue() == "Manual " + plugkit::ui::valueText::signedDb (-18.0));
+    const auto afterEdit = repaints.count;
+    CHECK (afterEdit > 0);
+    CHECK (knob.tooltipValue() == "Threshold " + plugkit::ui::valueText::signedDb (-18.0));
     host.playFor (0.2, host::silence());
-    CHECK (repaints.count == 1);
+    CHECK (repaints.count == afterEdit);
     knob.setCachedComponentImage (nullptr);
 
     // A steady -24 dB, over a -30 dB Threshold: past Comp's pointer.
@@ -174,12 +175,11 @@ TEST_CASE ("On a steady level the Compact View's Detection Level ring moves with
     REQUIRE (host.keepPlayingUntil (level, [&] { return std::abs (ring.shownDb() + 24.0) <= 0.05; }));
     CHECK (ring.filledTo() > pointerOf (knob));
 
-    // Threshold over the level, as Host Automation sets it: short of Comp's pointer, with Comp where it was.
-    const double comp = knob.getValue();
+    // Threshold over the level, as Host Automation sets it: short of the new threshold pointer.
     host.edit (parameters::thresholdId, -18.0f);
     REQUIRE (host.keepPlayingUntil (level, [&] { return std::abs (ring.shownDb() + 24.0) <= 0.05; }));
     CHECK (ring.filledTo() < pointerOf (knob));
-    CHECK (knob.getValue() == comp);
+    CHECK_THAT (knob.getValue(), WithinAbs (-18.0, 0.001));
 }
 
 TEST_CASE ("The Compact View's Comp arc dims to the Global Bypass scale, exactly while Comp Follow is off, through every path that changes it")
@@ -192,7 +192,7 @@ TEST_CASE ("The Compact View's Comp arc dims to the Global Bypass scale, exactly
     const auto shows = [&] (bool off) {
         REQUIRE (host.settleUntil ([&] { return arcDimmed (knob) == off; }));
         CHECK (knob.getTooltip().isEmpty());
-        CHECK (knob.tooltipValue().startsWith ("Manual") == off);
+        CHECK (knob.tooltipValue().startsWith ("Threshold") == off);
         CHECK (knob.tooltipValue().endsWith ("%") != off);
         CHECK (knob.getBounds() == bounds);
         CHECK (knob.getTitle() == "Comp");
@@ -216,8 +216,8 @@ TEST_CASE ("The Compact View's Comp arc dims to the Global Bypass scale, exactly
     showCompactView (host);
     shows (true);
 
-    // Grabbing Comp turns it on, undo off again, redo on.
-    host::EditorHost::drag (knob, 0.0f);
+    // Select Follow explicitly, then undo and redo.
+    host.mode().pick (1);
     REQUIRE (host.value (parameters::compFollowId) == 1.0f);
     shows (false);
     history.undo();
@@ -240,14 +240,14 @@ TEST_CASE ("Full and Compact show the same Manual threshold through automation, 
     host.edit (parameters::thresholdId, -27.0f);
     host.settle();
     auto& full = host.knob ("Comp");
-    CHECK (full.tooltipValue() == "Manual " + plugkit::ui::valueText::signedDb (-27.0));
+    CHECK (full.tooltipValue() == "Threshold " + plugkit::ui::valueText::signedDb (-27.0));
     showCompactView (host);
     auto& knob = heroKnob (host);
     CHECK (knob.tooltipValue() == full.tooltipValue());
     REQUIRE (knob.paintFaceContent != nullptr);
     host.edit (parameters::thresholdId, -13.0f);
     host.settle();
-    CHECK (knob.tooltipValue() == "Manual " + plugkit::ui::valueText::signedDb (-13.0));
+    CHECK (knob.tooltipValue() == "Threshold " + plugkit::ui::valueText::signedDb (-13.0));
     CHECK (knob.tooltipValue() == full.tooltipValue());
     host.edit (parameters::compFollowId, 1.0f);
     host.settle();
@@ -283,7 +283,6 @@ TEST_CASE ("Learn Threshold is reachable at the Comp corner in both views and sh
         return button;
     };
     CHECK_FALSE (corner().getToggleState());
-    host.openCompressorPanel();
     host::EditorHost::click (corner());
     CHECK (corner().getIcon() == staple::Icon::close);
     showCompactView (host);
@@ -294,7 +293,7 @@ TEST_CASE ("Learn Threshold is reachable at the Comp corner in both views and sh
     showExpandedView (host);
     auto& expanded = corner();
     REQUIRE (host.settleUntil ([&] { return ! expanded.getToggleState(); }));
-    CHECK (expanded.getIcon() == staple::Icon::search);
+    CHECK (expanded.getIcon() == staple::Icon::learn);
     CHECK (host.processor.heldSettings() == before);
     CHECK (host.processor.session().editHistory().undoSteps() == steps);
 }
@@ -359,4 +358,41 @@ TEST_CASE ("Learn follows an external key instead of the loud main input")
     }
     CHECK_FALSE (levels.learning());
     CHECK_THAT (host.processor.heldSettings().thresholdDb, WithinAbs (-34, 0.15));
+}
+
+TEST_CASE ("Auto Threshold shares its live reading across the Comp wheel and graph")
+{
+    host::Playing host;
+    auto corner = [&]() -> staple::IconButton& {
+        auto& button = host.showing<staple::IconButton> ("Auto Threshold");
+        auto& knob = host.knob ("Comp");
+        auto& editor = host.expandedView();
+        const auto centre = editor.getLocalPoint (&button, button.getLocalBounds().getCentre());
+        const auto face = editor.getLocalPoint (&knob, knob.getFaceCentre().roundToInt());
+        CHECK (centre.x < face.x);
+        CHECK (centre.y < face.y);
+        CHECK (editor.getComponentAt (centre) == &button);
+        return button;
+    };
+    auto& fader = host.knob ("Comp");
+    auto& line = host.expandedView().display().thresholdLine();
+    REQUIRE_FALSE (corner().getToggleState());
+    host::EditorHost::click (host.showing<staple::IconButton> ("Learn Threshold"));
+    REQUIRE (host.expandedView().levelHistory().learning());
+    host::EditorHost::click (corner());
+    REQUIRE_FALSE (host.expandedView().levelHistory().learning());
+    REQUIRE (host.processor.autoThresholdOn());
+    host.play (20, 512, host::steady (-25));
+    host.settle();
+    const auto db = host.processor.effectiveThresholdDb();
+    const auto text = "Auto " + plugkit::ui::valueText::signedDb (db);
+    CHECK (host.knob ("Comp").tooltipValue() == text);
+    CHECK_THAT (fader.getValue(), WithinAbs (db, 0.01));
+    CHECK_THAT (line.getValue(), WithinAbs (db, 0.01));
+    showCompactView (host);
+    REQUIRE (host.settleUntil ([&] { return corner().getToggleState(); }));
+    CHECK (heroKnob (host).tooltipValue() == text);
+    host::EditorHost::click (corner());
+    CHECK_FALSE (host.processor.autoThresholdOn());
+    CHECK_THAT (host.processor.heldSettings().thresholdDb, WithinAbs (db, 0.01));
 }

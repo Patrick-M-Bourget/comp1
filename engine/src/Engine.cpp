@@ -4,6 +4,7 @@
 #include "Colour.h"
 #include "Compressor.h"
 #include "Detection.h"
+#include <limits>
 #include "DryWet.h"
 #include "Gate.h"
 #include "Glide.h"
@@ -50,6 +51,8 @@ struct Engine::Impl
     GateStage gate;
     DetectionStage detection;
     Compressor compressor;
+    static constexpr double inactive = std::numeric_limits<double>::quiet_NaN();
+    std::atomic<double> thresholdDb { inactive };
     ColourControls colourControls; // the compressor's, for the After section
     ColourStage colour;
     SaturationStage saturation;
@@ -280,6 +283,7 @@ Engine::~Engine() = default;
 void Engine::prepare (double sampleRate, int, int numChannels)
 {
     impl->numChannels = numChannels;
+    impl->thresholdDb.store (Impl::inactive, std::memory_order_relaxed);
     impl->gridPosition = 0;
     impl->subBlock.assign (static_cast<std::size_t> (std::max (numChannels, 0)), nullptr);
     impl->gate.prepare (sampleRate, numChannels);
@@ -359,9 +363,19 @@ void Engine::process (AudioBlock main, const ConstAudioBlock* sidechain)
         if (impl->gridPosition == plugkit::runSamples)
         {
             impl->gridPosition = 0;
-            impl->levelHistory.push (impl->runLevels.take());
+            const auto record = impl->runLevels.take();
+            if (impl->settings.autoThreshold && ! impl->settings.compFollow)
+                impl->compressor.observeLevel (record.detectionLevelDb);
+            impl->levelHistory.push (record);
         }
     }
+    impl->thresholdDb.store (impl->settings.autoThreshold && ! impl->settings.compFollow
+                             ? impl->compressor.effectiveThresholdDb() : Impl::inactive, std::memory_order_relaxed);
+}
+
+double Engine::effectiveThresholdDb() const
+{
+    return impl->thresholdDb.load (std::memory_order_relaxed);
 }
 
 int Engine::outputLevelChannels() const

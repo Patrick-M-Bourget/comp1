@@ -140,9 +140,7 @@ private:
 //   only the Style parameter changes it, from the chip, a Preset, A/B Compare or undo alike. Following it writes
 //   nothing: a Style change writes only what chooseStyle() writes. A change crossfades the slots' contents, at once
 //   under reduced motion (setReducedMotion).
-// - Comp: the Comp knob alone, at the kit's hero size, attached as the Expanded View's (addCompKnob): grabbing it
-//   while Comp Follow is off follows, with the edit that follows as one undo step. There is no Comp Follow toggle,
-//   Threshold or Ratio. Its knob has the Detection Level ring and the Comp Follow-off cue (HeroComp).
+// - Comp uses the same threshold or percentage control as Full, with a detector level ring.
 // - The Gain Reduction meter: the compressor's, on the editor's level history, as tall as the body, and no stop for Tab;
 //   a screen reader reaches it last.
 //
@@ -179,8 +177,10 @@ private:
     std::array<std::unique_ptr<CompactSlot>, 2> slots;
     ControlSection compressor;
     GainReductionMeter gainReduction;
+    bool followingShown = false;
     std::optional<CompFollowAttachment> compAttachment;
     std::optional<LearnAction> learn;
+    std::optional<juce::ParameterAttachment> followChanged, thresholdChanged;
     std::optional<HeroComp> hero;
     std::optional<Style> shownStyle;
     bool reducedMotion = false;

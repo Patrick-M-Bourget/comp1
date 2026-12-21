@@ -29,6 +29,7 @@
 // another part. A new Character's, on the same Placement, start from the outgoing ones' state, so from the Gain
 // Reduction the outgoing Character was producing.
 
+#include "AutoThreshold.h"
 #include "Character.h"
 #include "Clean.h"
 #include "Colour.h"
@@ -89,6 +90,7 @@ public:
     void setSettings (const Settings& settings, bool snap)
     {
         stored = clean::curveOf (settings);
+        adaptive.configure (settings, sampleRate, snap);
         storedAutoGain = settings.autoGain;
         estimatedTiming = { .attackMs = settings.attackMs,
                             .releaseMs = settings.releaseMs,
@@ -101,7 +103,8 @@ public:
         following = settings.compFollow;
         if (snap)
             followPhase = following ? 1.0 : 0.0;
-        const auto target = mixed();
+        auto target = mixed();
+        if (adaptive.active() && followPhase <= 0.0) target.thresholdDb = adaptive.value();
         for (std::size_t s = 0; s < std::size (curveGlides); ++s)
             glideTo (glides[s], target.*curveGlides[s], snap);
         glideTo (glides[logAttack], std::log (settings.attackMs), snap);
@@ -122,6 +125,19 @@ public:
         // Auto Release switches without a glide: the switch changes only how fast the gain comes back, not where it is.
         autoRelease = settings.autoRelease;
     }
+
+    // Keep Auto Gain anchored to the stored curve. Otherwise it would undo
+    // some of the musical level movement as the threshold adapts.
+    void observeLevel (double db)
+    {
+        if (adaptive.observe (db, stored))
+        {
+            glides[threshold].setTarget (adaptive.value());
+            colourThreshold.setTarget (adaptive.value());
+        }
+    }
+
+    double effectiveThresholdDb() const { return curve.thresholdDb; }
 
     // Auto Gain's estimate for the settings as they stand, in dB (comp1/AutoGain.h), with the stored Auto Gain on, and
     // 0 dB with it off, whatever Comp Follow (ADR 0004): from the mixed settings' Transfer Curve while Comp Follow's
@@ -414,6 +430,7 @@ private:
     // Threshold as Colour tracks it, in dB, gliding a sample at a time: it drives the shape, where the gain computer's
     // step a run would put a corner in the waveform every run.
     plugkit::Smoother colourThreshold;
+    AutoThreshold adaptive;
     clean::Curve curve;
     clean::Timing timing;
     // Comp Follow: the gain computer's settings as stored and as the Comp Curve sets them at Comp (the stored Knee and

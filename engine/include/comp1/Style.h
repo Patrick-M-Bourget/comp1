@@ -114,6 +114,7 @@ inline bool applyStyle (Style style, Settings& settings)
     settings.compCurve = row.compCurve;
     settings.comp = d.comp;
     settings.compFollow = true;
+    settings.autoThreshold = false;
     settings.autoGain = true;
     settings.colour = d.colour;
     settings.thresholdDb = d.thresholdDb;

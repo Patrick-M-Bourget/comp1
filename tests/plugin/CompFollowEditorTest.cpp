@@ -73,7 +73,7 @@ TEST_CASE ("While Comp Follow is on, Threshold and Ratio show and read the follo
     REQUIRE (host.settleUntil ([&] { return showsFollowed (host); }));
     CHECK_THAT (threshold.getValue(), WithinAbs (-32.4, 1.0e-4));
     CHECK_THAT (ratio.getValue(), WithinAbs (4.29, 0.005));
-    CHECK (spoken (threshold) == minus + "32.4 dB");
+    CHECK (spoken (threshold) == minus + "32.40 dB");
     CHECK (spoken (ratio) == "4.29:1");
     CHECK (ratio.tooltipValue() == spoken (ratio));
 
@@ -187,125 +187,48 @@ TEST_CASE ("Grabbing Threshold or Ratio while following turns Comp Follow off: t
     REQUIRE (host.settleUntil ([&] { return showsFollowed (host); }));
 }
 
-TEST_CASE ("Grabbing Comp while Comp Follow is off follows: Comp nearest the stored Threshold, then the drag, as one undo step")
+TEST_CASE ("Manual wheel edits Threshold without relinking Ratio by drag, keyboard or accessible value")
 {
     host::EditorHost host;
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Opto));
     host.edit (parameters::compFollowId, 0.0f);
-    host.edit (parameters::thresholdId, -32.4f);
-    const auto before = allValues (host);
+    host.edit (parameters::thresholdId, -25);
+    host.edit (parameters::ratioId, 5);
+    auto& wheel = host.knob ("Comp");
+    REQUIRE (host.settleUntil ([&] { return std::abs (wheel.getValue() + 25) < 0.001; }));
+    const auto method = GENERATE (0, 1, 2);
     auto& history = host.processor.session().editHistory();
     const int steps = history.undoSteps();
-
-    // A press without a drag: Comp at the Comp Curve's -32.4 dB, Opto's 80% (CompParameterTest's).
-    host::GestureRecorder recorder;
-    host.processor.addListener (&recorder);
-    host::EditorHost::drag (host.knob ("Comp"), 0.0f);
-    host.processor.removeListener (&recorder);
-    CHECK (host.value (parameters::compFollowId) == 1.0f);
-    CHECK_THAT (host.value (parameters::compId), WithinAbs (80.0f, 0.05));
-    CHECK (history.undoSteps() == steps + 1);
-    for (const auto& [index, inGesture] : recorder.changes)
-        CHECK (inGesture);
-    history.undo();
-    CHECK (allValues (host) == before);
-
-    // And a drag: from there, as one step.
-    host::EditorHost::drag (host.knob ("Comp"), 20.0f);
-    CHECK (host.value (parameters::compFollowId) == 1.0f);
-    // 20 px of the knob's 200 px for 0 to 100%.
-    CHECK_THAT (host.value (parameters::compId), WithinAbs (90.0f, 0.1));
+    if (method == 0) host::EditorHost::drag (wheel, 20.0f);
+    if (method == 1) { wheel.grabKeyboardFocus(); REQUIRE (host.press (juce::KeyPress (juce::KeyPress::upKey))); }
+    if (method == 2) wheel.getAccessibilityHandler()->getValueInterface()->setValue (-20.0);
+    CHECK (host.value (parameters::thresholdId) != -25);
+    CHECK (host.value (parameters::compFollowId) == 0);
+    CHECK_THAT (host.value (parameters::ratioId), WithinAbs (5, 0.001));
     CHECK (history.undoSteps() == steps + 1);
     history.undo();
-    CHECK (allValues (host) == before);
+    CHECK_THAT (host.value (parameters::thresholdId), WithinAbs (-25, 0.001));
 }
 
-TEST_CASE ("An arrow key on Comp while Comp Follow is off follows: Comp nearest the stored Threshold, then the step from there, as one undo step")
-{
-    host::EditorHost host;
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Opto));
-    host.edit (parameters::compFollowId, 0.0f);
-    host.edit (parameters::thresholdId, -32.4f);
-    const auto before = allValues (host);
-    auto& history = host.processor.session().editHistory();
-    const int steps = history.undoSteps();
-
-    host::GestureRecorder recorder;
-    host.processor.addListener (&recorder);
-    auto& comp = host.knob ("Comp");
-    comp.grabKeyboardFocus();
-    REQUIRE (comp.hasKeyboardFocus (false));
-    CHECK (host.press (juce::KeyPress (juce::KeyPress::upKey)));
-    host.processor.removeListener (&recorder);
-
-    CHECK (host.value (parameters::compFollowId) == 1.0f);
-    // One step up from Opto's 80% at -32.4 dB (CompParameterTest's), not from the 50% before the key.
-    CHECK (host.value (parameters::compId) > 80.0f);
-    CHECK (host.value (parameters::compId) < 82.0f);
-    CHECK (history.undoSteps() == steps + 1);
-    REQUIRE_FALSE (recorder.changes.empty());
-    for (const auto& [index, inGesture] : recorder.changes)
-    {
-        CAPTURE (index);
-        CHECK (inGesture);
-    }
-    history.undo();
-    CHECK (allValues (host) == before);
-}
-
-TEST_CASE ("A screen reader's set of Comp while Comp Follow is off follows: Comp nearest the stored Threshold, then the value set, as one undo step")
-{
-    host::EditorHost host;
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Opto));
-    host.edit (parameters::compFollowId, 0.0f);
-    host.edit (parameters::thresholdId, -32.4f);
-    const auto before = allValues (host);
-    auto& history = host.processor.session().editHistory();
-    const int steps = history.undoSteps();
-
-    host::GestureRecorder recorder;
-    host.processor.addListener (&recorder);
-    auto* handler = host.knob ("Comp").getAccessibilityHandler();
-    REQUIRE (handler != nullptr);
-    REQUIRE (handler->getValueInterface() != nullptr);
-    handler->getValueInterface()->setValueAsString ("60 %");
-    host.processor.removeListener (&recorder);
-
-    CHECK (host.value (parameters::compFollowId) == 1.0f);
-    CHECK_THAT (host.value (parameters::compId), WithinAbs (60.0f, 1.0e-4));
-    CHECK (history.undoSteps() == steps + 1);
-    REQUIRE_FALSE (recorder.changes.empty());
-    for (const auto& [index, inGesture] : recorder.changes)
-    {
-        CAPTURE (index);
-        CHECK (inGesture);
-    }
-    history.undo();
-    CHECK (allValues (host) == before);
-}
-
-TEST_CASE ("The Comp Follow toggle turns it on through followComp() and off through stopFollowingComp(), one undo step each")
+TEST_CASE ("The Comp Mode selector turns it on through followComp() and off through stopFollowingComp(), one undo step each")
 {
     host::EditorHost host;
     REQUIRE (host.processor.chooseStyle (comp1::Style::Opto));
     host.edit (parameters::compFollowId, 0.0f);
     host.edit (parameters::thresholdId, -32.4f);
     host.edit (parameters::autoGainId, 0.0f);
-    auto& toggle = host.compFollowPill();
-    REQUIRE (host.settleUntil ([&] { return ! toggle.getToggleState(); }));
+    auto& toggle = host.mode();
+    REQUIRE (host.settleUntil ([&] { return toggle.getButtonText() == "Threshold"; }));
     auto& history = host.processor.session().editHistory();
     const int steps = history.undoSteps();
 
     const bool byKeys = GENERATE (false, true);
     CAPTURE (byKeys);
     const auto press = [&] {
+        const bool manual = toggle.getButtonText() == "Threshold";
         if (byKeys)
-        {
-            toggle.grabKeyboardFocus();
-            CHECK (host.press (juce::KeyPress (juce::KeyPress::spaceKey)));
-        }
+            REQUIRE (toggle.keyPressed (juce::KeyPress (manual ? juce::KeyPress::downKey : juce::KeyPress::upKey)));
         else
-            host::EditorHost::click (toggle);
+            toggle.pick (manual ? 1 : 0);
     };
 
     // On: Comp moved to the stored Threshold's place on the Comp Curve.
@@ -313,7 +236,7 @@ TEST_CASE ("The Comp Follow toggle turns it on through followComp() and off thro
     CHECK (host.value (parameters::compFollowId) == 1.0f);
     CHECK_THAT (host.value (parameters::compId), WithinAbs (80.0f, 0.05));
     CHECK (history.undoSteps() == steps + 1);
-    REQUIRE (host.settleUntil ([&] { return toggle.getToggleState(); }));
+    REQUIRE (host.settleUntil ([&] { return toggle.getButtonText() == "Follow"; }));
 
     // Off: the followed values written, so the sound doesn't change, and Auto Gain left off.
     host.edit (parameters::compId, 60.0f);
@@ -324,7 +247,7 @@ TEST_CASE ("The Comp Follow toggle turns it on through followComp() and off thro
     CHECK (host.value (parameters::thresholdId) == asStored (host, parameters::thresholdId, followedThreshold));
     CHECK (host.value (parameters::autoGainId) == 0.0f);
     CHECK (history.undoSteps() == stepsOn + 1);
-    REQUIRE (host.settleUntil ([&] { return ! toggle.getToggleState(); }));
+    REQUIRE (host.settleUntil ([&] { return toggle.getButtonText() == "Threshold"; }));
 }
 
 TEST_CASE ("Unfollowing from the editor doesn't change the output: the Gain Reduction across the grab is following's")

@@ -116,8 +116,9 @@ juce::String helpOf (const juce::String& id)
         { gateReleaseId, "How fast the Gate closes; longer lets tails ring." },
         { gateHoldId, "How long the Gate stays open before it starts closing." },
         { gatePositionId, "Whether the Gate comes before (Pre) or after (Post) the compressor." },
-        { compId, "Drag up for more compression. Comp engages Follow and changes Threshold and Ratio together." },
-        { compFollowId, "While lit, Comp sets Threshold and Ratio for you; touching either turns it off." },
+        { compId, "In Threshold, drag down for more compression. In Follow, drag up to increase the style amount." },
+        { autoThresholdId, "Track the detector level continuously. Turn off to keep the current threshold." },
+        { compFollowId, "Follow links Threshold and Ratio. Edit either separately to keep the other setting." },
         { thresholdId, "The level where it starts to squeeze; drag down to compress more of the signal." },
         { ratioId, juce::String::fromUTF8 ("How hard it squeezes above Threshold; higher is firmer, \xe2\x88\x9e:1 limits.") },
         { kneeId, "Increase the knee for a gentler transition around the threshold." },
@@ -241,6 +242,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         // stays separate from it.
         Bool { globalBypassId, "Global Bypass", defaults.globalBypass },
     });
+    // Append with a new AU version hint so existing automation indices stay stable.
+    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { autoThresholdId, 2 },
+                                                           "Auto Threshold", defaults.autoThreshold));
     return layout;
 }
 
@@ -255,6 +259,7 @@ SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters)
       gatePosition (parameters.getRawParameterValue (gatePositionId)),
       comp (parameters.getRawParameterValue (compId)),
       compFollow (parameters.getRawParameterValue (compFollowId)),
+      autoThreshold (parameters.getRawParameterValue (autoThresholdId)),
       threshold (parameters.getRawParameterValue (thresholdId)),
       ratio (parameters.getRawParameterValue (ratioId)),
       knee (parameters.getRawParameterValue (kneeId)),
@@ -329,6 +334,7 @@ Settings SettingsReader::read() const
              .character = characterOf (chosen),
              .comp = plain (comp),
              .compFollow = on (compFollow),
+             .autoThreshold = on (autoThreshold),
              .compCurve = compCurveOf (chosen),
              .thresholdDb = plain (threshold),
              .ratio = plain (ratio),

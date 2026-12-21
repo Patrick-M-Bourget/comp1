@@ -22,11 +22,24 @@ using Place = ControlSection::Place;
 
 } // namespace
 
-ControlSection::KnobControl& addCompKnob (ControlSection& section, PluginProcessor& processor, std::optional<CompFollowAttachment>& attachment, Place place, float diameter)
+void bindCompWheel (staple::Knob& dial, PluginProcessor& processor, std::optional<CompFollowAttachment>& compAttachment, bool& followingShown)
 {
-    auto& comp = section.addKnob (parameters::compId, diameter, "Comp", place, false);
-    attachment.emplace (comp.knob, comp.parameter, processor.session().editHistory(), [&processor] { processor.followComp(); });
-    return comp;
+    const bool macro = parameters::parameterOf (processor.parameterState(), parameters::compFollowId).getValue() >= 0.5f;
+    if (compAttachment && (macro == followingShown || compAttachment->isEditing())) return;
+    compAttachment.reset();
+    followingShown = macro;
+    auto& target = parameters::parameterOf (processor.parameterState(), macro ? parameters::compId : parameters::thresholdId);
+    controls::showRangeOf (dial, target);
+    dial.valueFromTextFunction = [&target] (const juce::String& text) { return controls::valueFromText (target, text); };
+    staple::setHelp (dial, macro ? "Adjust threshold and ratio together for this style."
+                                 : "Lower the threshold for more compression. Adjusting it leaves Auto.", "Comp");
+    compAttachment.emplace (dial, target, processor.session().editHistory(), [&processor, macro] {
+        if (! macro) processor.stopFollowingComp();
+    }, [&processor, macro]() -> std::optional<double> {
+        if (! macro && processor.autoThresholdOn()) return processor.effectiveThresholdDb();
+        return std::nullopt;
+    });
+    dial.repaint();
 }
 
 SaturationSection::SaturationSection (PluginProcessor& p) : ControlSection ("Saturation", p),

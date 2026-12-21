@@ -26,7 +26,6 @@ juce_add_plugin(comp1
 target_sources(comp1 PRIVATE
     CompactView.cpp
     CompFollowAttachment.cpp
-    CompressorPanel.cpp
     Controls.cpp
     DetectionHandles.cpp
     Display.cpp

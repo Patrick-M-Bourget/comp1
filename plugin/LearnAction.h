@@ -1,6 +1,7 @@
 #pragma once
 
 #include "LevelHistory.h"
+#include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
@@ -15,17 +16,33 @@ namespace comp1
 // shows progress, leaving its actual value and attachment alone.
 struct LearnAction
 {
-    LearnAction (staple::Knob& dial, LevelHistory& levels) : knob (dial), history (levels)
+    LearnAction (staple::Knob& dial, LevelHistory& levels, PluginProcessor& p) : knob (dial), history (levels), processor (p)
     {
+        automatic.setTitle ("Auto Threshold");
+        automatic.setIconSize (13.0f);
+        automatic.setLitColour (staple::tokens::colour::curveMain);
+        automatic.setClickingTogglesState (true);
+        staple::setHelp (automatic, "Track the detector continuously. Switch off to keep the current threshold. Follow links threshold and ratio.", "Auto Threshold");
+        automatic.onClick = [this] {
+            if (history.learning()) history.toggleLearn();
+            processor.setAutoThreshold (automatic.getToggleState());
+            refresh();
+        };
         button.setTitle ("Learn Threshold");
-        button.setIconSize (13.0f);
+        button.setIconSize (15.0f);
         button.setLitColour (staple::tokens::colour::curveMain);
         button.onClick = [this] {
             history.toggleLearn();
             refresh();
         };
-        knob.paintFaceContent = [&dial, &levels, normal = std::move (dial.paintFaceContent)]
+        knob.spokenValue = [&p, normal = std::move (dial.spokenValue)] (double value) {
+            return p.autoThresholdOn() ? "Auto " + plugkit::ui::valueText::signedDb (p.effectiveThresholdDb()) : normal (value);
+        };
+        knob.paintFaceContent = [&dial, &levels, &p, normal = std::move (dial.paintFaceContent)]
             (juce::Graphics& g, juce::Rectangle<float> face, juce::Colour ink) {
+                if (! levels.learning() && p.autoThresholdOn())
+                    return staple::paintWheelReadout (g, face.getCentre(), dial.getDiameter(), ink,
+                                                       plugkit::ui::valueText::signedDb (p.effectiveThresholdDb()), "Auto");
                 if (! levels.learning())
                     return normal (g, face, ink);
                 const auto percent = juce::String (juce::roundToInt (levels.learnProgress() * 100.0)) + "%";
@@ -36,10 +53,18 @@ struct LearnAction
 
     void refresh()
     {
+        const bool tracking = processor.autoThresholdOn();
+        automatic.setToggleState (tracking, juce::dontSendNotification);
+        const int tenth = tracking ? juce::roundToInt (processor.effectiveThresholdDb() * 10.0) : 1;
+        if (tenth != shownThreshold)
+        {
+            shownThreshold = tenth;
+            knob.repaint();
+        }
         const bool active = history.learning();
         if (active != button.getToggleState())
         {
-            button.setIcon (active ? staple::Icon::close : staple::Icon::search);
+            button.setIcon (active ? staple::Icon::close : staple::Icon::learn);
             button.setToggleState (active, juce::dontSendNotification);
         }
         const int progress = active ? juce::roundToInt (history.learnProgress() * 100.0) : -1;
@@ -63,11 +88,14 @@ struct LearnAction
         }
     }
 
-    staple::IconButton button { "Learn Threshold", staple::Icon::search };
+    staple::IconButton automatic { "Auto Threshold", staple::Icon::automatic };
+    staple::IconButton button { "Learn Threshold", staple::Icon::learn };
 
 private:
     staple::Knob& knob;
     LevelHistory& history;
+    PluginProcessor& processor;
+    int shownThreshold = 1;
     int shown = -1;
     juce::String previous;
 };

@@ -51,6 +51,7 @@ public:
 
     // What a view shows, laid out under the switch, visible while its view is chosen.
     juce::Component& tabContent (DisplayTab tab);
+    std::function<void()> onTabChanged;
     DisplayTab shownTab() const { return shown; }
     // The view switch, a segment a view, left to right in displayTabs' order.
     staple::SegmentedSwitch& viewSwitch() { return views; }
