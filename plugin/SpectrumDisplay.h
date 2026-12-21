@@ -83,6 +83,7 @@ private:
 
     // Both taps' samples, into their spectra.
     void readTaps();
+    void updateBandControls();
 
     PluginProcessor& processor;
     double sampleRate; // the spectra's

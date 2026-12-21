@@ -78,6 +78,10 @@ TEST_CASE ("The detector only shows settings for the selected band, follows auto
     host.settleAnimations();
     using Band = comp1::DetectionHandles::Band;
     const auto band = GENERATE (Band::highPass, Band::freeBand, Band::lowPass);
+    const auto& powerId = band == Band::highPass ? comp1::parameters::detectionHighPassOnId
+                        : band == Band::lowPass ? comp1::parameters::detectionLowPassOnId : comp1::parameters::detectionBandOnId;
+    host.edit (powerId, 0.0f);
+    host.settle();
     spectrum.selectBand (band);
     auto& audition = spectrum.detectionAudition();
     REQUIRE (audition.isShowing());
@@ -122,12 +126,28 @@ TEST_CASE ("The detector only shows settings for the selected band, follows auto
                 CHECK_FALSE (field->isVisible());
                 auto& param = comp1::parameters::parameterOf (host.processor.parameterState(), id);
                 CHECK (std::abs (param.convertFrom0to1 (param.getValue()) - 1250.0f) < 0.1f);
+
+                // A host power change cancels pending text and protects the saved value.
+                host::EditorHost::click (*readout);
+                REQUIRE (field->isVisible());
+                field->setText ("900", false);
+                host.edit (powerId, 0.0f);
+                REQUIRE (host.settleUntil ([&] { return ! field->isVisible() && ! readout->isEnabled(); }));
+                readout->keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+                juce::MouseWheelDetails wheel {};
+                wheel.deltaY = 0.25f;
+                readout->mouseWheelMove (harness::mouseEvent (*readout, {}), wheel);
+                CHECK (std::abs (param.convertFrom0to1 (param.getValue()) - 1250.0f) < 0.1f);
             }
         }
         else if (auto* power = dynamic_cast<staple::IconButton*> (child))
         {
             ++switches;
             const bool on = power->getToggleState();
+            REQUIRE_FALSE (on);
+            for (auto* item : spectrum.getChildren())
+                if (item->isShowing() && (dynamic_cast<plugkit::ui::FooterReadout*> (item) || dynamic_cast<staple::ChoiceChip*> (item)))
+                    CHECK_FALSE (item->isEnabled());
             host::EditorHost::click (*power);
             CHECK (power->getToggleState() != on);
         }
