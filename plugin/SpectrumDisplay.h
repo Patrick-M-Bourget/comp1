@@ -8,6 +8,10 @@
 #include "plugkit/ui/AnalyzerSettings.h"
 #include "plugkit/ui/AnalyzerSpectrum.h"
 #include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/DetectorActions.h"
+#include "plugkit/ui/FooterReadout.h"
+#include "plugkit/ui/staple/controls/SegmentedSwitch.h"
+#include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/display/DisplayGeometry.h"
 #include "plugkit/ui/display/GridLayer.h"
 
@@ -38,12 +42,17 @@ namespace comp1
 // The taps are skipped as the display opens, and drained every tick even while it is hidden, so the reader never falls
 // behind; they are analysed and repainted only while the display shows and samples arrive, so with no audio it holds
 // still and asks for no repaint, except while the Global Bypass fade moves. A screen reader finds it as a group titled
-// "Spectrum", with no Tab stop. Over it lie the Detection EQ's handles (DetectionHandles), the only part that takes the
-// mouse. Named "Spectrum", as its tab.
+// "Spectrum", with no Tab stop. Over it lie the Detection EQ's handles (DetectionHandles), and controls for the selected band. Named "Spectrum", as its tab.
 class SpectrumDisplay final : public juce::Component, private plugkit::ui::EditorTick::Client
 {
 public:
     explicit SpectrumDisplay (PluginProcessor& processor);
+
+    ~SpectrumDisplay() override;
+    void selectBand (DetectionHandles::Band band);
+    staple::IconButton& detectionAudition() { return audition; }
+    void letGoOfDetectionAudition();
+    void visibilityChanged() override;
 
     const plugkit::ui::AnalyzerSpectrum& inputSpectrum() const { return input; }
     const plugkit::ui::AnalyzerSpectrum& outputSpectrum() const { return output; }
@@ -87,6 +96,14 @@ private:
     // The Gain Reduction's area, filled from its gradient drawn once.
     CachedGradientFill reductionFill;
     DetectionHandles handles;
+    staple::SegmentedSwitch bands;
+    staple::ChoiceChip shape;
+    staple::IconButton audition { "Detection Audition", staple::Icon::headphones };
+    std::array<std::unique_ptr<staple::IconButton>, 3> powers;
+    std::array<std::unique_ptr<juce::ButtonParameterAttachment>, 3> buttons;
+    std::array<std::unique_ptr<plugkit::ui::FooterReadout>, 7> readings;
+    std::array<std::unique_ptr<juce::SliderParameterAttachment>, 7> sliders;
+    juce::TextEditor field;
 };
 
 } // namespace comp1

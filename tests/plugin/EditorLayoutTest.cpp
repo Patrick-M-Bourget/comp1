@@ -4,7 +4,7 @@
 #include "plugkit/ui/OutputMeter.h"
 #include "plugkit/ui/UiScaleMenu.h"
 #include "plugkit/ui/staple/Tokens.h"
-#include "plugkit/ui/staple/controls/ControlSlab.h"
+#include "plugkit/ui/staple/controls/ControlStrip.h"
 #include "plugkit/ui/staple/controls/MainPanelRow.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -59,15 +59,15 @@ Areas areasOf (juce::AudioProcessorEditor& editor)
 void showDetection (host::EditorHost& host, bool detectionOpen)
 {
     auto& editor = host.expandedView();
-    host.processor.setDetectionOpen (detectionOpen);
-    REQUIRE (host.settleUntil ([&] { return editor.detectionSection().isOpen() == detectionOpen; }));
+    host.processor.setDisplayTab (detectionOpen ? comp1::DisplayTab::spectrum : comp1::DisplayTab::level);
+    REQUIRE (host.settleUntil ([&] { return editor.display().spectrumDisplay().isShowing() == detectionOpen; }));
     host.settleAnimations();
 }
 
 
-staple::ControlSlab& slabOf (juce::Component& sections)
+staple::ControlStrip& slabOf (juce::Component& sections)
 {
-    auto* slab = harness::findChild<staple::ControlSlab> (sections);
+    auto* slab = harness::findChild<staple::ControlStrip> (sections);
     REQUIRE (slab != nullptr);
     return *slab;
 }
@@ -76,38 +76,39 @@ staple::ControlSlab& slabOf (juce::Component& sections)
 
 } // namespace
 
-TEST_CASE ("Detection opens directly above a fixed compressor and gate row, with room for the graph and both meters")
+TEST_CASE ("Detector edits stay in Spectrum without moving the controls or resizing the editor")
 {
     host::EditorHost host;
-    REQUIRE (host.editor->getWidth() == 1400);
-    REQUIRE (host.editor->getHeight() == 860);
+    REQUIRE (host.editor->getWidth() == 1100);
+    REQUIRE (host.editor->getHeight() == 700);
     const auto areas = areasOf (*host.editor);
-    CHECK (areas.header == juce::Rectangle<int> (14, 14, 1372, 52));
-    CHECK (areas.footer == juce::Rectangle<int> (14, 776, 1372, 44));
+    CHECK (areas.header == juce::Rectangle<int> (14, 14, 1072, 52));
+    CHECK (areas.footer == juce::Rectangle<int> (14, host.editor->getHeight() - 84, 1072, 44));
     auto& editor = host.expandedView();
     auto& main = editor.mainPanel();
     const auto position = [&] (juce::Component& c) { return host.editor->getLocalArea (&c, c.getLocalBounds()); };
-    auto& gate = host.showing<staple::Knob> ("Gate Threshold");
+    auto& gate = editor.gateTab();
     const auto before = position (main);
     const auto gateBefore = position (gate);
+    CHECK_FALSE (gate.isOpen());
     for (bool open : { true, false })
     {
         showDetection (host, open);
         const auto now = areasOf (*host.editor);
         CHECK (now.sections.getWidth() == areas.sections.getWidth());
-        CHECK (std::abs (now.sections.getCentreX() - now.display.getCentreX()) <= 1);
+        CHECK (std::abs (now.sections.getCentreX() - now.footer.getCentreX()) <= 1);
         CHECK (now.sections.getBottom() == areas.sections.getBottom());
-        CHECK ((now.sections.getHeight() > areas.sections.getHeight()) == open);
-        CHECK (now.display.getBottom() == now.sections.getY() + staple::ControlSlab::bell);
+        CHECK (now.sections == areas.sections);
+        CHECK (now.display.getBottom() == now.sections.getY() + staple::ControlStrip::bulgeHeightFor (144));
         CHECK (now.display.getHeight() >= comp1::PluginEditor::minimumDisplayHeight);
         CHECK (now.outputMeter.getBottom() + comp1::MeterLabel::lineHeight + 12 == now.sections.getY());
         CHECK (position (main) == before);
-        CHECK (position (gate) == gateBefore);
-        CHECK (host.editor->getHeight() == 860);
+        CHECK (position (gate).getX() == gateBefore.getX());
+        CHECK (host.editor->getHeight() == 700);
     }
 }
 
-TEST_CASE ("At every UI Scale and at the minimum, default and maximum sizes, Detection shut or open, nothing overlaps but the floating slab over the display, and only the display and meters grow")
+TEST_CASE ("At every UI Scale and at the minimum, default and maximum sizes, Level or Spectrum selected, nothing overlaps but the floating slab over the display, and only the display and meters grow")
 {
     host::EditorHost host;
     auto* menu = harness::findChild<plugkit::ui::UiScaleMenu> (*host.editor);
@@ -118,7 +119,7 @@ TEST_CASE ("At every UI Scale and at the minimum, default and maximum sizes, Det
     CAPTURE (detectorOpen);
     showDetection (host, detectorOpen);
     const juce::Point<int> minimum { window.minimum.x, window.minimum.y + host.expandedView().extraMinimumHeight() };
-    CHECK ((host.expandedView().extraMinimumHeight() > 0) == detectorOpen);
+    CHECK (host.expandedView().extraMinimumHeight() == 0);
     const int percent = GENERATE (75, 100, 125, 150, 200);
     CAPTURE (percent);
     menu->pick (percent);
@@ -134,7 +135,7 @@ TEST_CASE ("At every UI Scale and at the minimum, default and maximum sizes, Det
     const juce::Rectangle<int> inside { 14, 14, size.x - 28, size.y - 28 };
 
     const std::vector<juce::Rectangle<int>> rows { areas.header, areas.display, areas.gainReduction, areas.outputMeter, areas.footer };
-    CHECK (areas.display.getBottom() == areas.sections.getY() + slabOf (named (*host.editor, "Sections")).bellHeight());
+    CHECK (areas.display.getBottom() == areas.sections.getY() + slabOf (named (*host.editor, "Sections")).bulgeHeight());
     for (const auto& other : { areas.header, areas.footer })
         CHECK_FALSE (areas.sections.intersects (other));
     for (size_t i = 0; i < rows.size(); ++i)
@@ -148,22 +149,23 @@ TEST_CASE ("At every UI Scale and at the minimum, default and maximum sizes, Det
     CHECK_FALSE (areas.sections.intersects (areas.gainReduction));
     CHECK_FALSE (areas.sections.intersects (areas.outputMeter));
     CHECK (areas.display.contains (areas.levelTab));
-    CHECK (areas.spectrumTab == areas.levelTab);
+    CHECK (areas.spectrumTab == areas.levelTab.withTrimmedBottom (slabOf (named (*host.editor, "Sections")).bulgeHeight()));
     CHECK (areas.curveTab == areas.levelTab);
-    // Even at the minimum with Detection open, the graph keeps room to read.
+    // Even at the minimum with Spectrum selected, the graph keeps room to read.
     CHECK (areas.display.getHeight() >= comp1::PluginEditor::minimumDisplayHeight);
 
     // The graph and meters take up spare space. Controls stay grouped.
     const int wider = size.x - minimum.x, taller = size.y - minimum.y;
     CHECK (areas.display.getWidth() == smallest.display.getWidth() + wider);
     CHECK (areas.display.getHeight() == smallest.display.getHeight() + taller);
-    CHECK (areas.sections.getWidth() == smallest.sections.getWidth());
+    CHECK (areas.sections.getWidth() == smallest.sections.getWidth() + wider);
     CHECK (areas.sections.getHeight() == smallest.sections.getHeight());
     CHECK (areas.outputMeter.getWidth() == smallest.outputMeter.getWidth());
     CHECK (areas.gainReduction.getWidth() == smallest.gainReduction.getWidth());
     CHECK (areas.gainReduction.getHeight() == smallest.gainReduction.getHeight() + taller);
-    CHECK (areas.outputMeter.getHeight() == areas.gainReduction.getHeight());
-    CHECK (areas.gainReduction.getY() == areas.display.getY());
+    const auto rail = host.expandedView().gainReductionMeter().barArea().translated (0, static_cast<float> (areas.gainReduction.getY()));
+    CHECK (rail.getY() == areas.outputMeter.getY() + plugkit::ui::OutputMeter::paddingTop);
+    CHECK (rail.getBottom() == areas.outputMeter.getBottom() - plugkit::ui::OutputMeter::paddingBottom);
     CHECK (areas.header.getHeight() == smallest.header.getHeight());
     CHECK (areas.footer.getHeight() == smallest.footer.getHeight());
 }
@@ -180,8 +182,7 @@ TEST_CASE ("The full panel fits at minimum and default widths with either drawer
     host.editor->setSize (size.x * percent / 100, size.y * percent / 100);
     auto& main = host.expandedView().mainPanel();
     auto& sections = named (*host.editor, "Sections");
-    auto& gate = named (sections, "Gate");
-    auto& detector = host.expandedView().detectionSection();
+    auto& gate = host.expandedView().gateTab();
     for (bool open : { false, true })
     {
         showDetection (host, open);
@@ -189,25 +190,29 @@ TEST_CASE ("The full panel fits at minimum and default widths with either drawer
         {
             CAPTURE (open, drawer, percent, size.x);
             main.showCompressorPanel (drawer, false);
-            auto inside = staple::ControlSlab::contentArea (sections.getLocalBounds());
-            for (auto* c : std::initializer_list<juce::Component*> { &main, &gate, &detector })
+            auto inside = sections.getLocalBounds();
+            for (auto* c : std::initializer_list<juce::Component*> { &main, &gate })
                 CHECK (inside.contains (c->getBounds()));
-            CHECK_FALSE (gate.getBounds().intersects (main.getBounds()));
-            CHECK_FALSE (detector.getBounds().intersects (gate.getBounds()));
-            CHECK_FALSE (detector.getBounds().intersects (main.getBounds()));
+            auto& attack = main.attackControl().knob();
+            const auto attackFace = sections.getLocalArea (&attack, attack.getLocalBounds());
+            CHECK (gate.getBounds().getCentreX() == attackFace.getCentreX());
+            CHECK (gate.getBottom() <= attackFace.getY());
+            CHECK (main.getY() < slabOf (sections).bulgeHeight());
             const auto y = main.getY() + main.heroRow().faceCentreY();
             int right = 0;
-            for (const auto* name : { "Comp", "Attack", "Release", "Range", "Drive", "Gate Threshold", "Gate Attack", "Gate Hold", "Gate Release" })
+            for (const auto* name : { "Attack", "Release", "Comp", "Range", "Drive" })
             {
                 CAPTURE (name);
                 auto& k = host.showing<staple::Knob> (name);
-                if (juce::String (name).startsWith ("Gate "))
+                if (juce::String (name) == "Comp")
                 {
                     CHECK (k.paintFaceContent != nullptr);
-                    CHECK_FALSE (k.getGlyph().has_value());
+                    CHECK (juce::approximatelyEqual (k.getDiameter(), 144.0f));
+                    CHECK (std::abs (sections.getLocalArea (&k, k.getLocalBounds()).getCentreX() - inside.getCentreX()) <= 1);
                 }
                 const auto face = sections.getLocalArea (&k, k.getLocalBounds()).getCentre();
-                CHECK (face.y == y);
+                const int sideY = main.getBottom() - staple::HeroControl::titleHeight - staple::mainPanel::wheelSideCentreToLabel;
+                CHECK (face.y == (juce::String (name) == "Comp" ? y : sideY));
                 CHECK (face.x > right);
                 right = face.x;
                 CHECK (inside.contains (face));
@@ -215,13 +220,17 @@ TEST_CASE ("The full panel fits at minimum and default widths with either drawer
                 REQUIRE (label != nullptr);
                 CHECK (sections.getLocalArea (label, label->getLocalBounds()).getY() == main.getBottom() - staple::HeroControl::titleHeight);
             }
-            auto& power = host.showing<juce::Button> ("Gate");
-            CHECK (sections.getComponentAt (sections.getLocalArea (&power, power.getLocalBounds()).getCentre()) == &power);
+            const auto original = main.getBounds();
+            gate.setOpen (true);
+            REQUIRE (gate.isOpen());
+            CHECK (host.showing<staple::ThresholdFader> ("Gate Threshold").isShowing());
+            CHECK (main.getBounds() == original);
+            gate.setOpen (false);
         }
     }
 }
 
-TEST_CASE ("Each meter is labelled under its bar, COMP and OUT, the labels overlapping nothing and the bars giving up only the label's line, at 100% and 200% and the minimum and default sizes")
+TEST_CASE ("Each meter is labelled under its bar, GR and OUT, the labels overlapping nothing and the rails aligned, at 100% and 200% and the minimum and default sizes")
 {
     host::EditorHost host;
     auto* menu = harness::findChild<plugkit::ui::UiScaleMenu> (*host.editor);
@@ -236,7 +245,7 @@ TEST_CASE ("Each meter is labelled under its bar, COMP and OUT, the labels overl
 
     const auto areas = areasOf (*host.editor);
     auto& content = *harness::findChild<plugkit::ui::HeaderBar> (*host.editor)->getParentComponent();
-    const std::vector<std::pair<juce::String, juce::Rectangle<int>>> meters { { "COMP", areas.gainReduction }, { "OUT", areas.outputMeter } };
+    const std::vector<std::pair<juce::String, juce::Rectangle<int>>> meters { { "GR", areas.gainReduction }, { "OUT", areas.outputMeter } };
     std::vector<juce::Rectangle<int>> placed { areas.header, areas.display, areas.sections, areas.footer, areas.gainReduction, areas.outputMeter };
     for (const auto& [text, meter] : meters)
     {
@@ -245,9 +254,10 @@ TEST_CASE ("Each meter is labelled under its bar, COMP and OUT, the labels overl
         REQUIRE (label != nullptr);
         const auto area = content.getLocalArea (label->getParentComponent(), label->getBounds());
         // Its line, straight under its meter and centred on it, its text whole.
-        CHECK (area.getY() == meter.getBottom());
+        CHECK (area.getY() == areas.outputMeter.getBottom());
         CHECK (area.getHeight() == comp1::MeterLabel::lineHeight);
-        CHECK (area.getCentreX() == meter.getCentreX());
+        const auto rail = host.expandedView().gainReductionMeter().barArea();
+        CHECK (area.getCentreX() == (text == "GR" ? meter.getX() + juce::roundToInt (rail.getCentreX()) : meter.getCentreX()));
         CHECK (area.getWidth() <= meter.getWidth());
         CHECK (area.getWidth() >= label->textWidth());
         // Clear of every other area and label.
@@ -255,8 +265,8 @@ TEST_CASE ("Each meter is labelled under its bar, COMP and OUT, the labels overl
             CHECK_FALSE (other.intersects (area));
         placed.push_back (area);
         // A gap separates the label from the crown of the slab.
-        CHECK (meter.getY() == areas.display.getY());
-        CHECK (meter.getBottom() + comp1::MeterLabel::lineHeight + 12 == areas.sections.getY());
+        CHECK (meter.getY() >= areas.display.getY());
+        CHECK (area.getBottom() + 12 == areas.sections.getY());
     }
     // Only these two: no Gate or Limiter meter, which the display's Gate line and LIMIT light show instead.
     CHECK (harness::findChild<comp1::MeterLabel> (*host.editor, [] (comp1::MeterLabel& l) { return (l.getName() == "GATE" || l.getName() == "LIM") && l.isShowing(); }) == nullptr);
@@ -282,8 +292,8 @@ TEST_CASE ("At the Expanded View's minimum and default widths, in Zero Latency a
     auto& stereo = host.stereoReadout();
     auto& saturation = host.saturationReadout();
     REQUIRE (host.settleUntil ([&] { return stereo.getButtonText() == "Stereo 100%" && saturation.getButtonText() == "SAT +24 dB"; }));
-    // The minimum is 960 px for the Compact View (the suite's Compact size, limiter1's), 1356 px for the Expanded View.
-    CHECK (window.minimum.x == (compact ? 960 : 1356));
+    // The minimum is 960 px for the Compact View (the suite's Compact size, limiter1's), 1060 px for the Expanded View.
+    CHECK (window.minimum.x == (compact ? 960 : 1060));
 
     // Beside plugkit's Full | Compact switch, there is room for every readout's whole text.
     CHECK_FALSE (stereo.isShrunk());

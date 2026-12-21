@@ -156,7 +156,7 @@ TEST_CASE ("Snapshots: the Transfer Curve inset with a hard and a wide Knee (wit
     harness::writeSnapshot (inset, "inset-transfer-curve-wide-knee", {}, 2.0f);
 }
 
-TEST_CASE ("Expanded View snapshots: the Gain Reduction meter reading with the LIMIT light lit, then the state light reading Gating", "[.screens]")
+TEST_CASE ("Expanded View snapshots: the Gain Reduction meter reading with the LIMIT light lit, then the Gate acting on quiet input", "[.screens]")
 {
     host::Playing host;
     // A loud passage the compressor takes 18 dB off (-30 dB at 4:1, a hard knee), which Output Gain then takes 12 dB
@@ -173,9 +173,8 @@ TEST_CASE ("Expanded View snapshots: the Gain Reduction meter reading with the L
     host.edit (comp1::parameters::gateRangeId, 20.0f);
     host.edit (comp1::parameters::gateReleaseId, 20.0f);
     REQUIRE (host.keepPlayingUntil (host::steady (-6.0), [&] { return host.meter().shownDb() > 6.0 && host.display().isLimitLit(); }));
-    CHECK (host.display().stateText() == "Compressing");
     harness::writeSnapshot (*host.editor, "expanded-gain-reduction-meters", {}, 1.0f);
-    REQUIRE (host.keepPlayingUntil (host::steady (-60.0), [&] { return host.display().stateText() == "Gating"; }));
+    host.playFor (0.6, host::steady (-60.0));
     harness::writeSnapshot (*host.editor, "expanded-gating", {}, 1.0f);
 }
 
@@ -458,9 +457,9 @@ TEST_CASE ("Layout snapshots: the Expanded View at its default and minimum sizes
     const auto& window = comp1::PluginProcessor::expandedWindow;
     const auto showDetection = [&host] (bool detectionOpen) {
 
-        host.processor.setDetectionOpen (detectionOpen);
+        host.processor.setDisplayTab (detectionOpen ? comp1::DisplayTab::spectrum : comp1::DisplayTab::level);
         REQUIRE (host.settleUntil ([&] {
-            return host.expandedView().detectionSection().isOpen() == detectionOpen;
+            return host.expandedView().display().spectrumDisplay().isShowing() == detectionOpen;
         }));
     };
     for (const auto& [size, name] : { std::pair { window.defaultSize, "default" }, std::pair { window.minimum, "minimum" } })

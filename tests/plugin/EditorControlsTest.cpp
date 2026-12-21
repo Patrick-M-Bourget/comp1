@@ -40,12 +40,12 @@ bool isControl (juce::Component& c)
 std::vector<juce::Component*> controlsTitled (host::EditorHost& host, const juce::String& title)
 {
     return host.findAll<juce::Component> ([&title] (juce::Component& c) {
-        return isControl (c) && c.isShowing() && c.getTitle() == title && dynamic_cast<plugkit::ui::FooterReadout*> (&c) == nullptr;
+        return isControl (c) && c.isShowing() && c.getTitle() == title && (title.startsWith ("Detection ") || dynamic_cast<plugkit::ui::FooterReadout*> (&c) == nullptr);
     });
 }
 
 // The controls titled title outside the Compressor's panel. The panel's Detection Source switch is the one second
-// control in the editor: it sits beside Threshold as eq1's dynamics panel has it, as well as the Detection section's
+// control in the editor: it sits beside Threshold as eq1's dynamics panel has it, as well as the footer's
 // choice.
 std::vector<juce::Component*> controlsOutsidePanel (host::EditorHost& host, const juce::String& title)
 {
@@ -59,21 +59,42 @@ std::vector<juce::Component*> controlsOutsidePanel (host::EditorHost& host, cons
 void openDetection (host::EditorHost& host)
 {
 
-    host.processor.setDetectionOpen (true);
-    REQUIRE (host.settleUntil ([&] { return host.expandedView().detectionSection().isOpen(); }));
+    host.processor.setDisplayTab (comp1::DisplayTab::spectrum);
+    REQUIRE (host.settleUntil ([&] { return host.expandedView().display().spectrumDisplay().isShowing(); }));
     host.settleAnimations();
+}
+
+using Band = comp1::DetectionHandles::Band;
+
+void selectFor (host::EditorHost& host, const juce::String& name)
+{
+    if (name.startsWith ("Detection "))
+        host.expandedView().display().spectrumDisplay().selectBand (
+            name.startsWith ("Detection Free") ? Band::freeBand : name.startsWith ("Detection Low") ? Band::lowPass : Band::highPass);
+}
+
+void openGate (host::EditorHost& host)
+{
+    auto& tab = host.expandedView().gateTab();
+    REQUIRE (tab.isShowing());
+    tab.setOpen (true);
+    host.settleAnimations();
+    REQUIRE (host.showing<staple::ThresholdFader> ("Gate Threshold").isShowing());
 }
 
 // Every control can be: the output popover, the stereo popover and the Processing Mode popover open (so Output Gain,
 // Auto Gain, the Limiter and Ceiling; Stereo Placement and Stereo Link; and Lookahead and Oversampling show),
-// the Detection section open (so Knee, Hold, Range, Saturation Position, the rest of the Gate and the
+// Spectrum selected (so Knee, Hold, Range, Saturation Position, the rest of the Gate and the
 // Detection controls show), Comp Follow off (so Threshold and Ratio are set directly), High Quality (so Lookahead and
 // Oversampling are), on a stereo track (so Stereo Placement and Stereo Link are). The Expanded View's Saturation and
 // Drive are the Character section's.
 void everythingAvailable (host::EditorHost& host)
 {
+    host.edit (parameters::saturationId, 1.0f);
     host.openCompressorPanel();
     openDetection (host);
+    host.edit (parameters::gateId, 1.0f);
+    openGate (host);
     host.openOutputPopover();
     host.openStereoPopover();
     host.openProcessingModePopover();
@@ -129,6 +150,15 @@ void changeByMouse (juce::Component& control, juce::RangedAudioParameter& parame
         slider->mouseDown (harness::mouseEvent (*slider, at, juce::ModifierKeys::leftButtonModifier, at));
         slider->mouseUp (harness::mouseEvent (*slider, at, {}, at));
     }
+    else if (auto* reading = dynamic_cast<plugkit::ui::FooterReadout*> (&control))
+    {
+        const auto start = reading->getLocalBounds().getCentre().toFloat();
+        const auto end = start.translated (0, parameter.getValue() < 0.5f ? -65.0f : 65.0f);
+        const auto mods = juce::ModifierKeys::leftButtonModifier;
+        reading->mouseDown (harness::mouseEvent (*reading, start, mods));
+        reading->mouseDrag (harness::mouseEvent (*reading, end, mods, start));
+        reading->mouseUp (harness::mouseEvent (*reading, end, {}, start));
+    }
     else if (auto* chip = dynamic_cast<staple::ChoiceChip*> (&control))
     {
         const auto menu = chip->menu();
@@ -160,7 +190,7 @@ bool changeByKeys (host::EditorHost& host, juce::Component& control, juce::Range
         return false;
     }
     if (dynamic_cast<juce::Slider*> (&control) != nullptr || dynamic_cast<juce::ComboBox*> (&control) != nullptr
-        || dynamic_cast<staple::ChoiceChip*> (&control) != nullptr)
+        || dynamic_cast<staple::ChoiceChip*> (&control) != nullptr || dynamic_cast<plugkit::ui::FooterReadout*> (&control) != nullptr)
     {
         const float before = parameter.getValue();
         pressIn (host, control, juce::KeyPress (juce::KeyPress::upKey));
@@ -265,8 +295,9 @@ TEST_CASE ("Every host parameter has exactly one control (Detection Source a sec
         auto& parameter = dynamic_cast<juce::RangedAudioParameter&> (*each);
         const auto name = parameter.getName (100);
         CAPTURE (name);
-        // The panel's Detection Source switch is the only second control; the Detection section's choice is the one
+        // The panel's Detection Source switch is the only second control; the footer choice is the one
         // tested here.
+        selectFor (host, name);
         const bool mirrored = name == "Detection Source";
         CHECK (controlsTitled (host, name).size() == (mirrored ? 2u : 1u));
         const auto controls = mirrored ? controlsOutsidePanel (host, name) : controlsTitled (host, name);
@@ -307,15 +338,24 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
 
 
     auto names = accessibleNames (*host.editor);
-    CHECK (names.count ("Detection") == 1);
-    CHECK (names.count ("Detection Source") == 0);
+    CHECK (names.count ("Detection") == 0);
+    CHECK (names.count ("Detection Source") == 1);
     CHECK (names.count ("Detection Audition") == 0);
+    // The opener changes its accessible name when the card opens.
+    REQUIRE (names.count ("Show Gate") == 1);
+    CHECK (names.at ("Show Gate").front()->getTitle() == "Show Gate");
+    names.erase ("Show Gate");
     // The Compressor's panel open beside Comp, its controls too.
     host.openCompressorPanel();
     // Open, its controls too, Detection Audition among them.
     openDetection (host);
-    for (const auto& [name, components] : accessibleNames (*host.editor))
-        names[name] = components;
+    openGate (host);
+    for (auto band : { Band::highPass, Band::freeBand, Band::lowPass })
+    {
+        host.expandedView().display().spectrumDisplay().selectBand (band);
+        for (const auto& [name, components] : accessibleNames (*host.editor))
+            names[name] = components;
+    }
     // The Curve view's insets, then the Level view again.
     auto& display = host.expandedView().display();
     host::EditorHost::click (display.viewSwitch().segment (1));
@@ -368,7 +408,9 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Compressor Panel");
     expected.push_back ("Copy A to B");
     expected.push_back ("Curve");
-    expected.push_back ("Detection");
+    expected.push_back ("High-Pass");
+    expected.push_back ("Free Band");
+    expected.push_back ("Low-Pass");
     expected.push_back ("Detection Audition");
     expected.push_back ("Detection Free Band");
     expected.push_back ("Detection Free Band Frequency");
@@ -394,8 +436,10 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Gate Range");
     expected.push_back ("Gate Release");
     expected.push_back ("Gate Threshold");
+    expected.push_back ("Gate controls");
     expected.push_back ("Global Bypass");
     expected.push_back ("Guitar");
+    expected.push_back ("Hide Gate");
     expected.push_back ("Hide help");
     expected.push_back ("Hold");
     expected.push_back ("Keys");
@@ -442,10 +486,11 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Utility");
     expected.push_back ("Vocals");
     expected.push_back ("Wet");
+    std::sort (expected.begin(), expected.end());
     CHECK (listed == expected);
 }
 
-TEST_CASE ("Multi-function knobs: Release carries Hold on its ring with Auto Release at its upper right, Drive carries Colour, Ratio carries Knee in the Compressor's panel, and Gate Threshold carries Gate Range; each ring is its own control, read as its parameter")
+TEST_CASE ("Multi-function knobs: Release carries Hold on its ring with Auto Release at its upper right, Drive carries Colour, Ratio carries Knee in the Compressor's panel, and Gate Release carries Gate Hold; each ring is its own control, read as its parameter")
 {
     host::EditorHost host;
     auto& main = host.expandedView().mainPanel();
@@ -474,8 +519,9 @@ TEST_CASE ("Multi-function knobs: Release carries Hold on its ring with Auto Rel
     host.edit (parameters::colourId, 40.0f);
     REQUIRE (host.settleUntil ([&] { return std::abs (main.colourRing().getValue() - 40.0) < 0.5; }));
 
-    // In the Gate section, Gate Range next after Gate Threshold, over it.
-    for (const auto& [knobTitle, ringTitle] : { std::pair { "Gate Threshold", "Gate Range" } })
+    openGate (host);
+    // In the Gate section, Gate Hold next after Gate Release, over it.
+    for (const auto& [knobTitle, ringTitle] : { std::pair { "Gate Release", "Gate Hold" } })
     {
         CAPTURE (ringTitle);
         const auto knobs = host.findAll<staple::Knob> ([&] (staple::Knob& k) { return k.getTitle() == knobTitle; });
@@ -543,12 +589,12 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
 {
     host::EditorHost host;
     everythingAvailable (host);
-    // With the Detection section open, so its controls and Detection Audition are reached too; and collapsed,
+    // With Spectrum selected, so its controls and Detection Audition are reached too; and collapsed,
     // so only its disclosure is.
     const bool open = GENERATE (true, false);
     CAPTURE (open);
-    host.processor.setDetectionOpen (open);
-    REQUIRE (host.settleUntil ([&] { return host.expandedView().detectionSection().isOpen() == open; }));
+    host.processor.setDisplayTab (open ? comp1::DisplayTab::spectrum : comp1::DisplayTab::level);
+    REQUIRE (host.settleUntil ([&] { return host.expandedView().display().spectrumDisplay().isShowing() == open; }));
     host.settleAnimations();
     juce::Component::unfocusAllComponents();
     std::vector<juce::Component*> walked;
@@ -576,20 +622,21 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
         CHECK (std::count (walked.begin(), walked.end(), control) == 1);
     }
     // In order: the header's first, then these.
-    // The main panel left to right, the Compressor's panel open beside Comp, then Gate and Detection.
-    juce::StringArray order { "Presets", "Global Bypass", "Level", "Curve", "Spectrum", "Threshold Line", "Output Meter", "Comp", "Compressor Panel",
-                              "Threshold", "Comp Follow", "Ratio", "Knee", "Attack", "Auto Release", "Release", "Hold", "Range", "Saturation",
-                              "Drive", "Colour", "Gate", "Gate Threshold", "Gate Range",
-                              "Gate Attack", "Gate Hold", "Gate Release", "Detection" };
-    // The Detection section's own (its Detection Source and Detection Audition are the Compressor panel's too).
-    const juce::StringArray detection { "Detection High-Pass", "Detection Low-Pass", "Detection Free Band Q" };
-    if (open)
-        order.addArray (detection);
-    else
-        for (const auto& title : detection)
-            CHECK_FALSE (titles.contains (title));
-    // The Saturation and Gate selectors in the footer, after Style, as every mode or type choice is.
-    order.addArray (juce::StringArray { "Style", "Saturation Position", "Gate Position", "Processing Mode", "Stereo", "Output", "Switch to Compact view",
+    // Timing comes before Comp. The Gate card owns a separate sequence from its opener.
+    juce::StringArray order { "Presets", "Global Bypass", "Level", "Curve", "Spectrum", open ? "Detection Audition" : "Threshold Line", "Output Meter",
+                              "Attack", "Auto Release", "Release", "Hold", "Comp", "Compressor Panel",
+                              "Threshold", "Comp Follow", "Ratio", "Knee", "Range", "Saturation", "Drive", "Colour", "Gate controls", "Hide Gate" };
+    int lastGate = -1;
+    for (const auto* title : { "Gate Threshold", "Gate Position", "Gate", "Gate Range", "Gate Attack", "Gate Release", "Gate Hold" })
+    {
+        CAPTURE (title);
+        const int at = titles.indexOf (title);
+        CHECK (at > lastGate);
+        lastGate = std::max (lastGate, at);
+    }
+    CHECK (titles.contains ("Detection High-Pass") == open);
+    CHECK (titles.contains ("Detection High-Pass Frequency") == open);
+    order.addArray (juce::StringArray { "Style", "Detection Source", "Saturation Position", "Processing Mode", "Stereo", "Output", "Switch to Compact view",
                                         "UI Scale" });
     int last = -1;
     for (const auto& title : order)
@@ -624,6 +671,7 @@ TEST_CASE ("A disabled control is skipped by Tab")
         REQUIRE (host.press (juce::KeyPress (juce::KeyPress::tabKey)));
         auto* focused = juce::Component::getCurrentlyFocusedComponent();
         REQUIRE (focused != nullptr);
+        CHECK (focused->getTitle() != "Drive");
         CHECK (focused->getTitle() != "Lookahead");
         CHECK (focused->getTitle() != "Oversampling");
         if (focused->getTitle() == "UI Scale")
@@ -671,6 +719,7 @@ TEST_CASE ("Space and Return toggle a toggle, and up and down step a choice, one
 
     const juce::String toggle = GENERATE (as<juce::String> {}, "Gate", "Auto Release", "Saturation", "Auto Gain", "Limiter", "Detection High-Pass", "Detection Free Band");
     CAPTURE (toggle);
+    selectFor (host, toggle);
     auto& button = dynamic_cast<juce::Button&> (*controlsTitled (host, toggle).front());
     const bool was = button.getToggleState();
     int steps = history.undoSteps();
@@ -685,6 +734,7 @@ TEST_CASE ("Space and Return toggle a toggle, and up and down step a choice, one
     for (const juce::String choice : { "Gate Position", "Saturation Position", "Detection Source", "Detection Free Band Shape", "Stereo Placement", "Oversampling", "Processing Mode" })
     {
         CAPTURE (choice);
+        selectFor (host, choice);
         auto& id = choice == "Gate Position"             ? parameters::gatePositionId
                    : choice == "Detection Free Band Shape" ? parameters::detectionBandShapeId
                    : choice == "Stereo Placement"        ? parameters::stereoPlacementId
@@ -707,19 +757,17 @@ TEST_CASE ("Space and Return toggle a toggle, and up and down step a choice, one
     }
 }
 
-TEST_CASE ("Every section toggle is as wide as the kit's ideal width for its label, which draws it whole: the Detection bands' stock toggles, and the pills at the kit's pill width (Follow across the Compressor panel's column)")
+TEST_CASE ("Spectrum exposes one active band switch and the panel pills fit their labels")
 {
     host::EditorHost host;
     everythingAvailable (host);
-    // The Detection section's band toggles are stock juce::ToggleButtons; the output popover's are the kit's own.
-    const auto toggles = host.findAll<juce::ToggleButton> ([] (juce::ToggleButton& t) { return typeid (t) == typeid (juce::ToggleButton) && t.isShowing(); });
-    REQUIRE (toggles.size() >= 3);
-    for (auto* toggle : toggles)
+    for (const auto* title : { "Detection High-Pass", "Detection Low-Pass", "Detection Free Band" })
     {
-        CAPTURE (toggle->getButtonText());
-        CHECK (toggle->getWidth() == staple::LookAndFeel::idealToggleWidth (toggle->getButtonText()));
+        selectFor (host, title);
+        auto& toggle = host.showing<staple::IconButton> (title);
+        CHECK (toggle.getWidth() >= 16);
     }
-    auto& sections = *host.expandedView().detectionSection().getParentComponent();
+    auto& sections = *host.expandedView().mainPanel().getParentComponent();
     const auto pills = host.findAll<staple::PillButton> ([&sections] (staple::PillButton& p) { return p.isShowing() && sections.isParentOf (&p); });
     // The Compressor's panel's Follow (Comp Follow) spans its column (staple::SlideOutPanel's middle control), wide enough for its
     // label; the rest at their ideal width.
@@ -999,7 +1047,17 @@ TEST_CASE ("Comp1 uses the refined main controls and independent hairline rings"
 {
     host::EditorHost host;
     auto& panel = host.expandedView().mainPanel();
-    for (auto* hero : { &panel.compControl(), &panel.attackControl(), &panel.releaseControl() })
+    auto& primary = panel.compControl().knob();
+    CHECK (primary.getLook() == staple::Knob::Look::refined);
+    CHECK (primary.getDiameter() == staple::tokens::knob::refined::wheelCompact);
+    CHECK (primary.paintFaceContent != nullptr);
+    CHECK_FALSE (primary.getGlyph().has_value());
+    const auto centre = panel.getLocalArea (&primary, primary.getLocalBounds()).getCentre();
+    CHECK (centre.x == panel.getWidth() / 2);
+    CHECK (centre.y == panel.wheelCentreY());
+    CHECK (panel.attackControl().getRight() <= panel.releaseControl().getX());
+    CHECK (panel.releaseControl().getRight() <= panel.compControl().getX());
+    for (auto* hero : { &panel.attackControl(), &panel.releaseControl() })
     {
         CHECK (hero->knob().getLook() == staple::Knob::Look::refined);
         CHECK (hero->knob().getGlyph().has_value());

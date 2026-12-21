@@ -71,8 +71,8 @@ TEST_CASE ("A new instance opens in the Expanded View at its default size, plugk
     host::EditorHost host;
     CHECK (host.processor.view() == View::expanded);
     checkShows (host, View::expanded);
-    CHECK (host.editor->getWidth() == 1400);
-    CHECK (host.editor->getHeight() == 860);
+    CHECK (host.editor->getWidth() == 1100);
+    CHECK (host.editor->getHeight() == 700);
     auto& sw = views (host);
     auto* footer = harness::findChild<comp1::Footer> (*host.editor);
     REQUIRE (footer != nullptr);
@@ -118,25 +118,25 @@ TEST_CASE ("Switching back shows the Expanded View as it was, on the same displa
     host::EditorHost host;
     host.processor.setDisplayTab (comp1::DisplayTab::spectrum);
 
-    host.processor.setDetectionOpen (true);
+    host.processor.setDisplayTab (comp1::DisplayTab::spectrum);
     REQUIRE (host.settleUntil ([&] {
         return host.expandedView().display().shownTab() == comp1::DisplayTab::spectrum
-               && host.expandedView().detectionSection().isOpen();
+               && host.expandedView().display().spectrumDisplay().isShowing();
     }));
     host.settleAnimations();
     clickSwitch (host);
     CHECK (host.processor.displayTab() == comp1::DisplayTab::spectrum);
-    CHECK (host.processor.detectionOpen());
+    CHECK (host.processor.displayTab() == comp1::DisplayTab::spectrum);
 
     for (auto* part : expandedParts (host))
         CHECK_FALSE (part->isShowing());
-    CHECK_FALSE (host.expandedView().detectionSection().detectionAudition().isShowing());
+    CHECK_FALSE (host.expandedView().display().spectrumDisplay().detectionAudition().isShowing());
     clickSwitch (host);
     checkShows (host, View::expanded);
     CHECK (host.expandedView().display().shownTab() == comp1::DisplayTab::spectrum);
     CHECK (host.expandedView().display().tabContent (comp1::DisplayTab::spectrum).isShowing());
 
-    CHECK (host.expandedView().detectionSection().detectionAudition().isShowing());
+    CHECK (host.expandedView().display().spectrumDisplay().detectionAudition().isShowing());
 }
 
 namespace
@@ -421,10 +421,10 @@ TEST_CASE ("A switch writes no host parameter and starts no gesture, and the aud
 TEST_CASE ("Switching to the Compact View lets go of Detection Audition")
 {
     host::EditorHost host;
-    host.processor.setDetectionOpen (true);
-    REQUIRE (host.settleUntil ([&] { return host.expandedView().detectionSection().isOpen(); }));
+    host.processor.setDisplayTab (comp1::DisplayTab::spectrum);
+    REQUIRE (host.settleUntil ([&] { return host.expandedView().display().spectrumDisplay().isShowing(); }));
     host.settleAnimations();
-    auto& audition = host.expandedView().detectionSection().detectionAudition();
+    auto& audition = host.expandedView().display().spectrumDisplay().detectionAudition();
     const auto centre = audition.getLocalBounds().toFloat().getCentre();
     audition.mouseDown (harness::mouseEvent (audition, centre, juce::ModifierKeys::leftButtonModifier));
     REQUIRE (host.processor.detectionAudition());
@@ -626,7 +626,7 @@ TEST_CASE ("At every UI Scale and at the Compact View's minimum, default and max
 TEST_CASE ("An old layout flag cannot hide the full panel or displace the Detection setting")
 {
     host::EditorHost host;
-    host.processor.setDetectionOpen (true);
+    host.processor.setDisplayTab (comp1::DisplayTab::spectrum);
     const auto saved = host::saved (host.processor);
     for (auto* value : { "open", "closed", "half" })
     {
@@ -635,9 +635,14 @@ TEST_CASE ("An old layout flag cannot hide the full panel or displace the Detect
         xml->setAttribute ("advanced", value);
         host::EditorHost other;
         host::restore (other.processor, *xml);
-        REQUIRE (other.settleUntil ([&] { return other.expandedView().detectionSection().isOpen(); }));
+        REQUIRE (other.settleUntil ([&] { return other.expandedView().display().spectrumDisplay().isShowing(); }));
         CHECK (other.expandedView().mainPanel().isShowing());
-        CHECK (other.showing<staple::Knob> ("Gate Threshold").isShowing());
+        auto& gate = other.expandedView().gateTab();
+        REQUIRE (gate.isShowing());
+        CHECK_FALSE (gate.isOpen());
+        gate.setOpen (true);
+        other.settleAnimations();
+        CHECK (other.showing<staple::ThresholdFader> ("Gate Threshold").isShowing());
         CHECK_FALSE (harness::savedState (other.processor).hasProperty ("advanced"));
         CHECK (harness::savedNamesContaining (other.processor.session().presetState(), "advanced").isEmpty());
     }

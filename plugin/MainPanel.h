@@ -1,18 +1,10 @@
 #pragma once
 
-// The Expanded View's main panel: the controls used most, in one row on the bell slab that floats over the display's
-// foot, laid out as the suite's main panel row (plugkit's staple::mainPanel, Pat's pick for limiter1 and comp1, Dec 13:
-// side controls beside the main knobs, as eq1's Band panel holds its band). Mode choices such as Style stay in the
-// footer (Pat, Dec 13), so the row has no left side:
-//
-// - First, Comp, Attack and Release as the main knobs (staple::HeroControl in a staple::HeroRow). The » beside
-//   Comp's name slides the Compressor's panel open beside it (CompressorPanel: Threshold over the Detection Level, Ratio,
-//   Knee, Comp Follow, Detection Source and Detection Audition), as eq1's » opens a Band's dynamics; Attack and Release
-//   move aside as it slides, and so does the slab. Closing lets go of Detection Audition. Release is a multi-function
-//   knob (Pat, Dec 14): Hold on its ring (staple::ParameterRing), and Auto Release at its upper right.
-// - At the right, Drive as a small knob (staple::LabelledKnob) with Colour on its ring, and Saturation's power switch
-//   at the upper right. Drive reads "Off", its name dimmed, while Saturation is off.
-//
+// The expanded dynamics strip keeps timing left of Comp and Range and Drive
+// on the right. The drawer exposes Threshold, Ratio and Knee. Release carries
+// Hold on its ring and Auto Release at its upper right. Drive carries Colour
+// on its ring with the saturation switch in the same corner.
+
 // Each knob shows only its name under it; its value is in its Knob Readout, and what it does in the help strip
 // (staple::setHelp). Comp is attached through a CompFollowAttachment (ADR 0004): grabbing it while Comp Follow is off
 // follows (followComp), with the edit that follows as one undo step, and while Comp Follow is off its value reads
@@ -35,7 +27,6 @@
 #include <functional>
 #include <memory>
 #include <optional>
-#include <vector>
 
 namespace comp1
 {
@@ -63,28 +54,29 @@ public:
     staple::LabelledKnob& driveKnob() { return drive; }
     staple::IconButton& saturationSwitch() { return saturation; }
 
-    // The row's width now (staple::mainPanel::rowWidth), which follows the Compressor's panel as it slides, and height.
+    // The strip reserves room for the drawer as it opens, keeping Comp centred.
     int idealWidth() const;
     int idealHeight() const;
+    int wheelCentreX() const;
+    int wheelCentreY() const { return heroes.faceCentreY(); }
     // Called as the width changes, each frame of the slide.
     std::function<void()> onWidthChange;
-    // The hairlines between the sides and the main knobs, in this component's coordinates, for the slab to draw.
-    const std::vector<juce::Rectangle<int>>& dividers() const { return lines; }
 
     void resized() override;
 
     // The right side's column, Drive's with its ring, and Saturation's switch at the upper right.
-    static constexpr int sideColumn = 84;
-    static constexpr float smallKnob = staple::tokens::knob::frequency;
+    static constexpr int sideColumn = staple::mainPanel::heroColumn + staple::mainPanel::heroGap;
 
 private:
     void tick (double seconds) override;
     juce::RangedAudioParameter& parameter (const juce::String& id);
     bool following() const;
-    int rightWidth() const { return 2 * sideColumn; }
+    int timingWidth() const;
+    int drawerWidth() const;
 
     PluginProcessor& processor;
     staple::HeroControl comp, attack, release;
+    std::optional<juce::ParameterAttachment> thresholdReading;
     std::optional<CompFollowAttachment> compAttachment;
     juce::SliderParameterAttachment attackAttachment, releaseAttachment;
     staple::IconButton autoRelease { "Auto Release", staple::Icon::automatic };
@@ -96,8 +88,8 @@ private:
     staple::IconButton saturation;
     juce::ButtonParameterAttachment saturationAttachment;
     std::unique_ptr<staple::ParameterRing> hold, colour;
-    std::vector<juce::Rectangle<int>> lines;
-    bool saturationShown = false;
+    std::unique_ptr<juce::ParameterAttachment> driveEnabled;
+    bool followingShown = false;
 };
 
 } // namespace comp1

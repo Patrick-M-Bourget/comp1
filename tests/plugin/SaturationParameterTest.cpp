@@ -35,8 +35,8 @@ TEST_CASE ("Saturation, Drive and Saturation Position are host parameters, liste
     auto& position = host::parameter (processor, "saturation_position");
     CHECK (position.getName (100) == "Saturation Position");
     CHECK (position.getNumSteps() == 2);
-    CHECK (position.getText (0.0f, 100) == "Before");
-    CHECK (position.getText (1.0f, 100) == "After");
+    CHECK (position.getText (0.0f, 100) == "Pre");
+    CHECK (position.getText (1.0f, 100) == "Post");
     CHECK (position.getDefaultValue() == 1.0f);
     CHECK (position.isAutomatable());
     CHECK (position.getParameterIndex() == autoGain + 3);
