@@ -19,11 +19,8 @@ namespace comp1
 //   Threshold the compressor plays (LevelRing::aroundThreshold): the fill reaches Comp's pointer as the Detection Level reaches that Threshold,
 //   so it passes the pointer exactly while the compressor is over Threshold, as Threshold's ring passes Threshold's
 //   pointer. It shows the detection signal as Threshold's does, under Global Bypass and Detection Audition alike.
-// - The Comp Follow-off cue (ADR 0004): while Comp Follow is off, the value arc draws at the Global Bypass scale
-//   (offArcAlpha), and the knob's tooltip says that Comp Follow is off and that grabbing Comp makes Threshold and
-//   Ratio follow again (offTooltip); while it is on, the arc is full and there is no tooltip. It follows Comp Follow on
-//   the editor's tick, whatever changes it: grabbing Comp, the Expanded View, Host Automation, undo, a Preset or a
-//   Style. It adds no element and moves nothing.
+// - Manual mode dims the amount arc. Both views show the stored threshold
+//   in Manual and the macro percentage in Follow.
 class HeroComp final : private plugkit::ui::EditorTick::Client
 {
 public:
@@ -34,9 +31,6 @@ public:
 
     // The arc's alpha while Comp Follow is off: the design system's globalBypassScale.
     static constexpr float offArcAlpha = staple::tokens::motion::globalBypassScale;
-    // One short line: the editor's Tooltip window puts a tooltip under a knob shorter than four of it, over the Knob
-    // Readout, and beside a taller one, so a one-line tooltip sits beside the hero, clear of the Readout and the lane.
-    static const juce::String offTooltip;
 
 private:
     void tick (double seconds) override;
@@ -46,6 +40,7 @@ private:
     PluginProcessor& processor;
     LevelRing ring;
     const juce::Colour arcColour;
+    std::optional<juce::ParameterAttachment> thresholdReading;
 };
 
 } // namespace comp1

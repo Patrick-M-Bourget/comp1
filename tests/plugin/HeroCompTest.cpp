@@ -1,9 +1,9 @@
 // The Compact View's Comp beyond the Expanded View's (HeroComp, ADR 0011): its Detection Level ring, placed around the
-// Threshold the compressor plays, and its Comp Follow-off cue, a dimmed arc and a tooltip.
+// Threshold the compressor plays, and its Comp Follow-off cue, a dimmed arc and the effective threshold.
 
 #include "Playing.h"
 #include "comp1/Style.h"
-#include "plugkit/ui/staple/TooltipWindow.h"
+#include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/controls/KnobTooltip.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -147,7 +147,7 @@ TEST_CASE ("The Compact View's Detection Level ring reaches Comp's pointer as th
     CHECK (ring.filledFrom() == 0.0);
 }
 
-TEST_CASE ("On a steady level the Compact View's Detection Level ring moves with a Threshold set elsewhere; silent, a Threshold change repaints nothing")
+TEST_CASE ("On a steady level the Compact View's Detection Level ring moves with a Threshold set elsewhere; silent, only the Manual readout needs repainting")
 {
     host::Playing host;
     host.edit (parameters::thresholdId, -30.0f);
@@ -155,13 +155,16 @@ TEST_CASE ("On a steady level the Compact View's Detection Level ring moves with
     auto& knob = heroKnob (host);
     auto& ring = hero (host).detectionLevelRing();
 
-    // Silent: the ring at the floor, and nothing to repaint as Threshold moves.
+    // At silence the level stays at the floor. The Manual threshold text still changes.
     host.playFor (0.2, host::silence());
     auto& repaints = harness::countRepaintsOf (knob);
     host.edit (parameters::thresholdId, -18.0f);
     host.playFor (0.2, host::silence());
     CHECK (ring.shownDb() == -60.0);
-    CHECK (repaints.count == 0);
+    CHECK (repaints.count == 1);
+    CHECK (knob.tooltipValue() == "Manual " + plugkit::ui::valueText::signedDb (-18.0));
+    host.playFor (0.2, host::silence());
+    CHECK (repaints.count == 1);
     knob.setCachedComponentImage (nullptr);
 
     // A steady -24 dB, over a -30 dB Threshold: past Comp's pointer.
@@ -179,18 +182,18 @@ TEST_CASE ("On a steady level the Compact View's Detection Level ring moves with
     CHECK (knob.getValue() == comp);
 }
 
-TEST_CASE ("The Compact View's Comp arc dims to the Global Bypass scale, with the tooltip, exactly while Comp Follow is off, through every path that changes it")
+TEST_CASE ("The Compact View's Comp arc dims to the Global Bypass scale, exactly while Comp Follow is off, through every path that changes it")
 {
     host::EditorHost host;
     REQUIRE (host.processor.chooseStyle (comp1::Style::Opto));
     showCompactView (host);
     auto& knob = heroKnob (host);
     const auto bounds = knob.getBounds();
-    const auto& tooltip = comp1::HeroComp::offTooltip;
-    CHECK (tooltip == "Comp Follow off: grab Comp to follow");
     const auto shows = [&] (bool off) {
         REQUIRE (host.settleUntil ([&] { return arcDimmed (knob) == off; }));
-        CHECK (knob.getTooltip() == (off ? tooltip : juce::String()));
+        CHECK (knob.getTooltip().isEmpty());
+        CHECK (knob.tooltipValue().startsWith ("Manual") == off);
+        CHECK (knob.tooltipValue().endsWith ("%") != off);
         CHECK (knob.getBounds() == bounds);
         CHECK (knob.getTitle() == "Comp");
     };
@@ -230,56 +233,35 @@ TEST_CASE ("The Compact View's Comp arc dims to the Global Bypass scale, with th
     shows (false);
 }
 
-namespace
+TEST_CASE ("Full and Compact show the same Manual threshold through automation, then show Comp as a percentage")
 {
-
-// The pointer resting on the hero Comp's face with Comp Follow off: its Knob Readout shows at once, and after the rest
-// the editor's Tooltip window shows the cue's tooltip, placed by the knob as JUCE's timer would show it (a test runs in
-// the background, where JUCE's getTipFor answers nothing). The two cards, in the editor's coordinates.
-std::pair<juce::Rectangle<int>, juce::Rectangle<int>> restOnHero (host::EditorHost& host)
-{
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Opto));
+    host::EditorHost host;
     host.edit (parameters::compFollowId, 0.0f);
+    host.edit (parameters::thresholdId, -27.0f);
+    host.settle();
+    auto& full = host.knob ("Comp");
+    CHECK (full.tooltipValue() == "Manual " + plugkit::ui::valueText::signedDb (-27.0));
     showCompactView (host);
     auto& knob = heroKnob (host);
-    REQUIRE (host.settleUntil ([&] { return knob.getTooltip() == comp1::HeroComp::offTooltip; }));
-    const auto centre = knob.getFaceCentre();
-    host.settleAnimations();
-    // Nothing settles from here: the cards' watchdogs would read the machine's real mouse, off a test's window, and
-    // hide them. The Readout shown at the end of its fade-in.
-    knob.mouseEnter (harness::mouseEvent (knob, centre, {}));
-    auto* readout = knob.getKnobTooltip();
-    REQUIRE (readout != nullptr);
-    REQUIRE (readout->isVisible());
-    readout->setAlpha (1.0f);
-
-    auto* tips = harness::findChild<staple::TooltipWindow> (*host.editor);
-    REQUIRE (tips != nullptr);
-    tips->getTipFor (knob);
-    tips->displayTip (knob.localPointToGlobal (centre).roundToInt(), knob.getTooltip());
-    REQUIRE (tips->isVisible());
-    return { host.editor->getLocalArea (tips, tips->getLocalBounds()), host.editor->getLocalArea (readout, readout->getLocalBounds()) };
+    CHECK (knob.tooltipValue() == full.tooltipValue());
+    REQUIRE (knob.paintFaceContent != nullptr);
+    host.edit (parameters::thresholdId, -13.0f);
+    host.settle();
+    CHECK (knob.tooltipValue() == "Manual " + plugkit::ui::valueText::signedDb (-13.0));
+    CHECK (knob.tooltipValue() == full.tooltipValue());
+    host.edit (parameters::compFollowId, 1.0f);
+    host.settle();
+    CHECK (knob.tooltipValue().endsWith ("%"));
+    CHECK (knob.tooltipValue() == full.tooltipValue());
 }
 
-} // namespace
-
-TEST_CASE ("With Comp Follow off, the hero Comp's tooltip after a rest on its face doesn't cover its Knob Readout")
+TEST_CASE ("Compact View snapshot: the hero Comp hovered with Comp Follow off and just its value readout", "[.screens]")
 {
     host::EditorHost host;
-    const auto [tip, readout] = restOnHero (host);
-    CAPTURE (tip.toString(), readout.toString());
-    CHECK_FALSE (tip.intersects (readout));
-    CHECK (host.editor->getLocalBounds().contains (tip));
-    // Beside the knob, short of its lane.
+    showCompactView (host);
     auto& knob = heroKnob (host);
-    const auto face = knob.getFaceCentre();
-    const float lane = knob.getFaceRadius() + staple::tokens::knob::ringOffset + staple::tokens::knob::ringLane / 2.0f;
-    CHECK (static_cast<float> (tip.getRight()) <= host.editor->getLocalPoint (&knob, face).x - lane);
-}
-
-TEST_CASE ("Compact View snapshot: the hero Comp hovered with Comp Follow off, its Knob Readout and its tooltip", "[.screens]")
-{
-    host::EditorHost host;
-    restOnHero (host);
+    knob.mouseEnter (harness::mouseEvent (knob, knob.getFaceCentre(), {}));
+    REQUIRE (knob.getKnobTooltip() != nullptr);
+    knob.getKnobTooltip()->setAlpha (1.0f);
     harness::writeSnapshot (*host.editor, "compact-comp-follow-off-hover", {}, 1.0f);
 }

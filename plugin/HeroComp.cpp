@@ -1,12 +1,10 @@
 #include "HeroComp.h"
 
 #include "Parameters.h"
-#include "plugkit/ui/ValueText.h"
+#include "plugkit/ui/CompressorControls.h"
 
 namespace comp1
 {
-
-const juce::String HeroComp::offTooltip = "Comp Follow off: grab Comp to follow";
 
 HeroComp::HeroComp (ControlSection::KnobControl& c, PluginProcessor& p, LevelHistory& history)
     : plugkit::ui::EditorTick::Client (c.knob), comp (c), processor (p),
@@ -19,10 +17,11 @@ HeroComp::HeroComp (ControlSection::KnobControl& c, PluginProcessor& p, LevelHis
             })),
       arcColour (c.knob.getArcColour())
 {
-    comp.knob.setNumericFace ([&p] (double percent) {
-        const auto follow = p.parameterState().getRawParameterValue (parameters::compFollowId);
-        return parameters::isOn (*follow) ? plugkit::ui::valueText::percent (percent) : juce::String ("Manual");
-    });
+    auto& threshold = parameters::parameterOf (p.parameterState(), parameters::thresholdId);
+    plugkit::ui::compressor::configureCompFace (comp.knob, [&p] {
+        return parameters::isOn (*p.parameterState().getRawParameterValue (parameters::compFollowId));
+    }, threshold);
+    thresholdReading.emplace (threshold, [this] (float) { comp.knob.repaint(); });
     comp.setRing (ring.handler());
     follow();
 }
@@ -41,9 +40,6 @@ void HeroComp::follow()
     const auto colour = following ? arcColour : arcColour.withMultipliedAlpha (offArcAlpha);
     if (colour != comp.knob.getArcColour())
         comp.knob.setArcColour (colour);
-    const auto tooltip = following ? juce::String() : offTooltip;
-    if (tooltip != comp.knob.getTooltip())
-        comp.knob.setTooltip (tooltip);
 }
 
 } // namespace comp1
