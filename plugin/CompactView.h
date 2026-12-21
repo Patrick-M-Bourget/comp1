@@ -1,5 +1,7 @@
 #pragma once
 
+#include "LearnAction.h"
+
 #include "CompFollowAttachment.h"
 #include "Controls.h"
 #include "GainReductionMeter.h"
@@ -178,6 +180,7 @@ private:
     ControlSection compressor;
     GainReductionMeter gainReduction;
     std::optional<CompFollowAttachment> compAttachment;
+    std::optional<LearnAction> learn;
     std::optional<HeroComp> hero;
     std::optional<Style> shownStyle;
     bool reducedMotion = false;

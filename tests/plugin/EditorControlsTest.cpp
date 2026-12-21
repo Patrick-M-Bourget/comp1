@@ -407,6 +407,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Close Preset browser");
     expected.push_back ("Colour");
     expected.push_back ("Comp");
+    expected.push_back ("Learn Threshold");
     expected.push_back ("Comp Follow");
     expected.push_back ("Compressor Panel");
     expected.push_back ("Copy A to B");
@@ -942,6 +943,7 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "Hide help",
                                                "Keys",
                                                "Knee",
+                                               "Learn Threshold",
                                                "Limiter",
                                                juce::String (juce::CharPointer_UTF8 ("Load Preset File" "\xe2\x80\xa6")),
                                                "Lookahead",
@@ -1007,8 +1009,8 @@ TEST_CASE ("Tab walks the Compact View: the header, the Compact Slots and Comp, 
         CHECK (std::count (walked.begin(), walked.end(), control) == 1);
     }
     CHECK_FALSE (titles.contains ("Gain Reduction"));
-    // In order: the header's first, then these, the body's five (Clean's) one after another.
-    const juce::StringArray order { "Presets", "Global Bypass", "Attack",        "Knee",  "Comp",            "Release",      "Auto Release",
+    // In order: the header's first, then these, the body's six (Clean's) one after another.
+    const juce::StringArray order { "Presets", "Global Bypass", "Attack",        "Knee",  "Comp", "Learn Threshold", "Release",      "Auto Release",
                                     "Style", "Processing Mode", "Stereo", "Saturation", "Output",
                                     "Switch to Full view", "UI Scale" };
     int last = -1;
@@ -1020,7 +1022,7 @@ TEST_CASE ("Tab walks the Compact View: the header, the Compact Slots and Comp, 
         last = std::max (last, at);
     }
     const int attack = titles.indexOf ("Attack");
-    CHECK (titles.indexOf ("Style") == attack + 5);
+    CHECK (titles.indexOf ("Style") == attack + 6);
 
     // Shift+Tab, backwards.
     std::vector<juce::Component*> back;

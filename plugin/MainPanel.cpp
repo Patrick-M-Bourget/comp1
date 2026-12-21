@@ -80,6 +80,8 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
     addChildComponent (*panel);
     plugkit::ui::compressor::addMainRow (heroes, attack, release, comp, panel->panel(), [this] { return following(); },
                                           parameter (parameters::thresholdId));
+    learn.emplace (comp.knob(), history);
+    comp.setTopIcons ({ &learn->button });
     thresholdReading.emplace (parameter (parameters::thresholdId), [this] (float) { comp.knob().repaint(); });
     heroes.onWidthChange = [this] {
         resized();
@@ -160,6 +162,7 @@ int MainPanel::idealHeight() const { return heroes.idealHeight(); }
 
 void MainPanel::tick (double)
 {
+    learn->refresh();
     if (const bool active = following(); followingShown != active)
     {
         followingShown = active;

@@ -8,6 +8,7 @@
 #include "plugkit/ui/EditHistory.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace comp1
@@ -351,6 +352,40 @@ double PluginProcessor::appliedAutoGainDb() const
                                    .holdMs = settings.holdMs,
                                    .autoRelease = settings.autoRelease,
                                    .character = settings.character });
+}
+
+bool PluginProcessor::learnThreshold (double levelDb)
+{
+    const auto settings = reader.read();
+    auto curve = clean::playedCurveOf (settings);
+    auto low = parameterRanges::threshold.low;
+    auto high = parameterRanges::threshold.high;
+    curve.thresholdDb = low;
+    if (settings.globalBypass || ! std::isfinite (levelDb) || clean::gainReduction (levelDb, curve) <= 0.0)
+        return false;
+
+    // Solve the same static transfer curve the graph and engine use, including soft knees. Aim for
+    // 3 dB on louder passages, or the top of the allowed Range. Choose the highest threshold that
+    // achieves it so a low Range doesn't drive us deep into limiting. Timing still shapes actual GR.
+    const double target = std::min (3.0, curve.rangeDb);
+    for (int i = 0; i < 32; ++i)
+    {
+        curve.thresholdDb = (low + high) / 2.0;
+        if (clean::gainReduction (levelDb, curve) >= target)
+            low = curve.thresholdDb;
+        else
+            high = curve.thresholdDb;
+    }
+
+    const float threshold = static_cast<float> (high);
+    if (settings.compFollow)
+        setAsOneEdit (parameters, sessionState.editHistory(),
+                      { { parameters::thresholdId, threshold },
+                        { parameters::ratioId, static_cast<float> (compRatio (settings.compCurve, settings.comp)) },
+                        { parameters::compFollowId, 0.0f } });
+    else
+        setAsOneEdit (parameters, sessionState.editHistory(), { { parameters::thresholdId, threshold } });
+    return true;
 }
 
 bool PluginProcessor::stopFollowingComp()

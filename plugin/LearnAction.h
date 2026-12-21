@@ -1,0 +1,75 @@
+#pragma once
+
+#include "LevelHistory.h"
+#include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/staple/Help.h"
+#include "plugkit/ui/staple/controls/IconButton.h"
+#include "plugkit/ui/staple/controls/Wheel.h"
+
+#include <utility>
+
+namespace comp1
+{
+
+// Both views observe the same capture. The existing wheel readout temporarily
+// shows progress, leaving its actual value and attachment alone.
+struct LearnAction
+{
+    LearnAction (staple::Knob& dial, LevelHistory& levels) : knob (dial), history (levels)
+    {
+        button.setTitle ("Learn Threshold");
+        button.setIconSize (13.0f);
+        button.setLitColour (staple::tokens::colour::curveMain);
+        button.onClick = [this] {
+            history.toggleLearn();
+            refresh();
+        };
+        knob.paintFaceContent = [&dial, &levels, normal = std::move (dial.paintFaceContent)]
+            (juce::Graphics& g, juce::Rectangle<float> face, juce::Colour ink) {
+                if (! levels.learning())
+                    return normal (g, face, ink);
+                const auto percent = juce::String (juce::roundToInt (levels.learnProgress() * 100.0)) + "%";
+                staple::paintWheelReadout (g, face.getCentre(), dial.getDiameter(), ink, percent, "Learn");
+            };
+        refresh();
+    }
+
+    void refresh()
+    {
+        const bool active = history.learning();
+        if (active != button.getToggleState())
+        {
+            button.setIcon (active ? staple::Icon::close : staple::Icon::search);
+            button.setToggleState (active, juce::dontSendNotification);
+        }
+        const int progress = active ? juce::roundToInt (history.learnProgress() * 100.0) : -1;
+        if (progress != shown)
+        {
+            shown = progress;
+            knob.repaint();
+        }
+        const auto help = history.learnHelp();
+        if (help != previous)
+        {
+            previous = help;
+            button.setDescription (help);
+            staple::setHelp (button, help, "Learn Threshold");
+            // The pointer may remain still for the entire capture. Refresh only
+            // our own help line, without taking it back from another control.
+            if (button.isShowing())
+                if (auto* shell = button.findParentComponentOfClass<plugkit::ui::EditorShell>();
+                    shell && shell->helpStrip().shown().title == button.getTitle())
+                    shell->helpStrip().showHelpOf (&button);
+        }
+    }
+
+    staple::IconButton button { "Learn Threshold", staple::Icon::search };
+
+private:
+    staple::Knob& knob;
+    LevelHistory& history;
+    int shown = -1;
+    juce::String previous;
+};
+
+} // namespace comp1

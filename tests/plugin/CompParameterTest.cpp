@@ -431,3 +431,68 @@ TEST_CASE ("A session or Preset without Comp and Comp Follow restores Comp Follo
     CHECK (loaded.value ("comp") == 50.0f);
     CHECK (loaded.value ("threshold") == -40.0f);
 }
+
+TEST_CASE ("Learn calibrates the playing curve and leaves Follow in one reversible edit")
+{
+    host::SessionHost host;
+    followingOffTheCurve (host);
+    const auto before = values (*host.processor);
+    const auto ratio = host.processor->followedRatio();
+    const int steps = host.history.undoSteps();
+    REQUIRE (host.processor->learnThreshold (-21.0));
+    const auto after = values (*host.processor);
+    CHECK (after.at ("comp_follow") == 0.0f);
+    CHECK (after.at ("ratio") == asStored (*host.processor, "ratio", ratio));
+    for (const auto& [id, value] : after)
+        if (id != "threshold" && id != "ratio" && id != "comp_follow")
+            CHECK (value == before.at (id));
+    CHECK_THAT (comp1::clean::gainReduction (-21.0, host.processor->playedCurve()), WithinAbs (3.0, 0.001));
+    CHECK (host.history.undoSteps() == steps + 1);
+    host.history.undo();
+    CHECK (values (*host.processor) == before);
+    host.history.redo();
+    CHECK (values (*host.processor) == after);
+}
+
+TEST_CASE ("Learn accounts for recording level and Knee with manual Ratio unchanged")
+{
+    const double level = GENERATE (-36.0, -18.0, -9.0);
+    const float knee = GENERATE (0.0f, 24.0f);
+    host::SessionHost host;
+    host::set (*host.processor, "knee", knee);
+    auto expected = values (*host.processor);
+    REQUIRE (host.processor->learnThreshold (level));
+    const auto curve = host.processor->playedCurve();
+    CHECK_THAT (comp1::clean::gainReduction (level, curve), WithinAbs (3.0, 0.001));
+    expected.at ("threshold") = static_cast<float> (curve.thresholdDb);
+    CHECK (values (*host.processor) == expected);
+}
+
+TEST_CASE ("Learn respects Range and threshold limits")
+{
+    host::SessionHost host;
+    host::set (*host.processor, "knee", 0.0f);
+    host::set (*host.processor, "range", 1.5f);
+    REQUIRE (host.processor->learnThreshold (-20.0));
+    CHECK_THAT (host.processor->playedCurve().thresholdDb, WithinAbs (-22.0, 0.001));
+    REQUIRE (host.processor->learnThreshold (-59.0));
+    CHECK_THAT (host.processor->playedCurve().thresholdDb, WithinAbs (-60.0, 0.001));
+    REQUIRE (host.processor->learnThreshold (6.0));
+    CHECK_THAT (host.processor->playedCurve().thresholdDb, WithinAbs (0.0, 0.001));
+}
+
+TEST_CASE ("Learn rejects ineffective measurements without editing")
+{
+    host::SessionHost host;
+    double level = -18.0;
+    SECTION ("bypass") { host::set (*host.processor, "global_bypass", 1); }
+    SECTION ("unity") { host::set (*host.processor, "ratio", 1); }
+    SECTION ("no Range") { host::set (*host.processor, "range", 0); }
+    SECTION ("below threshold span") { level = -75.0; }
+    SECTION ("non-finite") { level = comp1::parameterRanges::inf; }
+    const auto before = values (*host.processor);
+    const int steps = host.history.undoSteps();
+    CHECK_FALSE (host.processor->learnThreshold (level));
+    CHECK (values (*host.processor) == before);
+    CHECK (host.history.undoSteps() == steps);
+}

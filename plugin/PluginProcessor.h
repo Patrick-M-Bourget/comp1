@@ -151,8 +151,13 @@ public:
     // values they hold, and Host Automation can't set Style.
     bool chooseStyle (Style style);
 
+    // Apply a completed Learn measurement (loud active detector level in dB), on the message thread.
+    // Keep the audible Ratio, return to Manual and set Threshold in one edit. False if bypassed or
+    // no compression is possible at this level. No detector history or Learn mode goes into state.
+    bool learnThreshold (double levelDb);
+
     // Comp Follow from the editor (ADR 0004), from the message thread: the plugin writes parameters only inside these
-    // and chooseStyle(), never on its own. Each writes inside gestures, as one undo step, and inside a transaction the
+    // and chooseStyle() or learnThreshold(), never on its own. Each writes inside gestures, as one undo step, and inside a transaction the
     // editor holds, as part of its step, so the switch and the drag that follows are one undo step.
     //
     // stopFollowingComp(), as the editor turns Comp Follow off by editing Threshold or Ratio: while Comp Follow is on,
