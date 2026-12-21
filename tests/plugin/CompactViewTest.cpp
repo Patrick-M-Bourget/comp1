@@ -93,6 +93,21 @@ TEST_CASE ("Each Style's Compact Slots show its row, A's primary and Companion t
     host::EditorHost host;
     showCompactView (host);
     REQUIRE (host.processor.chooseStyle (row.style));
+    if (row.style == comp1::Style::Opto || row.style == comp1::Style::Vocal)
+    {
+        const bool filter = row.style == comp1::Style::Opto;
+        const auto& power = filter ? parameters::detectionHighPassOnId : parameters::gateId;
+        auto& slot = host.expandedView().compactView().compactSlot (filter ? 1 : 0);
+        host.settle();
+        host.edit (power, 0.0f);
+        CHECK_FALSE (slot.primary().isEnabled());
+        CHECK (slot.companion().isEnabled());
+        const auto previous = slot.primary().getValue();
+        CHECK_FALSE (slot.primary().commitTypedText (filter ? "200" : "-40"));
+        host.edit (power, 1.0f);
+        CHECK (slot.primary().isEnabled());
+        CHECK (juce::approximatelyEqual (slot.primary().getValue(), previous));
+    }
     if (row.style == comp1::Style::Drums)
     {
         host.edit (parameters::saturationId, 0.0f);
@@ -230,7 +245,7 @@ TEST_CASE ("In every Style Tab walks the Compact View's body in one order: slot 
     host.settle();
     auto& body = host.expandedView().compactView();
     std::vector<juce::Component*> expected { &body.compactSlot (0).primary(), &body.compactSlot (0).companion(), &compactKnob (host, "Comp") };
-    if (style != comp1::Style::Drums)
+    if (style != comp1::Style::Drums && (style != comp1::Style::Opto || host.value (parameters::detectionHighPassOnId) > 0.5f))
         expected.push_back (&body.compactSlot (1).primary());
     expected.push_back (&body.compactSlot (1).companion());
     expected.front()->grabKeyboardFocus();

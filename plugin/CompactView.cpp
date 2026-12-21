@@ -88,7 +88,7 @@ void CompactSlot::show (const CompactSlotRow& row, bool crossfading)
 
     // Each attachment goes before its control is set up again, so nothing the set-up does reaches a parameter; a new
     // attachment shows its parameter's value without writing it.
-    driveEnabled.reset();
+    primaryEnabled.reset();
     primaryKnob.setEnabled (true);
     primaryLabel.setEnabled (true);
     primaryAttachment.reset();
@@ -120,13 +120,16 @@ void CompactSlot::show (const CompactSlotRow& row, bool crossfading)
     primaryLabel.setText (row.primary.text, juce::dontSendNotification);
 
     auto& companionParameter = parameter (row.companion);
-    if (primaryParameter.paramID == parameters::driveId && companionParameter.paramID == parameters::saturationId)
+    // A companion governs its own dial only. High-Pass beside Attack leaves Attack live.
+    if ((primaryParameter.paramID == parameters::driveId && companionParameter.paramID == parameters::saturationId)
+        || (primaryParameter.paramID == parameters::gateThresholdId && companionParameter.paramID == parameters::gateId)
+        || (primaryParameter.paramID == parameters::detectionHighPassFrequencyId && companionParameter.paramID == parameters::detectionHighPassOnId))
     {
-        driveEnabled = std::make_unique<juce::ParameterAttachment> (companionParameter, [this] (float on) {
+        primaryEnabled = std::make_unique<juce::ParameterAttachment> (companionParameter, [this] (float on) {
             primaryKnob.setEnabled (on > 0.5f);
             primaryLabel.setEnabled (on > 0.5f);
         });
-        driveEnabled->sendInitialUpdate();
+        primaryEnabled->sendInitialUpdate();
     }
     const bool icon = isAutoRelease (row.companion);
     const bool toggle = ! icon && isOnOff (companionParameter);
