@@ -155,6 +155,38 @@ TEST_CASE ("With Alt the Free band's handle sets its Q, up narrowing it, as does
     CHECK_THAT (qNow(), WithinRel (before, 1.0e-3f));
 }
 
+TEST_CASE ("A dim Detection handle selects its band without changing the filter or opening an undo step")
+{
+    HandlesHost host;
+    const auto band = GENERATE (Band::highPass, Band::freeBand, Band::lowPass);
+    const auto& id = band == Band::highPass ? parameters::detectionHighPassOnId
+                   : band == Band::freeBand ? parameters::detectionBandOnId : parameters::detectionLowPassOnId;
+    auto& spectrum = host.expandedView().display().spectrumDisplay();
+    spectrum.selectBand (band == Band::highPass ? Band::lowPass : Band::highPass);
+    host.edit (id, 0.0f);
+    host.settle();
+    auto& history = host.processor.session().editHistory();
+    const int steps = history.undoSteps();
+    host::GestureRecorder recorder;
+    host.processor.addListener (&recorder);
+    host.dragHandle (band, { 25.0f, -30.0f });
+    host.dragHandle (band, { 0.0f, -30.0f }, juce::ModifierKeys::altModifier);
+    auto& handle = host.handles().handle (band);
+    juce::MouseWheelDetails wheel {};
+    wheel.deltaY = 0.25f;
+    handle.mouseWheelMove (harness::mouseEvent (handle, host.centreOf (band)), wheel);
+    host.processor.removeListener (&recorder);
+    CHECK (recorder.changes.empty());
+    CHECK (history.undoSteps() == steps);
+    auto& power = host.showing<staple::IconButton> (parameters::parameterOf (host.processor.parameterState(), id).getName (100));
+    REQUIRE (power.isEnabled());
+    CHECK_FALSE (power.getToggleState());
+    host::EditorHost::click (power);
+    const auto before = host.handles().centreOf (band);
+    host.dragHandle (band, { 25.0f, -30.0f });
+    CHECK (host.handles().centreOf (band).x > before.x);
+}
+
 TEST_CASE ("Only the handles take a press on the Spectrum display: beside one it passes through, and a hovered or dragged handle shows its band's readout")
 {
     HandlesHost host;
@@ -180,7 +212,7 @@ TEST_CASE ("Only the handles take a press on the Spectrum display: beside one it
     handle.mouseExit (harness::mouseEvent (handle, host.centreOf (Band::freeBand)));
     CHECK_FALSE (host.handles().readout().has_value());
 
-    // An off band reads so, and its handle still drags.
+    // An off band remains inspectable.
     host.edit (parameters::detectionLowPassOnId, 0.0f);
     auto& lowPass = host.handles().handle (Band::lowPass);
     lowPass.mouseEnter (harness::mouseEvent (lowPass, host.centreOf (Band::lowPass)));

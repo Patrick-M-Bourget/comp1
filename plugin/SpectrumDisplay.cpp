@@ -117,6 +117,9 @@ SpectrumDisplay::SpectrumDisplay (PluginProcessor& p)
         slider.onValueChange();
         addChildComponent (item);
     }
+    for (auto& power : powers)
+        power->onStateChange = [this] { updateBandControls(); };
+    updateBandControls();
     addChildComponent (field);
     analyzer.showPreEq = true;
     analyzer.showPostEq = true;
@@ -137,6 +140,8 @@ SpectrumDisplay::~SpectrumDisplay()
 {
     letGoOfDetectionAudition();
     audition.onStateChange = nullptr;
+    for (auto& power : powers)
+        power->onStateChange = nullptr;
 }
 
 void SpectrumDisplay::letGoOfDetectionAudition()
@@ -157,9 +162,21 @@ void SpectrumDisplay::selectBand (DetectionHandles::Band band)
     resized();
 }
 
+void SpectrumDisplay::updateBandControls()
+{
+    const auto selected = static_cast<size_t> (bands.chosen());
+    const bool enabled = powers[selected]->getToggleState();
+    if (! enabled)
+        field.setVisible (false);
+    shape.setEnabled (enabled);
+    for (auto& reading : readings)
+        reading->setEnabled (enabled);
+}
+
 void SpectrumDisplay::resized()
 {
     field.setVisible (false);
+    updateBandControls();
     handles.setBounds (getLocalBounds());
     auto row = getLocalBounds().removeFromTop (30).reduced (8, 3);
     const auto selected = static_cast<size_t> (bands.chosen());

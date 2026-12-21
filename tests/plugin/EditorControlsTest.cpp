@@ -92,6 +92,9 @@ void everythingAvailable (host::EditorHost& host)
 {
     host.edit (parameters::saturationId, 1.0f);
     host.openCompressorPanel();
+    host.edit (parameters::detectionHighPassOnId, 1.0f);
+    host.edit (parameters::detectionBandOnId, 1.0f);
+    host.edit (parameters::detectionLowPassOnId, 1.0f);
     openDetection (host);
     host.edit (parameters::gateId, 1.0f);
     openGate (host);
