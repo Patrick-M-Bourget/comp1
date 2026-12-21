@@ -234,7 +234,7 @@ TEST_CASE ("Records played while the Spectrum tab is shown are in the Level and 
 {
     Graphing host;
     auto& display = host.expandedView().display();
-    auto& spectrum = host.showing<juce::Button> ("Spectrum");
+    auto& spectrum = host.showing<juce::Button> ("Detector");
     REQUIRE (spectrum.onClick != nullptr);
     spectrum.onClick();
     REQUIRE_FALSE (host.graph().isShowing());

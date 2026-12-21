@@ -20,7 +20,7 @@ void checkShows (host::EditorHost& host, DisplayTab tab)
 {
     auto& display = host.expandedView().display();
     CHECK (display.shownTab() == tab);
-    for (const auto& [title, shown] : { std::pair { "Level", DisplayTab::level }, std::pair { "Curve", DisplayTab::curve }, std::pair { "Spectrum", DisplayTab::spectrum } })
+    for (const auto& [title, shown] : { std::pair { "Level", DisplayTab::level }, std::pair { "Curve", DisplayTab::curve }, std::pair { "Detector", DisplayTab::spectrum } })
     {
         CAPTURE (title);
         CHECK (tabChip (host, title).getToggleState() == (tab == shown));
@@ -52,7 +52,7 @@ TEST_CASE ("The display opens on Level, its views Level, Curve and Spectrum on o
     checkShows (host, DisplayTab::curve);
     CHECK (host.expandedView().display().transferCurveInset().isShowing());
     CHECK (host.expandedView().display().timingResponseInset().isShowing());
-    click (host, "Spectrum", DisplayTab::spectrum);
+    click (host, "Detector", DisplayTab::spectrum);
     checkShows (host, DisplayTab::spectrum);
 
     // Space on the focused tab, as the keyboard picks one.
@@ -60,7 +60,7 @@ TEST_CASE ("The display opens on Level, its views Level, Curve and Spectrum on o
     CHECK (host.press (juce::KeyPress (juce::KeyPress::spaceKey)));
     CHECK (host.processor.displayTab() == DisplayTab::level);
     checkShows (host, DisplayTab::level);
-    tabChip (host, "Spectrum").grabKeyboardFocus();
+    tabChip (host, "Detector").grabKeyboardFocus();
     CHECK (host.press (juce::KeyPress (juce::KeyPress::spaceKey)));
     CHECK (host.processor.displayTab() == DisplayTab::spectrum);
     checkShows (host, DisplayTab::spectrum);
@@ -69,7 +69,7 @@ TEST_CASE ("The display opens on Level, its views Level, Curve and Spectrum on o
 TEST_CASE ("The chosen tab is saved with the session and restored, and a session saved without it opens on Level")
 {
     host::EditorHost host;
-    click (host, "Spectrum", DisplayTab::spectrum);
+    click (host, "Detector", DisplayTab::spectrum);
     const auto saved = host::saved (host.processor);
     CHECK_FALSE (harness::savedNamesContaining (harness::savedState (saved), "display_tab").isEmpty());
 
@@ -107,7 +107,7 @@ TEST_CASE ("The chosen tab isn't in a Preset, isn't an undo step and makes no si
     REQUIRE (session.loadPreset (preset, "Start"));
     const int steps = history.undoSteps();
 
-    click (host, "Spectrum", DisplayTab::spectrum);
+    click (host, "Detector", DisplayTab::spectrum);
     CHECK (harness::savedNamesContaining (session.presetState(), "display").isEmpty());
     CHECK (history.undoSteps() == steps);
     CHECK_FALSE (session.isLoadedPresetModified());
@@ -123,7 +123,7 @@ TEST_CASE ("The chosen tab isn't in a Preset, isn't an undo step and makes no si
     CHECK (host.processor.displayTab() == DisplayTab::level);
 
     // A Preset loaded.
-    click (host, "Spectrum", DisplayTab::spectrum);
+    click (host, "Detector", DisplayTab::spectrum);
     REQUIRE (session.loadPreset (preset, "Start"));
     host.settle();
     CHECK (host.processor.displayTab() == DisplayTab::spectrum);
@@ -133,14 +133,14 @@ TEST_CASE ("The chosen tab isn't in a Preset, isn't an undo step and makes no si
 TEST_CASE ("A session saved on a retired tab, Transfer Curve or Detection EQ, or with an unknown one, opens on Level, and is saved again as level")
 {
     host::EditorHost host;
-    click (host, "Spectrum", DisplayTab::spectrum);
+    click (host, "Detector", DisplayTab::spectrum);
     auto xml = harness::savedXml (host::saved (host.processor));
     REQUIRE (xml != nullptr);
     for (const auto* name : { "transfer_curve", "detection_eq", "waveform" })
     {
         CAPTURE (name);
         // Into an open editor on Spectrum, which follows it.
-        click (host, "Spectrum", DisplayTab::spectrum);
+        click (host, "Detector", DisplayTab::spectrum);
         xml->setAttribute ("display_tab", name);
         host::restore (host.processor, *xml);
         CHECK (host.processor.displayTab() == DisplayTab::level);
@@ -166,13 +166,13 @@ TEST_CASE ("The Spectrum view, after Level and Curve: a click shows it, saved as
     REQUIRE (session.loadPreset (preset, "Start"));
     const int steps = history.undoSteps();
 
-    auto& chip = tabChip (host, "Spectrum");
-    CHECK (chip.getTooltip() == "Show the Spectrum view");
+    auto& chip = tabChip (host, "Detector");
+    CHECK (chip.getTooltip() == "Show the Detector view");
     CHECK (chip.getX() >= tabChip (host, "Curve").getRight());
     CHECK (tabChip (host, "Curve").getX() >= tabChip (host, "Level").getRight());
-    CHECK (host.expandedView().display().tabContent (DisplayTab::spectrum).getTitle() == "Spectrum");
+    CHECK (host.expandedView().display().tabContent (DisplayTab::spectrum).getTitle() == "Detector");
 
-    click (host, "Spectrum", DisplayTab::spectrum);
+    click (host, "Detector", DisplayTab::spectrum);
     checkShows (host, DisplayTab::spectrum);
     CHECK (harness::savedNamesContaining (session.presetState(), "display").isEmpty());
     CHECK (history.undoSteps() == steps);
@@ -194,7 +194,7 @@ TEST_CASE ("The Spectrum view, after Level and Curve: a click shows it, saved as
     // The Compact View has no display, so no Spectrum tab.
     host.processor.setView (comp1::View::compact);
     host.reopen();
-    CHECK (host.findAll<juce::Button> ([] (juce::Button& b) { return b.getTitle() == "Spectrum" && b.isShowing(); }).empty());
+    CHECK (host.findAll<juce::Button> ([] (juce::Button& b) { return b.getTitle() == "Detector" && b.isShowing(); }).empty());
     CHECK (host.findAll<comp1::SpectrumDisplay> ([] (comp1::SpectrumDisplay& d) { return d.isShowing(); }).empty());
 }
 

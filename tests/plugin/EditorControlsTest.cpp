@@ -408,9 +408,9 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Compressor Panel");
     expected.push_back ("Copy A to B");
     expected.push_back ("Curve");
-    expected.push_back ("High-Pass");
+    expected.push_back ("Low Cut");
     expected.push_back ("Free Band");
-    expected.push_back ("Low-Pass");
+    expected.push_back ("High Cut");
     expected.push_back ("Detection Audition");
     expected.push_back ("Detection Free Band");
     expected.push_back ("Detection Free Band Frequency");
@@ -470,7 +470,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back (juce::String (juce::CharPointer_UTF8 ("Save as" "\xe2\x80\xa6")));
     expected.push_back ("Search Presets");
     expected.push_back ("Show User Presets Folder");
-    expected.push_back ("Spectrum");
+    expected.push_back ("Detector");
     expected.push_back ("Stereo");
     expected.push_back ("Stereo Link");
     expected.push_back ("Stereo Placement");
@@ -623,7 +623,7 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
     }
     // In order: the header's first, then these.
     // Timing comes before Comp. The Gate card owns a separate sequence from its opener.
-    juce::StringArray order { "Presets", "Global Bypass", "Level", "Curve", "Spectrum", open ? "Detection Audition" : "Threshold Line", "Output Meter",
+    juce::StringArray order { "Presets", "Global Bypass", "Level", "Curve", "Detector", open ? "Detection Audition" : "Threshold Line", "Output Meter",
                               "Attack", "Auto Release", "Release", "Hold", "Comp", "Compressor Panel",
                               "Threshold", "Comp Follow", "Ratio", "Knee", "Range", "Saturation", "Drive", "Colour", "Gate controls", "Hide Gate" };
     int lastGate = -1;

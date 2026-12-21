@@ -94,7 +94,7 @@ juce::RangedAudioParameter& parameterOf (juce::AudioProcessorValueTreeState& par
 juce::String helpOf (const juce::String& id)
 {
     static const std::map<juce::String, juce::String> lines {
-        { styleId, "The compressor's character: Clean, VCA, FET, Opto, Vocal, Instrument, Bus or Drums. Picking one sets its controls to suit." },
+        { styleId, "Loads a starting setup including timing, Gate and Limiter. Undo restores yours." },
         { detectionSourceId, "What the detector listens to: the track itself, or a sidechain from your DAW." },
         { detectionHighPassOnId, "Turns the detector's high-pass on or off, so bass pushes it less." },
         { detectionHighPassFrequencyId, "Below this the detector hears less; turn up so bass pumps it less." },
@@ -116,7 +116,7 @@ juce::String helpOf (const juce::String& id)
         { gateReleaseId, "How fast the Gate closes; longer lets tails ring." },
         { gateHoldId, "How long the Gate stays open before it starts closing." },
         { gatePositionId, "Whether the Gate comes before (Pre) or after (Post) the compressor." },
-        { compId, "How much it squeezes; up compresses harder. While Comp Follow is on it sets Threshold and Ratio." },
+        { compId, "Drag up for more compression. Comp engages Follow and changes Threshold and Ratio together." },
         { compFollowId, "While lit, Comp sets Threshold and Ratio for you; touching either turns it off." },
         { thresholdId, "The level where it starts to squeeze; drag down to compress more of the signal." },
         { ratioId, juce::String::fromUTF8 ("How hard it squeezes above Threshold; higher is firmer, \xe2\x88\x9e:1 limits.") },

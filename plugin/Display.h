@@ -100,7 +100,7 @@ private:
     std::array<Tab, std::size (displayTabs)> tabs { {
         { DisplayTab::level, "Level", level },
         { DisplayTab::curve, "Curve", curve },
-        { DisplayTab::spectrum, "Spectrum", spectrum },
+        { DisplayTab::spectrum, "Detector", spectrum },
     } };
     staple::SegmentedSwitch views;
 

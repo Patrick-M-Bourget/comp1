@@ -39,25 +39,24 @@ SpectrumDisplay::SpectrumDisplay (PluginProcessor& p)
                                             parameters::parameterOf (p.parameterState(), parameters::detectionBandFrequencyId),
                                             parameters::parameterOf (p.parameterState(), parameters::detectionBandGainId),
                                             parameters::parameterOf (p.parameterState(), parameters::detectionBandQId) }),
-      bands ("Detector band", { "High-Pass", "Free Band", "Low-Pass" },
+      bands ("Detector band", { "Low Cut", "Free Band", "High Cut" },
              [this] (int index) { selectBand (static_cast<DetectionHandles::Band> (index)); }),
       shape (parameters::parameterOf (p.parameterState(), parameters::detectionBandShapeId), p.session().editHistory(), {})
 {
-    setName ("Spectrum");
-    setTitle ("Spectrum");
+    setName ("Detector");
+    setTitle ("Detector");
     setInterceptsMouseClicks (false, true);
     addAndMakeVisible (handles);
     handles.onSelect = [this] (auto band) { selectBand (band); };
     bands.setRefined (true);
-    staple::setHelp (bands.segment (0), "Roll off bass in the detector without changing the audio.", "High-Pass");
+    staple::setHelp (bands.segment (0), "High-pass the detector to reject bass without changing the audio.", "Low Cut");
     staple::setHelp (bands.segment (1), "Emphasize or reduce a frequency range in the detector.", "Free Band");
-    staple::setHelp (bands.segment (2), "Roll off treble in the detector without changing the audio.", "Low-Pass");
+    staple::setHelp (bands.segment (2), "Low-pass the detector to reject treble without changing the audio.", "High Cut");
     staple::setHelp (field, "Press Return to apply the value or Escape to cancel.", "Detector value");
     addAndMakeVisible (bands);
     addChildComponent (shape);
     staple::setHelp (shape, parameters::helpOf (parameters::detectionBandShapeId), "Detection Band Shape");
     plugkit::ui::detector::configureAudition (audition, [this] (bool held) { processor.setDetectionAudition (held); });
-    addAndMakeVisible (audition);
     const std::array enableIds { parameters::detectionHighPassOnId, parameters::detectionBandOnId, parameters::detectionLowPassOnId };
     for (size_t i = 0; i < powers.size(); ++i)
     {
@@ -163,7 +162,6 @@ void SpectrumDisplay::resized()
     field.setVisible (false);
     handles.setBounds (getLocalBounds());
     auto row = getLocalBounds().removeFromTop (30).reduced (8, 3);
-    audition.setBounds (row.removeFromRight (24));
     const auto selected = static_cast<size_t> (bands.chosen());
     const bool freeBand = selected == static_cast<size_t> (DetectionHandles::Band::freeBand);
     bands.setBounds (row.removeFromLeft (std::min (bands.idealWidth(), row.getWidth() * 2 / 5)));
