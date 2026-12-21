@@ -258,10 +258,11 @@ CompactView::CompactView (PluginProcessor& p, LevelHistory& history)
     // Behind the row; a screen reader passes it.
     slab.setAccessible (false);
     addAndMakeVisible (slab);
-    hero.emplace (addCompKnob (compressor, p, compAttachment, ControlSection::Place::ownColumn, knobSize::hero), p, history);
+    auto& amount = addCompKnob (compressor, p, compAttachment, ControlSection::Place::ownColumn, knobSize::hero);
     // Comp is already named below the dial. Keep the group title for accessibility.
     compressor.setTitle ("Compressor");
     compressor.useReadouts();
+    hero.emplace (amount, p, history);
 
     int order = 0;
     for (juce::Component* part : std::initializer_list<juce::Component*> { slots[0].get(), &compressor, slots[1].get() })

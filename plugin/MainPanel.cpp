@@ -55,11 +55,6 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
         auto& knobParameter = parameter (id);
         controls::describe (hero->knob(), knobParameter);
         hero->knob().setName (knobParameter.getName (100));
-        hero->knob().spokenValue = [this, hero = hero, &knobParameter] (double plain) {
-            if (hero == &comp && ! following())
-                return juce::String ("Manual");
-            return controls::readoutValue (knobParameter, plain);
-        };
     }
 
     for (auto* hero : { &comp, &attack, &release })
