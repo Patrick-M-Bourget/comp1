@@ -171,13 +171,10 @@ void PluginEditor::layOutBody (juce::Rectangle<int> area)
     meterArea.removeFromBottom (bell + layout::gap);
     top.removeFromRight (layout::gap);
     // Each meter's label on the line under it: the meters give up only that line.
-    auto labelLine = meterArea.removeFromBottom (MeterLabel::lineHeight);
     for (auto& [meter, label] : meters)
     {
-        meter->setBounds (meterArea.removeFromLeft (layout::meterWidth));
-        label->setBounds (labelLine.removeFromLeft (layout::meterWidth));
+        label->place (*meter, meterArea.removeFromLeft (layout::meterWidth));
         meterArea.removeFromLeft (layout::gap);
-        labelLine.removeFromLeft (layout::gap);
     }
     // The slab floats over the display: it comes after it among the content's children.
     displaySlot.setBounds (top);
