@@ -144,7 +144,7 @@ TEST_CASE ("Editor CPU: the editor's tick and the display's paint per tick, on t
 
     std::printf ("Editor CPU per tick, %d ticks a tab, %.0f Hz ticks fixed at 1/60 s, display painted at %.0fx:\n",
                  rounds * ticksPerRound, 1.0 / tickSeconds, static_cast<double> (paintScale));
-    for (auto [name, costs] : { std::pair { "Level", &level }, std::pair { "Spectrum", &spectrum } })
+    for (auto [name, costs] : { std::pair { "Level", &level }, std::pair { "Detector", &spectrum } })
     {
         print (name, "tick", costs->tick);
         print (name, "paint", costs->paint);

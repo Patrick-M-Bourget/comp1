@@ -18,19 +18,12 @@ namespace
 {
 namespace colour = staple::tokens::colour;
 
-juce::StringArray viewNames()
-{
-    juce::StringArray names;
-    for (const auto& row : displayTabs)
-        names.add (juce::String (row.savedName).substring (0, 1).toUpperCase() + juce::String (row.savedName).substring (1));
-    return names;
-}
 } // namespace
 
 Display::Display (PluginProcessor& p, LevelHistory& history)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)), processor (p), levels (history), level (makeLevelGraph (history, p)),
       line (parameters::parameterOf (p.parameterState(), parameters::thresholdId), LevelGraph::scaleDb, plugkit::ui::ThresholdLine::Attach::byOwner),
-      inset (p, history), timing (p), spectrum (p), views ("Display", viewNames(), [this] (int index) {
+      inset (p, history), timing (p), spectrum (p), views ("Display", { tabs[0].name, tabs[1].name, tabs[2].name }, [this] (int index) {
           const auto tab = displayTabs[static_cast<std::size_t> (index)].tab;
           processor.setDisplayTab (tab);
           show (tab);
@@ -41,12 +34,12 @@ Display::Display (PluginProcessor& p, LevelHistory& history)
         views.segment (i).setTooltip ("Show the " + views.segment (i).getName() + " view");
     level.setName ("Level");
     curve.setName ("Curve");
-    spectrum.setName ("Spectrum");
+    spectrum.setName ("Detector");
     // The line is the knob's twin on the graph, so it carries a name of its own: the knob is the one control titled
     // "Threshold".
     line.setTitle ("Threshold Line");
     line.setTooltip ("Threshold: drag the line up or down");
-    staple::setHelp (views, "Level shows the signal and what it takes; Curve, how it responds; Spectrum, what the detector hears.", "Display");
+    staple::setHelp (views, "Level shows gain reduction. Curve shows the response. Detector shapes the trigger.", "Display");
     staple::setHelp (line, "Threshold: drag the line down to compress more of the signal.", "Threshold");
     staple::setHelp (inset, "Drag the Threshold handle across and the Ratio handle up or down; Alt-drag for Knee.", "Transfer Curve");
     staple::setHelp (timing, "Drag the Attack handle for how fast it grabs, the Release handle for how fast it lets go.", "Timing Response");
@@ -60,6 +53,8 @@ Display::Display (PluginProcessor& p, LevelHistory& history)
     int order = 0;
     views.setExplicitFocusOrder (++order);
     addAndMakeVisible (views);
+    spectrum.detectionAudition().setExplicitFocusOrder (++order);
+    addChildComponent (spectrum.detectionAudition());
     for (auto& [tab, name, content] : tabs)
     {
         content.setExplicitFocusOrder (++order);
@@ -129,6 +124,7 @@ void Display::show (DisplayTab tab)
     shown = tab;
     for (auto& [rowTab, name, content] : tabs)
         content.setVisible (rowTab == tab);
+    spectrum.detectionAudition().setVisible (tab == DisplayTab::spectrum);
     line.setVisible (tab == DisplayTab::level);
     views.setChosen (static_cast<int> (rowOf (tab)));
     repaint();
@@ -173,6 +169,8 @@ void Display::resized()
     auto area = getLocalBounds();
     auto row = area.removeFromTop (staple::SegmentedSwitch::height);
     views.setBounds (row.removeFromLeft (views.idealWidth()));
+    row.removeFromLeft (8);
+    spectrum.detectionAudition().setBounds (row.removeFromLeft (24));
     area.removeFromTop (contentGap);
     // Spectrum has frequency labels all the way across its bottom edge. Keep the
     // plot and the interactive nodes together above the centre wheel's crest.

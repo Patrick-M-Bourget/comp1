@@ -206,7 +206,7 @@ A Compact Slot's smaller control, a toggle or a small knob, under its primary.
 _Avoid_: Secondary control, sub-knob, satellite
 
 **Expanded View**:
-The editor showing every control, the Detection EQ's among them in the Detection section, and the display’s three tabs: Level, the Level and Gain Reduction Graph with the Transfer Curve inset and the Timing Response inset over it, Curve, the transfer curve, and Spectrum, the Spectrum display. The gate timing and compressor controls share one row. Detection opens directly above it. This is the suite's Full view. The shared footer icon switches to Compact view.
+The editor showing every control, the Detection EQ's among them in the Detection section, and the display’s three tabs: Level, the Level and Gain Reduction Graph with the Transfer Curve inset and the Timing Response inset over it, Curve, the transfer curve, and Detector, the spectrum display with the trigger filters. The gate timing and compressor controls share one row. Detection opens directly above it. This is the suite's Full view. The shared footer icon switches to Compact view.
 _Avoid_: Advanced view, pro mode
 
 **Level and Gain Reduction Graph**:
@@ -242,7 +242,7 @@ The 40% of Opto's Gain Reduction that releases at a time of Opto's own, from 500
 _Avoid_: Opto tail, slow release
 
 **Spectrum (display)**:
-The Expanded View's Spectrum tab: the spectrum of the input tap and of the output tap overlaid, the gap between them, where the output is under the input, shaded as Gain Reduction. comp1 is single-band, so the gap is the same at every frequency. Over it lie the Detection EQ's handles: the Detection High-Pass's and Detection Low-Pass's on its 0 dB line, dragged across to set their Frequency, and the Detection Free Band's at its Frequency and Gain, dragged to set both, with Alt or the mouse wheel for its Q.
+The Expanded View's Detector tab (saved as `spectrum`): the spectrum of the input tap and of the output tap overlaid, the gap between them, where the output is under the input, shaded as Gain Reduction. comp1 is single-band, so the gap is the same at every frequency. Over it lie the Detection EQ's handles: Low Cut (Detection High-Pass) and High Cut (Detection Low-Pass) on its 0 dB line, dragged across to set their Frequency, and the Detection Free Band's at its Frequency and Gain, dragged to set both, with Alt or the mouse wheel for its Q.
 _Avoid_: Analyzer (for the whole display), FFT view, spectrogram
 
 **Threshold handle** / **Ratio handle**:

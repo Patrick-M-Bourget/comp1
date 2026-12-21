@@ -328,7 +328,7 @@ TEST_CASE ("A screen reader finds the Spectrum display as a group titled Spectru
     auto* group = spectrum.getAccessibilityHandler();
     REQUIRE (group != nullptr);
     CHECK (group->getRole() == juce::AccessibilityRole::group);
-    CHECK (group->getTitle() == "Spectrum");
+    CHECK (group->getTitle() == "Detector");
     CHECK_FALSE (spectrum.getWantsKeyboardFocus());
 }
 

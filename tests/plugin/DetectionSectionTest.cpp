@@ -81,6 +81,9 @@ TEST_CASE ("The detector only shows settings for the selected band, follows auto
     spectrum.selectBand (band);
     auto& audition = spectrum.detectionAudition();
     REQUIRE (audition.isShowing());
+    const auto tabs = host.expandedView().display().viewSwitch().getScreenBounds();
+    CHECK (audition.getScreenBounds().getCentreY() == tabs.getCentreY());
+    CHECK (audition.getScreenBounds().getX() == tabs.getRight() + 8);
     REQUIRE (audition.getAccessibilityHandler() != nullptr);
     CHECK (audition.getAccessibilityHandler()->getTitle() == "Detection Audition");
     CHECK (audition.getAccessibilityHandler()->getRole() == juce::AccessibilityRole::button);
@@ -92,7 +95,7 @@ TEST_CASE ("The detector only shows settings for the selected band, follows auto
         CAPTURE (child->getTitle());
         CHECK (spectrum.getLocalBounds().contains (child->getBounds()));
         if (child != &spectrum.detectionHandles())
-            CHECK_FALSE (audition.getBounds().intersects (child->getBounds()));
+            CHECK_FALSE (audition.getScreenBounds().intersects (child->getScreenBounds()));
         if (auto* readout = dynamic_cast<plugkit::ui::FooterReadout*> (child))
         {
             ++reads;
