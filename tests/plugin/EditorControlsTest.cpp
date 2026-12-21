@@ -893,8 +893,8 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
             CHECK (c->getTitle() == name);
         listed.push_back (name);
     }
-    // Every name, in order; the same on mono, as the Compact View has no Clip Light.
-    const std::vector<juce::String> expected { "A/B Compare",
+    // The shared output meter exposes a clip light per channel.
+    std::vector<juce::String> expected { "A/B Compare",
                                                "Attack",
                                                "Auto Gain",
                                                "Auto Release",
@@ -913,9 +913,11 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "Global Bypass",
                                                "Guitar",
                                                "Hide help",
+                                               "Input",
                                                "Keys",
                                                "Knee",
                                                "Learn Threshold",
+                                               "Level and Gain Reduction Graph",
                                                "Limiter",
                                                juce::String (juce::CharPointer_UTF8 ("Load Preset File" "\xe2\x80\xa6")),
                                                "Lookahead",
@@ -941,12 +943,18 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "Stereo",
                                                "Style",
                                                "Switch to Full view",
+                                               "Threshold Line",
                                                "UI Scale",
                                                "Undo",
                                                "User",
                                                "Utility",
                                                "Vocals",
                                                "Wet" };
+    const auto beforeClose = std::find (expected.begin(), expected.end(), "Close Preset browser");
+    if (channels == juce::AudioChannelSet::stereo())
+        expected.insert (beforeClose, { "Clip Light Left", "Clip Light Right" });
+    else
+        expected.insert (beforeClose, "Clip Light");
     CHECK (listed == expected);
 }
 
@@ -982,7 +990,8 @@ TEST_CASE ("Tab walks the Compact View: the header, the Compact Slots and Comp, 
     }
     CHECK_FALSE (titles.contains ("Gain Reduction"));
     // In order: the header's first, then these, the body's seven (Clean's) one after another.
-    const juce::StringArray order { "Presets", "Global Bypass", "Attack",        "Knee",  "Comp", "Auto Threshold", "Learn Threshold", "Release",      "Auto Release",
+    const juce::StringArray order { "Presets", "Global Bypass", "Input", "Threshold Line", "Output Meter",
+                                    "Knee", "Attack", "Comp", "Auto Threshold", "Learn Threshold", "Release",      "Auto Release",
                                     "Style", "Comp Control", "Processing Mode", "Stereo", "Saturation", "Output",
                                     "Switch to Full view", "UI Scale" };
     int last = -1;
@@ -993,8 +1002,7 @@ TEST_CASE ("Tab walks the Compact View: the header, the Compact Slots and Comp, 
         CHECK (at > last);
         last = std::max (last, at);
     }
-    const int attack = titles.indexOf ("Attack");
-    CHECK (titles.indexOf ("Style") == attack + 7);
+    CHECK (titles.indexOf ("Style") == titles.indexOf ("Knee") + 7);
 
     // Shift+Tab, backwards.
     std::vector<juce::Component*> back;

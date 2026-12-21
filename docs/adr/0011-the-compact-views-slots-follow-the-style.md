@@ -1,5 +1,7 @@
 # The Compact View's slots follow the Style
 
+> [ADR 0013](0013-shared-level-display.md) supersedes the window, layout and meter placement described below.
+
 The Compact View keeps one fixed layout for every Style. Comp and the Gain Reduction meter are its core, in every Style, and two Compact Slots beside Comp show the controls that Style is most often tuned by. Only what the Compact Slots hold changes with the Style; nothing moves.
 
 A one-knob compressor is fast, but each kind of compressor is tuned by different controls beyond its amount: an opto by its emphasis and colour, a vocal leveller by its gate, a bus compressor by its attack, release and detection high-pass (docs/research/compact-view-style-controls.md). One set of controls for every Style would show some Styles controls they rarely need and hide the ones they do. A layout that changed with the Style would move controls under the user's hand and break muscle memory. A fixed layout whose slots follow the Style gives each Style its own controls at the same places.

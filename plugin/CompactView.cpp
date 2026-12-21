@@ -1,4 +1,5 @@
 #include "CompactView.h"
+#include "plugkit/ui/staple/controls/MainPanelRow.h"
 #include "plugkit/ui/staple/controls/Wheel.h"
 
 #include "Parameters.h"
@@ -9,7 +10,6 @@
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/Tokens.h"
-#include "plugkit/ui/staple/controls/CompactRow.h"
 
 #include <algorithm>
 
@@ -24,17 +24,14 @@ bool isOnOff (const juce::RangedAudioParameter& parameter) { return dynamic_cast
 
 int diameterOf (float knobSize) { return juce::roundToInt (knobSize); }
 
-// A knob's face, diameter across, at the top of area and centred across it, with its label on the line under it.
+// Share Full's side knob axis and label baseline, including smaller companions.
 void place (staple::Knob& knob, juce::Label& label, juce::Rectangle<int> area)
 {
-    const int diameter = diameterOf (knob.getDiameter());
-    const juce::Point<int> centre { area.getCentreX(), area.getY() + diameter / 2 };
+    const auto caption = area.removeFromBottom (staple::LabelledKnob::labelHeight);
+    const juce::Point<int> centre { area.getCentreX(), caption.getY() - staple::mainPanel::wheelSideCentreToLabel };
     knob.setBounds (juce::Rectangle<int> (knob.getIdealSize(), knob.getIdealSize()).withCentre (centre));
-    label.setBounds (area.getX(), area.getY() + diameter + staple::LabelledKnob::gap, area.getWidth(), staple::LabelledKnob::labelHeight);
+    label.setBounds (caption);
 }
-
-// The height of a knob diameter across with its label.
-int knobWithLabel (float diameter) { return diameterOf (diameter) + staple::LabelledKnob::gap + staple::LabelledKnob::labelHeight; }
 
 // The room above a slot's primary for its icon: a HeroControl's top icon and its gap.
 constexpr int iconRoom = staple::HeroControl::topIcon + staple::HeroControl::topIconsGap;
@@ -42,18 +39,18 @@ constexpr int iconRoom = staple::HeroControl::topIcon + staple::HeroControl::top
 bool isAutoRelease (const CompactSlotControl& control) { return *control.parameterId == parameters::autoReleaseId; }
 } // namespace
 
-CompactSlot::CompactSlot (const juce::String& name, PluginProcessor& p)
-    : processor (p), primaryKnob (knobSize::large), companionKnob (knobSize::medium)
+CompactSlot::CompactSlot (const juce::String& name, PluginProcessor& p, bool onLeft)
+    : processor (p), leftSlot (onLeft), primaryKnob (knobSize::large), companionKnob (knobSize::medium)
 {
     setName (name);
     controls::setUpKnob (primaryKnob, primaryLabel, {});
     controls::setUpKnob (companionKnob, companionLabel, {});
     // Tab's order: the primary, then the Companion, whichever kind shows.
-    primaryKnob.setExplicitFocusOrder (1);
-    companionKnob.setExplicitFocusOrder (2);
-    companionToggle.setExplicitFocusOrder (2);
+    primaryKnob.setExplicitFocusOrder (leftSlot ? 2 : 1);
+    companionKnob.setExplicitFocusOrder (leftSlot ? 1 : 2);
+    companionToggle.setExplicitFocusOrder (leftSlot ? 1 : 2);
     // Above the primary, but after it for Tab, as the Companion it is.
-    autoIcon.setExplicitFocusOrder (2);
+    autoIcon.setExplicitFocusOrder (leftSlot ? 1 : 2);
     autoIcon.setClickingTogglesState (true);
     autoIcon.setLitColour (staple::tokens::colour::curveMain);
     autoIcon.setIconSize (13.0f);
@@ -227,32 +224,32 @@ int CompactSlot::idealWidth()
             // A Companion's text, as a toggle's (the wider of the two kinds).
             width = std::max ({ width, staple::textWidth (font, juce::String (slot->companion.text).toUpperCase()), staple::LookAndFeel::idealToggleWidth (slot->companion.text) });
         }
-    return width;
+    return 2 * width;
 }
 
 int CompactSlot::idealHeight()
 {
-    return iconRoom + knobWithLabel (knobSize::large) + layout::gap + std::max (knobWithLabel (knobSize::medium), ControlSection::toggleHeight);
+    return iconRoom + diameterOf (knobSize::large) / 2 + staple::mainPanel::wheelSideCentreToLabel + staple::LabelledKnob::labelHeight;
 }
 
 void CompactSlot::resized()
 {
     auto area = getLocalBounds();
     area.removeFromTop (iconRoom);
-    place (primaryKnob, primaryLabel, area.removeFromTop (knobWithLabel (knobSize::large)));
+    const auto primary = leftSlot ? area.removeFromRight (area.getWidth() / 2) : area.removeFromLeft (area.getWidth() / 2);
+    place (primaryKnob, primaryLabel, primary);
     autoIcon.setBounds (staple::Wheel::cornerBounds (primaryKnob, *this, staple::Wheel::Corner::upperRight).constrainedWithin (getLocalBounds()));
-    area.removeFromTop (layout::gap);
     place (companionKnob, companionLabel, area);
     // The toggle centred on the small knob's face, as wide as its text.
     const int toggleWidth = std::min (area.getWidth(), staple::LookAndFeel::idealToggleWidth (companionToggle.getButtonText()));
     companionToggle.setBounds (juce::Rectangle<int> (toggleWidth, ControlSection::toggleHeight)
-                                   .withCentre ({ area.getCentreX(), area.getY() + diameterOf (knobSize::medium) / 2 }));
+                                   .withCentre ({ area.getCentreX(), primaryKnob.getBounds().getCentreY() }));
 }
 
 CompactView::CompactView (PluginProcessor& p, LevelHistory& history)
     : processor (p),
-      slots { std::make_unique<CompactSlot> ("Compact Slot A", p), std::make_unique<CompactSlot> ("Compact Slot B", p) },
-      compressor ({}, p), gainReduction (makeGainReductionMeter (history))
+      slots { std::make_unique<CompactSlot> ("Compact Slot A", p, true), std::make_unique<CompactSlot> ("Compact Slot B", p, false) },
+      compressor ({}, p)
 {
     setName ("Compact View");
     // Behind the row; a screen reader passes it.
@@ -284,9 +281,6 @@ CompactView::CompactView (PluginProcessor& p, LevelHistory& history)
     learn->button.setExplicitFocusOrder (3);
     compressor.addAndMakeVisible (learn->automatic);
     compressor.addAndMakeVisible (learn->button);
-    // Last for a screen reader; it takes no keyboard focus, so Tab passes it.
-    addAndMakeVisible (gainReduction);
-    gainReduction.setExplicitFocusOrder (++order);
     followStyle();
 }
 
@@ -310,24 +304,23 @@ void CompactView::followStyle()
 
 void CompactView::resized()
 {
-    // The suite's Compact row: three columns on the slab, the meter at the right.
-    const int rowHeight = std::max (CompactSlot::idealHeight(), compressor.idealHeight());
-    const auto row = staple::compactRow::layOut (getLocalBounds(), 3, rowHeight, layout::meterWidth);
-    gainReduction.setBounds (row.meters);
-    slab.setBounds (row.slab);
-    // Each part centred on its column, across and down; Comp's section may run a few px into the gaps either side.
-    const auto centreIn = [] (juce::Component& part, juce::Rectangle<int> column, int width, int height) {
-        part.setBounds (juce::Rectangle<int> (width, height).withCentre (column.getCentre()));
-    };
-    centreIn (*slots[0], row.controls[0], CompactSlot::idealWidth(), CompactSlot::idealHeight());
-    centreIn (compressor, row.controls[1], compressor.idealWidth(), compressor.idealHeight());
+    const auto bounds = getLocalBounds();
+    const auto centre = bounds.getCentreX();
+    slab.setBounds (bounds);
+    slab.setBulge (static_cast<float> (centre), staple::tokens::knob::refined::wheelCompact);
+    const int pitch = compressor.idealWidth() / 2 + CompactSlot::idealWidth() / 2 + layout::gap;
+    const int slotY = getHeight() - layout::gap - CompactSlot::idealHeight();
+    for (int i = 0; i < 2; ++i)
+        slots[static_cast<std::size_t> (i)]->setBounds (centre + (i == 0 ? -pitch : pitch) - CompactSlot::idealWidth() / 2,
+                                                      slotY, CompactSlot::idealWidth(), CompactSlot::idealHeight());
+    compressor.setBounds (centre - compressor.idealWidth() / 2, getHeight() - layout::gap - compressor.idealHeight(),
+                          compressor.idealWidth(), compressor.idealHeight());
     auto& dial = compressor.knobControls().front()->knob;
     const float outer = dial.getFaceRadius() + staple::tokens::knob::ringOffset;
     learn->automatic.setBounds (staple::Wheel::cornerBounds (dial, compressor, staple::Wheel::Corner::upperLeft, outer)
                                     .constrainedWithin (compressor.getLocalBounds()));
     learn->button.setBounds (staple::Wheel::cornerBounds (dial, compressor, staple::Wheel::Corner::upperRight, outer)
                                  .constrainedWithin (compressor.getLocalBounds()));
-    centreIn (*slots[1], row.controls[2], CompactSlot::idealWidth(), CompactSlot::idealHeight());
 }
 
 } // namespace comp1

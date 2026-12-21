@@ -320,7 +320,7 @@ TEST_CASE ("Compact View snapshot: with signal playing, so the Gain Reduction me
     host.edit (comp1::parameters::ratioId, 4.0f);
     host.edit (comp1::parameters::kneeId, 0.0f);
     host::EditorHost::click (host.expandedView().viewSwitch());
-    auto& meter = host.expandedView().compactView().gainReductionMeter();
+    auto& meter = host.expandedView().gainReductionMeter();
     host.playFor (0.5, host::steady (-6.0));
     REQUIRE (host.keepPlayingUntil (host::steady (-6.0), [&] { return meter.shownDb() > 17.0; }));
     harness::writeSnapshot (*host.editor, "compact-playing", {}, 1.0f);

@@ -4,14 +4,13 @@
 
 #include "CompFollowAttachment.h"
 #include "Controls.h"
-#include "GainReductionMeter.h"
 #include "HeroComp.h"
 #include "LevelHistory.h"
 #include "PluginProcessor.h"
 #include "comp1/Style.h"
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/staple/Tokens.h"
-#include "plugkit/ui/staple/controls/ControlSlab.h"
+#include "plugkit/ui/staple/controls/ControlStrip.h"
 #include "plugkit/ui/staple/controls/HeroControl.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/controls/Knob.h"
@@ -76,12 +75,12 @@ static_assert (
     "compactSlots lists every Style once, in Style's order");
 static_assert (std::size (compactSlots) == styleCount, "compactSlots has a row for every Style");
 
-// A Compact Slot: a primary knob at the kit's large size with its label under it, and its Companion under that, a
+// A Compact Slot: a primary knob at the kit's large size with its label under it, and its Companion on the outside, a
 // toggle or a knob at the kit's small size with its label. Auto Release, Release's own switch, is instead an icon
 // at the upper right of the primary, as in the expanded view. Each slot reserves the same space. It keeps its controls and rebinds them (show): a Style
 // change attaches them to another row's parameters, titles them with those parameters' names and shows the
 // Companion's kind, writing nothing. Its size is the same for every row (idealWidth, idealHeight), and so is where
-// each control sits in it. Tab walks the primary, then the Companion.
+// each control sits in it. Tab follows the controls from left to right.
 //
 // A rebinding can crossfade: the slot as it looked fades out over crossfadeMs, drawn over the rebound controls as they
 // fade in. The rebound controls take edits and Tab from the start; only alpha changes, never a place.
@@ -91,7 +90,7 @@ public:
     // The crossfade's time: the design system's menus-and-cards duration, the family's pop-in fade.
     static constexpr int crossfadeMs = staple::tokens::motion::dur2Ms;
 
-    CompactSlot (const juce::String& name, PluginProcessor& processor);
+    CompactSlot (const juce::String& name, PluginProcessor& processor, bool onLeft);
     ~CompactSlot() override;
 
     // Attaches the controls to row's parameters, crossfading from how the slot looks if crossfading and the slot is
@@ -119,6 +118,7 @@ private:
     void applyCrossfade (float progress);
 
     PluginProcessor& processor;
+    const bool leftSlot;
     staple::Knob primaryKnob, companionKnob;
     juce::Label primaryLabel, companionLabel;
     juce::ToggleButton companionToggle;
@@ -131,33 +131,22 @@ private:
     staple::Tween fade { crossfadeMs, 1.0f };
 };
 
-// The Compact View's body, under the editor's shared header and footer, named "Compact View": Compact Slot A, Comp,
-// Compact Slot B and the compressor's Gain Reduction meter, left to right in one row; Tab walks A's primary and
-// Companion, Comp, then B's (ADR 0011). Style is the footer's chip, and Output Gain is in the output popover the
-// footer's Output readout opens, as in the Expanded View.
+// Style controls beneath the shared Level display and meters. The slots flank Comp
+// in fixed positions, so changing Style leaves the wheel and graph in place.
 //
 // - Compact Slots A and B: what each shows is the Style's row in compactSlots, followed on the editor's tick, so
 //   only the Style parameter changes it, from the chip, a Preset, A/B Compare or undo alike. Following it writes
 //   nothing: a Style change writes only what chooseStyle() writes. A change crossfades the slots' contents, at once
 //   under reduced motion (setReducedMotion).
 // - Comp uses the same threshold or percentage control as Full, with a detector level ring.
-// - The Gain Reduction meter: the compressor's, on the editor's level history, as tall as the body, and no stop for Tab;
-//   a screen reader reaches it last.
-//
-// The suite's Compact standard (staple::compactRow, as limiter1's Compact view): the meter at the body's right edge, as
-// tall as the body, and slot A, Comp and slot B in the row's columns on the floating bell slab (staple::ControlSlab),
-// centred in the room the meter leaves, each centred down its column. Nothing's place depends on the Style, so a Style
-// change moves nothing; a larger window moves the slab to its new centre and makes the meter taller. Both views' controls attach to the same host
-// parameters, so an edit in one shows in the other.
 class CompactView final : public juce::Component
 {
 public:
     CompactView (PluginProcessor& processor, LevelHistory& history);
     ~CompactView() override;
 
-    GainReductionMeter& gainReductionMeter() { return gainReduction; }
     // The slab the row sits on, behind it.
-    staple::ControlSlab& controlSlab() { return slab; }
+    staple::ControlStrip& controlSlab() { return slab; }
     // Compact Slot A (0) or B (1).
     CompactSlot& compactSlot (std::size_t index) { return *slots[index]; }
     HeroComp& heroComp() { return *hero; }
@@ -173,10 +162,9 @@ private:
     void followStyle();
 
     PluginProcessor& processor;
-    staple::ControlSlab slab;
+    staple::ControlStrip slab;
     std::array<std::unique_ptr<CompactSlot>, 2> slots;
     ControlSection compressor;
-    GainReductionMeter gainReduction;
     bool followingShown = false;
     std::optional<CompFollowAttachment> compAttachment;
     std::optional<LearnAction> learn;

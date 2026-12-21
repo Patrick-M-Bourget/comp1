@@ -100,28 +100,23 @@ void PluginEditor::updateInputMeter()
 {
     const bool detector = displaySlot.shownTab() == DisplayTab::spectrum;
     inputLabel.setText (detector ? "KEY" : "IN");
-    inputLabel.setVisible (shown == View::expanded);
-    inputMeter.setVisible (shown == View::expanded && ! detector);
-    keyMeter.setVisible (shown == View::expanded && detector);
+    inputLabel.setVisible (true);
+    inputMeter.setVisible (! detector);
+    keyMeter.setVisible (detector);
 }
 
 void PluginEditor::show (View view)
 {
     shown = view;
-    updateInputMeter();
     const bool expanded = view == View::expanded;
-    for (juce::Component* part :
-         std::initializer_list<juce::Component*> { &displaySlot, &gainReduction, &outputMeter, &sections })
-        part->setVisible (expanded);
-    for (auto& [meter, label] : labelledMeters())
-        label->setVisible (expanded);
+    displaySlot.setCompact (! expanded);
+    sections.setVisible (expanded);
     compactBody.setVisible (! expanded);
     footer.showPartsFor (view);
     if (! expanded)
     {
         gateMenu.setOpen (false);
         displaySlot.spectrumDisplay().letGoOfDetectionAudition();
-
     }
 }
 
@@ -251,7 +246,6 @@ void PluginEditor::layOutBody (juce::Rectangle<int> area)
 {
     bodyArea = area;
     chromeHeight = std::max (0, content().getHeight() - area.getHeight());
-    compactBody.setBounds (area);
 
     const auto meters = labelledMeters();
     const int count = static_cast<int> (meters.size());
@@ -261,6 +255,7 @@ void PluginEditor::layOutBody (juce::Rectangle<int> area)
 
     const auto slabBounds = area.withHeight (height).withBottomY (area.getBottom());
     sections.setBounds (slabBounds);
+    compactBody.setBounds (slabBounds);
 
     auto top = area.withBottom (slabBounds.getY() + bell);
     auto inputArea = top.removeFromLeft (layout::meterWidth);
