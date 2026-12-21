@@ -22,7 +22,7 @@ staple::ChoiceChip::Config styleChip (PluginProcessor& processor, const juce::St
         const int character = static_cast<int> (characterOf (static_cast<Style> (choice)));
         return character == choice ? names[choice] : names[choice] + " (" + names[character] + ")";
     };
-    return { .offered =
+    return plugkit::ui::FooterSelector::presetChoice ({ .offered =
                  [] {
                      std::vector<int> offered;
                      for (const auto style : PluginProcessor::offeredStyles())
@@ -30,8 +30,7 @@ staple::ChoiceChip::Config styleChip (PluginProcessor& processor, const juce::St
                      return offered;
                  },
              .item = item,
-             .choose = [&processor] (int choice) { processor.chooseStyle (static_cast<Style> (choice)); },
-             .steps = false };
+             .choose = [&processor] (int choice) { processor.chooseStyle (static_cast<Style> (choice)); } });
 }
 } // namespace
 
