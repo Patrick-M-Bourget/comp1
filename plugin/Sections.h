@@ -111,12 +111,10 @@ private:
     // The controls under the title, which collapse hides.
     std::vector<juce::Component*> body();
     juce::String summaryOfParameters();
-    void auditionStateChanged();
 
     PluginProcessor& processor;
     std::unique_ptr<Disclosure> disclosureButton;
     staple::IconButton audition { "Detection Audition", staple::Icon::headphones };
-    bool holdingAudition = false;
     staple::Tween slide { staple::tokens::motion::dur3Ms, 0.0f };
     juce::String shownSummary;
 };

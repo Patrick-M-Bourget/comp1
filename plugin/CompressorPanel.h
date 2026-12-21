@@ -52,7 +52,6 @@ private:
     staple::SlideOutPanel slideOut;
     staple::IconButton source { "Detection Source", staple::Icon::detectionSource }, audition { "Detection Audition", staple::Icon::headphones };
     staple::PillButton follows;
-    bool holdingAudition = false;
     double detectionLevel;
     std::optional<CompFollowAttachment> thresholdAttachment, ratioAttachment;
     std::unique_ptr<staple::ParameterRing> kneeRing;

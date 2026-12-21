@@ -1,4 +1,5 @@
 #include "CompressorPanel.h"
+#include "plugkit/ui/DetectorActions.h"
 
 #include "Controls.h"
 #include "Parameters.h"
@@ -69,19 +70,7 @@ CompressorPanel::CompressorPanel (PluginProcessor& p, LevelHistory& h)
     // Detection Audition lasts while the button is held, by the mouse or by Space; it lights while it lasts.
     audition.setToggleable (true);
     audition.setIconSize (13.0f);
-    audition.setTitle ("Detection Audition");
-    audition.setTooltip ("Detection Audition: hold to hear what the detector hears");
-    audition.setLitColour (colour::anSc);
-    audition.setClickingTogglesState (false);
-    audition.setWantsKeyboardFocus (true);
-    audition.onStateChange = [this] {
-        const bool down = audition.getState() == juce::Button::buttonDown;
-        if (down == holdingAudition)
-            return;
-        holdingAudition = down;
-        audition.setToggleState (down, juce::dontSendNotification);
-        processor.setDetectionAudition (down);
-    };
+    plugkit::ui::detector::configureAudition (audition, [this] (bool down) { processor.setDetectionAudition (down); });
 
     // Follow (Comp Follow, its label short enough to draw whole across the column): on through followComp(), off through stopFollowingComp(), never written alone (ADR 0004).
     follows.setTitle (parameter (parameters::compFollowId).getName (100));
@@ -98,7 +87,6 @@ CompressorPanel::CompressorPanel (PluginProcessor& p, LevelHistory& h)
     staple::setHelp (fader, parameters::helpOf (parameters::thresholdId), "Threshold");
     staple::setHelp (ratio(), parameters::helpOf (parameters::ratioId), "Ratio");
     staple::setHelp (source, parameters::helpOf (parameters::detectionSourceId), "Detection Source");
-    staple::setHelp (audition, "Hold to hear what the detector hears.", "Detection Audition");
     staple::setHelp (follows, parameters::helpOf (parameters::compFollowId), "Comp Follow");
     slideOut.setIcons (&source, &audition);
     slideOut.setMiddle (&follows);
@@ -108,14 +96,14 @@ CompressorPanel::CompressorPanel (PluginProcessor& p, LevelHistory& h)
 CompressorPanel::~CompressorPanel()
 {
     audition.onStateChange = nullptr;
-    if (holdingAudition)
+    if (audition.getToggleState())
         processor.setDetectionAudition (false);
     history.unsubscribe (*this);
 }
 
 void CompressorPanel::letGoOfDetectionAudition()
 {
-    if (holdingAudition)
+    if (audition.getToggleState())
         audition.setState (juce::Button::buttonNormal);
 }
 
@@ -136,7 +124,7 @@ void CompressorPanel::tick (double)
 {
     follows.setToggleState (following(), juce::dontSendNotification);
     // A restore, or the Detection section, may have let go of Detection Audition.
-    if (holdingAudition && ! processor.detectionAudition())
+    if (audition.getToggleState() && ! processor.detectionAudition())
         letGoOfDetectionAudition();
 }
 

@@ -1,4 +1,5 @@
 #include "Sections.h"
+#include "plugkit/ui/DetectorActions.h"
 
 #include "Parameters.h"
 #include "ShownAutoGain.h"
@@ -132,13 +133,7 @@ DetectionSection::DetectionSection (PluginProcessor& p)
     addChoice (parameters::detectionBandShapeId, 96, true);
     addKnob (parameters::detectionBandGainId, knobSize::medium, "Gain", Place::underStack);
     addKnob (parameters::detectionBandQId, knobSize::medium, "Q");
-    audition.setTitle ("Detection Audition");
-    audition.setTooltip ("Detection Audition: hold to hear what the detector hears");
-    audition.setLitColour (staple::tokens::colour::anSc);
-    audition.setClickingTogglesState (false);
-    audition.setWantsKeyboardFocus (true);
-    staple::setHelp (audition, "Hold to hear what the detector hears.", "Detection Audition");
-    audition.onStateChange = [this] { auditionStateChanged(); };
+    plugkit::ui::detector::configureAudition (audition, [this] (bool down) { processor.setDetectionAudition (down); });
     addSelfPlaced (audition);
 
     slide.apply = [this] (float) {
@@ -158,25 +153,15 @@ DetectionSection::DetectionSection (PluginProcessor& p)
 DetectionSection::~DetectionSection()
 {
     audition.onStateChange = nullptr;
-    if (holdingAudition)
+    if (audition.getToggleState())
         processor.setDetectionAudition (false);
 }
 
 juce::Button& DetectionSection::disclosure() { return *disclosureButton; }
 
-void DetectionSection::auditionStateChanged()
-{
-    const bool down = audition.getState() == juce::Button::buttonDown;
-    if (down == holdingAudition)
-        return;
-    holdingAudition = down;
-    audition.setToggleState (down, juce::dontSendNotification);
-    processor.setDetectionAudition (down);
-}
-
 void DetectionSection::letGoOfDetectionAudition()
 {
-    if (holdingAudition)
+    if (audition.getToggleState())
         audition.setState (juce::Button::buttonNormal);
 }
 
@@ -209,7 +194,7 @@ void DetectionSection::follow()
         show (processor.detectionOpen(), false);
     // A restored session lets go of Detection Audition behind the button's back, and a button that isn't showing
     // (the editor's window hidden but not closed) can't be released, so it lets go too.
-    if (holdingAudition && (! processor.detectionAudition() || ! audition.isShowing()))
+    if (audition.getToggleState() && (! processor.detectionAudition() || ! audition.isShowing()))
         letGoOfDetectionAudition();
     if (auto now = summaryOfParameters(); now != shownSummary)
     {
