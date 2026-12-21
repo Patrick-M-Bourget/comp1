@@ -123,7 +123,7 @@ juce::String helpOf (const juce::String& id)
         { kneeId, "Increase the knee for a gentler transition around the threshold." },
         { attackId, "How fast it grabs; shorter catches more of each hit's front." },
         { releaseId, "How fast it lets go; longer is smoother, shorter is punchier." },
-        { autoReleaseId, "While lit, Release follows the music." },
+        { autoReleaseId, "Auto adapts recovery to the music. Release sets the base time." },
         { holdId, "Keep gain reduction steady for this long before release begins." },
         { rangeId, "The most it will turn down; more lets it take more." },
         { colourId, "Set how much distortion the selected style adds during compression." },

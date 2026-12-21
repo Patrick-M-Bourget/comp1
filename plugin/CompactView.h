@@ -121,7 +121,7 @@ private:
     juce::Label primaryLabel, companionLabel;
     juce::ToggleButton companionToggle;
     staple::IconButton autoIcon { "Auto Release", staple::Icon::automatic };
-    std::unique_ptr<juce::ParameterAttachment> driveEnabled;
+    std::unique_ptr<juce::ParameterAttachment> primaryEnabled;
     std::unique_ptr<juce::SliderParameterAttachment> primaryAttachment, companionKnobAttachment;
     std::unique_ptr<juce::ButtonParameterAttachment> companionToggleAttachment;
     // The slot as it looked before the rebinding, drawn at 1 - the crossfade's progress until it ends.
