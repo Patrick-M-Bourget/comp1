@@ -4,12 +4,37 @@
 // plugkit's (plugkit/ui/LevelHistory.h), the code comp1 lifted there, over comp1's LevelRecord.
 
 #include "PluginProcessor.h"
+#include <plugkit/LevelLearner.h>
+#include <plugkit/RunGrid.h>
 #include "plugkit/ui/LevelHistory.h"
 
 namespace comp1
 {
 
-using LevelHistory = plugkit::ui::LevelHistory<LevelRecord>;
+// One capture shared by Full and Compact. It lives only in this editor, on the
+// message thread. It never consumes a second copy of the audio-thread queue.
+class LevelHistory final : public plugkit::ui::LevelHistory<LevelRecord>
+{
+public:
+    LevelHistory (juce::Component& editor, PluginProcessor& p)
+        : plugkit::ui::LevelHistory<LevelRecord> (editor, p), processor (p) {}
+
+    void toggleLearn();
+    bool learning() const { return capturing; }
+    double learnProgress() const { return capturing ? learner.progress() : 0.0; }
+    juce::String learnHelp() const;
+    void tick (double seconds) override;
+    void observe (std::span<const LevelRecord> records);
+
+private:
+    void finish (const char* message);
+    PluginProcessor& processor;
+    plugkit::LevelLearner learner;
+    Settings original;
+    juce::String result;
+    double rate = 0, elapsed = 0;
+    bool capturing = false;
+};
 using ShownLevel = plugkit::ui::ShownLevel<LevelRecord>;
 
 } // namespace comp1

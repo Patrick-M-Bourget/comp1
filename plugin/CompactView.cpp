@@ -263,6 +263,7 @@ CompactView::CompactView (PluginProcessor& p, LevelHistory& history)
     compressor.setTitle ("Compressor");
     compressor.useReadouts();
     hero.emplace (amount, p, history);
+    learn.emplace (amount.knob, history);
 
     int order = 0;
     for (juce::Component* part : std::initializer_list<juce::Component*> { slots[0].get(), &compressor, slots[1].get() })
@@ -270,6 +271,7 @@ CompactView::CompactView (PluginProcessor& p, LevelHistory& history)
         addAndMakeVisible (*part);
         part->setExplicitFocusOrder (++order);
     }
+    compressor.addAndMakeVisible (learn->button);
     // Last for a screen reader; it takes no keyboard focus, so Tab passes it.
     addAndMakeVisible (gainReduction);
     gainReduction.setExplicitFocusOrder (++order);
@@ -280,6 +282,7 @@ CompactView::~CompactView() = default;
 
 void CompactView::followStyle()
 {
+    learn->refresh();
     const auto index = static_cast<std::size_t> (dynamic_cast<juce::AudioParameterChoice&> (parameters::parameterOf (processor.parameterState(), parameters::styleId)).getIndex());
     const auto style = compactSlots[std::min (index, std::size (compactSlots) - 1)].style;
     if (shownStyle == style)
@@ -305,6 +308,10 @@ void CompactView::resized()
     };
     centreIn (*slots[0], row.controls[0], CompactSlot::idealWidth(), CompactSlot::idealHeight());
     centreIn (compressor, row.controls[1], compressor.idealWidth(), compressor.idealHeight());
+    auto& dial = compressor.knobControls().front()->knob;
+    const float outer = dial.getFaceRadius() + staple::tokens::knob::ringOffset;
+    learn->button.setBounds (staple::Wheel::cornerBounds (dial, compressor, staple::Wheel::Corner::upperRight, outer)
+                                 .constrainedWithin (compressor.getLocalBounds()));
     centreIn (*slots[1], row.controls[2], CompactSlot::idealWidth(), CompactSlot::idealHeight());
 }
 

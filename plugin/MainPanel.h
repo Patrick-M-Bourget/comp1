@@ -1,5 +1,7 @@
 #pragma once
 
+#include "LearnAction.h"
+
 // The expanded dynamics strip keeps timing left of Comp and Range and Drive
 // on the right. The drawer exposes Threshold, Ratio and Knee. Release carries
 // Hold on its ring and Auto Release at its upper right. Drive carries Colour
@@ -78,6 +80,7 @@ private:
     staple::HeroControl comp, attack, release;
     std::optional<juce::ParameterAttachment> thresholdReading;
     std::optional<CompFollowAttachment> compAttachment;
+    std::optional<LearnAction> learn;
     juce::SliderParameterAttachment attackAttachment, releaseAttachment;
     staple::IconButton autoRelease { "Auto Release", staple::Icon::automatic };
     juce::ButtonParameterAttachment autoReleaseAttachment;

@@ -130,8 +130,70 @@ void PluginEditor::applyViewWindow()
     setSize (scaled (size.x), scaled (size.y));
 }
 
+void LevelHistory::finish (const char* message)
+{
+    capturing = false;
+    elapsed = 0;
+    result = message;
+}
+
+void LevelHistory::toggleLearn()
+{
+    if (capturing) return finish ("Cancelled. Threshold unchanged.");
+    original = processor.heldSettings();
+    rate = processor.preparedSampleRateHz();
+    if (rate <= 0) return finish ("Start playback, then try Learn again.");
+    if (original.globalBypass) return finish ("Turn on Comp1 before learning.");
+    if (original.rangeDb <= 0) return finish ("Raise Range above zero before learning.");
+    if (clean::playedCurveOf (original).inverseRatio >= 1)
+        return finish ("Raise Ratio above 1:1 before learning.");
+    processor.skipLevels();
+    learner.reset (rate);
+    elapsed = 0;
+    capturing = true;
+}
+
+juce::String LevelHistory::learnHelp() const
+{
+    if (capturing)
+        return learner.progress() == 0 ? "Play audio through the selected key. Click again to cancel."
+                                       : "Listening for three seconds of signal. Click again to cancel.";
+    if (result.isNotEmpty()) return result;
+    return "Play a representative phrase. Learn sets a fixed threshold for about 3 dB of reduction and turns off Follow.";
+}
+
+void LevelHistory::tick (double seconds)
+{
+    elapsed += seconds;
+    if (capturing)
+    {
+        if (rate != processor.preparedSampleRateHz() || original != processor.heldSettings())
+            finish ("Settings changed. Start Learn again.");
+        else if (elapsed >= 15)
+            finish ("Not enough signal. Check playback and Key, then retry.");
+    }
+    else if (elapsed >= 5)
+        result.clear();
+    plugkit::ui::LevelHistory<LevelRecord>::tick (seconds);
+}
+
+void LevelHistory::observe (std::span<const LevelRecord> records)
+{
+    if (! capturing) return;
+    for (const auto& record : records)
+    {
+        learner.push (record.detectionLevelDb, plugkit::runSamples);
+        if (! learner.ready()) continue;
+        finish (processor.learnThreshold (learner.levelDb())
+                    ? "Threshold set. Drag the Level line to fine-tune. Turning Comp resumes Follow."
+                    : "Could not set a useful threshold. Check Key and input level.");
+        break;
+    }
+}
+
 void PluginEditor::levelsRead (std::span<const LevelRecord> records)
 {
+    history.observe (records);
     gateLevel = plugkit::levelFloorDb;
     for (const auto& record : records)
         gateLevel = std::max (gateLevel, record.inputDb);

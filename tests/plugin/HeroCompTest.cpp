@@ -265,3 +265,98 @@ TEST_CASE ("Compact View snapshot: the hero Comp hovered with Comp Follow off an
     knob.getKnobTooltip()->setAlpha (1.0f);
     harness::writeSnapshot (*host.editor, "compact-comp-follow-off-hover", {}, 1.0f);
 }
+
+TEST_CASE ("Learn Threshold is reachable at the Comp corner in both views and shares cancellation")
+{
+    host::Playing host;
+    const auto before = host.processor.heldSettings();
+    const auto steps = host.processor.session().editHistory().undoSteps();
+    auto corner = [&]() -> staple::IconButton& {
+        auto& button = host.showing<staple::IconButton> ("Learn Threshold");
+        auto& knob = host.knob ("Comp");
+        auto& editor = host.expandedView();
+        const auto centre = editor.getLocalPoint (&button, button.getLocalBounds().getCentre());
+        const auto face = editor.getLocalPoint (&knob, knob.getFaceCentre().roundToInt());
+        CHECK (centre.x > face.x);
+        CHECK (centre.y < face.y);
+        CHECK (editor.getComponentAt (centre) == &button);
+        return button;
+    };
+    CHECK_FALSE (corner().getToggleState());
+    host.openCompressorPanel();
+    host::EditorHost::click (corner());
+    CHECK (corner().getIcon() == staple::Icon::close);
+    showCompactView (host);
+    auto& compact = corner();
+    REQUIRE (host.settleUntil ([&] { return compact.getToggleState(); }));
+    host::EditorHost::click (compact);
+    CHECK_FALSE (compact.getToggleState());
+    showExpandedView (host);
+    auto& expanded = corner();
+    REQUIRE (host.settleUntil ([&] { return ! expanded.getToggleState(); }));
+    CHECK (expanded.getIcon() == staple::Icon::search);
+    CHECK (host.processor.heldSettings() == before);
+    CHECK (host.processor.session().editHistory().undoSteps() == steps);
+}
+
+TEST_CASE ("Learn measures real detector runs at different recording levels and keeps a fixed threshold")
+{
+    host::Playing host;
+    auto& levels = host.expandedView().levelHistory();
+    auto& undo = host.processor.session().editHistory();
+    const auto play = [&] (auto signal) {
+        for (int i = 0; i < 32; ++i)
+        {
+            host.play (10, 512, signal);
+            levels.tick (5120.0 / 48000.0);
+        }
+    };
+    for (const double input : { -36.0, -20.0, -8.0 })
+    {
+        const int steps = undo.undoSteps();
+        levels.toggleLearn();
+        REQUIRE (levels.learning());
+        play (host::steady (input));
+        REQUIRE_FALSE (levels.learning());
+        CHECK (undo.undoSteps() == steps + 1);
+        const auto threshold = host.processor.heldSettings().thresholdDb;
+        CHECK_THAT (threshold, WithinAbs (input - 4.0, 0.15));
+        play (host::silence());
+        CHECK (host.processor.heldSettings().thresholdDb == threshold);
+    }
+}
+
+TEST_CASE ("Learn discards silence and abandons a capture after an edit or timeout")
+{
+    host::Playing host;
+    auto& levels = host.expandedView().levelHistory();
+    const auto before = host.processor.heldSettings();
+    levels.toggleLearn();
+    host.play (12, 512, host::silence());
+    levels.tick (0.15);
+    REQUIRE (levels.learning());
+    CHECK (levels.learnProgress() == 0);
+    levels.tick (16);
+    CHECK_FALSE (levels.learning());
+    CHECK (host.processor.heldSettings() == before);
+    levels.toggleLearn();
+    host.edit (parameters::thresholdId, -25.0f);
+    levels.tick (0.1);
+    CHECK_FALSE (levels.learning());
+    CHECK_THAT (host.processor.heldSettings().thresholdDb, WithinAbs (-25, 0.01));
+}
+
+TEST_CASE ("Learn follows an external key instead of the loud main input")
+{
+    host::Playing host (48000.0, juce::AudioChannelSet::stereo());
+    host.edit (parameters::detectionSourceId, 1.0f);
+    auto& levels = host.expandedView().levelHistory();
+    levels.toggleLearn();
+    for (int i = 0; i < 32; ++i)
+    {
+        host.play (10, 512, host::steady (-6), host::steady (-30));
+        levels.tick (5120.0 / 48000.0);
+    }
+    CHECK_FALSE (levels.learning());
+    CHECK_THAT (host.processor.heldSettings().thresholdDb, WithinAbs (-34, 0.15));
+}

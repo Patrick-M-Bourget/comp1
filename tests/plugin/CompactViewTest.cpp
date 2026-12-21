@@ -71,7 +71,7 @@ TEST_CASE ("The Compact View's Comp knob is the kit's hero, a Compact Slot's pri
     CHECK (compactKnob (host, "Knee").getDiameter() == staple::tokens::knob::frequency);
 }
 
-TEST_CASE ("Each Style's Compact Slots show its row, A's primary and Companion then B's, titled with their parameters' names and nothing else; each writes its parameter as one undo step, Comp Follow staying on")
+TEST_CASE ("Each Style's Compact Slots show its row, A's primary and Companion then B's, titled with their parameter names alongside Comp and Learn Threshold; each writes its parameter as one undo step, Comp Follow staying on")
 {
     // ADR 0011's table, each slot's primary then its Companion, by the parameters' names.
     struct Row
@@ -121,10 +121,10 @@ TEST_CASE ("Each Style's Compact Slots show its row, A's primary and Companion t
     host.settle();
     auto& body = host.expandedView().compactView();
 
-    // In each slot, its primary then its Companion; the body's controls are those and Comp, nothing else.
+    // In each slot, its primary then its Companion; the body's controls are those, Comp and Learn Threshold.
     const std::array<juce::Component*, 4> shown { &body.compactSlot (0).primary(), &body.compactSlot (0).companion(),
                                                   &body.compactSlot (1).primary(), &body.compactSlot (1).companion() };
-    std::set<juce::String> expected { "Comp" };
+    std::set<juce::String> expected { "Comp", "Learn Threshold" };
     for (size_t i = 0; i < shown.size(); ++i)
     {
         CAPTURE (i);
@@ -235,7 +235,7 @@ TEST_CASE ("Following a Style change, a Preset load or an A/B switch, the Compac
     CHECK (compact<juce::ToggleButton> (host, "Saturation").getToggleState());
 }
 
-TEST_CASE ("In every Style Tab walks the Compact View's body in one order: slot A's primary, its Companion, Comp, slot B's primary, its Companion")
+TEST_CASE ("In every Style Tab walks the Compact View's body in one order: slot A's primary, its Companion, Comp, Learn Threshold, slot B's primary, its Companion")
 {
     host::EditorHost host;
     showCompactView (host);
@@ -244,7 +244,7 @@ TEST_CASE ("In every Style Tab walks the Compact View's body in one order: slot 
     REQUIRE (host.processor.chooseStyle (style));
     host.settle();
     auto& body = host.expandedView().compactView();
-    std::vector<juce::Component*> expected { &body.compactSlot (0).primary(), &body.compactSlot (0).companion(), &compactKnob (host, "Comp") };
+    std::vector<juce::Component*> expected { &body.compactSlot (0).primary(), &body.compactSlot (0).companion(), &compactKnob (host, "Comp"), &host.showing<staple::IconButton> ("Learn Threshold") };
     if (style != comp1::Style::Drums && (style != comp1::Style::Opto || host.value (parameters::detectionHighPassOnId) > 0.5f))
         expected.push_back (&body.compactSlot (1).primary());
     expected.push_back (&body.compactSlot (1).companion());
@@ -258,7 +258,7 @@ TEST_CASE ("In every Style Tab walks the Compact View's body in one order: slot 
     }
 }
 
-TEST_CASE ("In every Style a screen reader walks the Compact View's body in one order: slot A's primary, its Companion, Comp, slot B's primary, its Companion, then the Gain Reduction meter")
+TEST_CASE ("In every Style a screen reader walks the Compact View's body in one order: slot A's primary, its Companion, Comp, Learn Threshold, slot B's primary, its Companion, then the Gain Reduction meter")
 {
     host::EditorHost host;
     showCompactView (host);
@@ -267,7 +267,7 @@ TEST_CASE ("In every Style a screen reader walks the Compact View's body in one 
     REQUIRE (host.processor.chooseStyle (style));
     host.settleAnimations();
     auto& body = host.expandedView().compactView();
-    const std::vector<juce::Component*> expected { &body.compactSlot (0).primary(), &body.compactSlot (0).companion(), &compactKnob (host, "Comp"),
+    const std::vector<juce::Component*> expected { &body.compactSlot (0).primary(), &body.compactSlot (0).companion(), &compactKnob (host, "Comp"), &host.showing<staple::IconButton> ("Learn Threshold"),
                                                    &body.compactSlot (1).primary(), &body.compactSlot (1).companion(), &body.gainReductionMeter() };
     // What a screen reader stops on: the body's components in focus order (JUCE's FocusTraverser, which its
     // accessibility navigation follows) that are shown, accessible and have a role, leaving out the containers
