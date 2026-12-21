@@ -1,5 +1,10 @@
 #include "plugkit/ui/EditorShell.h"
 #include "SpectrumDisplay.h"
+#include "Controls.h"
+#include "plugkit/ui/staple/Fonts.h"
+#include "plugkit/ui/staple/LookAndFeel.h"
+#include "plugkit/ui/staple/controls/ParseValue.h"
+#include "Parameters.h"
 
 #include "GainReductionShading.h"
 #include "plugkit/ui/Accessibility.h"
@@ -24,13 +29,96 @@ constexpr int scaleStepDb = 10;
 
 SpectrumDisplay::SpectrumDisplay (PluginProcessor& p)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)), processor (p),
-      sampleRate (plugkit::ui::sampleRateOrAssumed (p)), bypassFade (p.parameterState()), handles (p)
+      sampleRate (plugkit::ui::sampleRateOrAssumed (p)), bypassFade (p.parameterState()),
+      handles (p.session().editHistory(),
+               parameters::parameterOf (p.parameterState(), parameters::detectionHighPassOnId),
+               parameters::parameterOf (p.parameterState(), parameters::detectionHighPassFrequencyId),
+               parameters::parameterOf (p.parameterState(), parameters::detectionLowPassOnId),
+               parameters::parameterOf (p.parameterState(), parameters::detectionLowPassFrequencyId),
+               DetectionHandles::FreeBand { parameters::parameterOf (p.parameterState(), parameters::detectionBandOnId),
+                                            parameters::parameterOf (p.parameterState(), parameters::detectionBandFrequencyId),
+                                            parameters::parameterOf (p.parameterState(), parameters::detectionBandGainId),
+                                            parameters::parameterOf (p.parameterState(), parameters::detectionBandQId) }),
+      bands ("Detector band", { "High-Pass", "Free Band", "Low-Pass" },
+             [this] (int index) { selectBand (static_cast<DetectionHandles::Band> (index)); }),
+      shape (parameters::parameterOf (p.parameterState(), parameters::detectionBandShapeId), p.session().editHistory(), {})
 {
     setName ("Spectrum");
     setTitle ("Spectrum");
-    // Only the Detection EQ's handles take the mouse.
     setInterceptsMouseClicks (false, true);
     addAndMakeVisible (handles);
+    handles.onSelect = [this] (auto band) { selectBand (band); };
+    bands.setRefined (true);
+    staple::setHelp (bands.segment (0), "Roll off bass in the detector without changing the audio.", "High-Pass");
+    staple::setHelp (bands.segment (1), "Emphasize or reduce a frequency range in the detector.", "Free Band");
+    staple::setHelp (bands.segment (2), "Roll off treble in the detector without changing the audio.", "Low-Pass");
+    staple::setHelp (field, "Press Return to apply the value or Escape to cancel.", "Detector value");
+    addAndMakeVisible (bands);
+    addChildComponent (shape);
+    staple::setHelp (shape, parameters::helpOf (parameters::detectionBandShapeId), "Detection Band Shape");
+    plugkit::ui::detector::configureAudition (audition, [this] (bool held) { processor.setDetectionAudition (held); });
+    addAndMakeVisible (audition);
+    const std::array enableIds { parameters::detectionHighPassOnId, parameters::detectionBandOnId, parameters::detectionLowPassOnId };
+    for (size_t i = 0; i < powers.size(); ++i)
+    {
+        auto& param = parameters::parameterOf (p.parameterState(), enableIds[i]);
+        powers[i] = std::make_unique<staple::IconButton> (param.getName (100), staple::Icon::power);
+        auto& button = *powers[i];
+        plugkit::ui::detector::configureSwitch (button, true);
+        staple::setHelp (button, parameters::helpOf (enableIds[i]), button.getName());
+        buttons[i] = std::make_unique<juce::ButtonParameterAttachment> (param, button);
+        addChildComponent (button);
+    }
+    field.setJustification (juce::Justification::centred);
+    field.setFont (staple::font (staple::tokens::size::fs3));
+    field.setColour (juce::TextEditor::backgroundColourId, colour::bg0);
+    field.setColour (juce::TextEditor::textColourId, colour::text1);
+    field.onFocusLost = [this] { field.setVisible (false); };
+    const std::array ids { parameters::detectionHighPassFrequencyId, parameters::detectionHighPassSlopeId,
+                           parameters::detectionBandFrequencyId, parameters::detectionBandGainId, parameters::detectionBandQId,
+                           parameters::detectionLowPassFrequencyId, parameters::detectionLowPassSlopeId };
+    for (size_t i = 0; i < readings.size(); ++i)
+    {
+        auto& param = parameters::parameterOf (p.parameterState(), ids[i]);
+        const auto title = param.getName (100);
+        readings[i] = std::make_unique<plugkit::ui::FooterReadout> (title, "", "");
+        auto& item = *readings[i];
+        item.makeDraggable (title, parameters::helpOf (ids[i]));
+        auto& slider = item.setting();
+        sliders[i] = std::make_unique<juce::SliderParameterAttachment> (param, slider);
+        slider.describe (param);
+        staple::useUnitEntry (slider, param.getLabel());
+        item.onClick = [this, &item, &param] {
+            field.setTitle (item.getTitle());
+            field.setBounds (item.getBounds());
+            field.setColour (juce::TextEditor::focusedOutlineColourId, staple::LookAndFeel::accent (*this, colour::curveMain));
+            field.setText (param.getCurrentValueAsText(), false);
+            field.onEscapeKey = [this, &item] {
+                field.setVisible (false);
+                item.grabKeyboardFocus();
+            };
+            field.onReturnKey = [this, &item] {
+                if (item.setting().commitTypedText (field.getText()))
+                    field.onEscapeKey();
+                else
+                    field.selectAll();
+            };
+            field.setVisible (true);
+            field.grabKeyboardFocus();
+            field.selectAll();
+        };
+        if (ids[i] == parameters::detectionHighPassSlopeId || ids[i] == parameters::detectionLowPassSlopeId)
+            slider.setArrowSteps (6, 6);
+        slider.onValueChange = [&item, &param] {
+            auto text = controls::readoutValue (param, item.setting().getValue());
+            if (param.getParameterID() == parameters::detectionBandQId)
+                text = "Q " + text;
+            item.setButtonText (text);
+        };
+        slider.onValueChange();
+        addChildComponent (item);
+    }
+    addChildComponent (field);
     analyzer.showPreEq = true;
     analyzer.showPostEq = true;
     analyzer.showSidechain = false;
@@ -46,7 +134,58 @@ float SpectrumDisplay::outputAlpha() const { return bypassFade.dim (1.0f); }
 
 float SpectrumDisplay::gainReductionAlpha() const { return bypassFade.dim (gainReductionShadingAlpha); }
 
-void SpectrumDisplay::resized() { handles.setBounds (getLocalBounds()); }
+SpectrumDisplay::~SpectrumDisplay()
+{
+    letGoOfDetectionAudition();
+    audition.onStateChange = nullptr;
+}
+
+void SpectrumDisplay::letGoOfDetectionAudition()
+{
+    if (audition.getToggleState())
+        audition.setState (juce::Button::buttonNormal);
+}
+
+void SpectrumDisplay::visibilityChanged()
+{
+    if (! isShowing())
+        letGoOfDetectionAudition();
+}
+
+void SpectrumDisplay::selectBand (DetectionHandles::Band band)
+{
+    bands.setChosen (static_cast<int> (band));
+    resized();
+}
+
+void SpectrumDisplay::resized()
+{
+    field.setVisible (false);
+    handles.setBounds (getLocalBounds());
+    auto row = getLocalBounds().removeFromTop (30).reduced (8, 3);
+    audition.setBounds (row.removeFromRight (24));
+    const auto selected = static_cast<size_t> (bands.chosen());
+    const bool freeBand = selected == static_cast<size_t> (DetectionHandles::Band::freeBand);
+    bands.setBounds (row.removeFromLeft (std::min (bands.idealWidth(), row.getWidth() * 2 / 5)));
+    row.removeFromLeft (6);
+    for (size_t i = 0; i < powers.size(); ++i)
+    {
+        powers[i]->setVisible (i == selected);
+        if (i == selected)
+            powers[i]->setBounds (row.removeFromLeft (24));
+    }
+    shape.setVisible (freeBand);
+    if (freeBand)
+        shape.setBounds (row.removeFromLeft (std::min (100, row.getWidth() / 3)));
+    const int width = std::min (88, row.getWidth() / (freeBand ? 3 : 2));
+    for (size_t i = 0; i < readings.size(); ++i)
+    {
+        const auto band = i < 2 ? 0u : i < 5 ? 1u : 2u;
+        readings[i]->setVisible (band == selected);
+        if (band == selected)
+            readings[i]->setBounds (row.removeFromLeft (width));
+    }
+}
 
 display::DisplayGeometry SpectrumDisplay::geometry() const { return { .width = getWidth(), .height = getHeight() }; }
 
@@ -93,6 +232,8 @@ void SpectrumDisplay::readTaps()
 
 void SpectrumDisplay::tick (double seconds)
 {
+    if (audition.getToggleState() && (! isShowing() || ! processor.detectionAudition()))
+        letGoOfDetectionAudition();
     if (const double rate = plugkit::ui::sampleRateOrAssumed (processor); ! juce::exactlyEqual (rate, sampleRate))
     {
         sampleRate = rate;

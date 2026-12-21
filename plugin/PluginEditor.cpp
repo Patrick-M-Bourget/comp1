@@ -2,7 +2,7 @@
 
 #include "Parameters.h"
 #include "plugkit/ui/staple/Layout.h"
-#include "plugkit/ui/staple/controls/MainPanelRow.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <algorithm>
@@ -14,23 +14,36 @@ namespace layout = staple::tokens::layout;
 
 PluginEditor::PluginEditor (PluginProcessor& p)
     : EditorShell (p, p.session(), { "comp1", parameters::globalBypassId }), history (*this, p), displaySlot (p, history),
-      outputMeter (p), main (p, history), gate (p), detection (p), footer (p, history), compactBody (p, history)
+      outputMeter (p), main (p, history),
+      gate (parameterRanges::threshold.low, parameterRanges::threshold.high, "Gate Attack", "Attack", "Gate Release", "Release"),
+      footer (p, history), compactBody (p, history)
 {
     editorTick().add (history);
     sections.setName ("Sections");
-    detection.useReadouts();
     // Behind the sections, painting only.
     sections.addAndMakeVisible (slab);
-    // Tab's order within: the main panel, then Gate and Detection.
+    // Tab's order within: the main panel, then Gate.
     int sectionOrder = 0;
     sections.addAndMakeVisible (main);
     main.setExplicitFocusOrder (++sectionOrder);
-    // Threshold, Ratio and Comp Follow are in the main panel's Compressor panel.
-    for (Section* section : std::initializer_list<Section*> { &gate, &detection })
-    {
-        sections.addAndMakeVisible (*section);
-        section->setExplicitFocusOrder (++sectionOrder);
-    }
+    sections.addAndMakeVisible (gateMenu);
+    gateMenu.setExplicitFocusOrder (++sectionOrder);
+    content().addChildComponent (gate);
+    auto& enabled = *p.parameterState().getParameter (parameters::gateId);
+    gateMenu.isOn = [&enabled] { return enabled.getValue() > 0.5f; };
+    gateState = std::make_unique<juce::ParameterAttachment> (enabled, [this] (float) { gateMenu.repaint(); });
+    auto parameter = [&p] (const juce::String& id) -> juce::RangedAudioParameter& { return *p.parameterState().getParameter (id); };
+    using Binding = plugkit::ui::WetGateBinding;
+    auto& edits = p.session().editHistory();
+    gateBinding = std::make_unique<Binding> (gate, gatePower,
+        Binding::Parameters { enabled, parameter (parameters::gateThresholdId), parameter (parameters::gateReleaseId),
+                              nullptr, nullptr, &parameter (parameters::gateAttackId) }, edits);
+    gateHold = std::make_unique<staple::ParameterRing> (gate.secondKnob(), parameter (parameters::gateHoldId));
+    gatePosition = std::make_unique<staple::ChoiceChip> (parameter (parameters::gatePositionId), edits, staple::ChoiceChip::Config {});
+    gateBinding->bindDynamics (*gateHold, gateRange, parameter (parameters::gateRangeId), *gatePosition, gatePower);
+    Binding::attachTab (gateMenu, gate, [this] { return displaySlot.getBounds().reduced (layout::gap); });
+    history.subscribe (*this);
+    gate.threshold().readLevel = [this] { return gateLevel; };
     content().addAndMakeVisible (gainReduction);
     for (auto& [meter, label] : labelledMeters())
         content().addAndMakeVisible (*label);
@@ -42,12 +55,6 @@ PluginEditor::PluginEditor (PluginProcessor& p)
         content().addAndMakeVisible (*child);
         child->setExplicitFocusOrder (order++);
     }
-    // The Detection section's slide gives the display what it takes, or takes it back, the window keeping its size.
-    detection.onHeightChange = [this] {
-        if (! bodyArea.isEmpty())
-            layOutBody (bodyArea);
-        applyViewWindow();
-    };
     // The Compressor's panel slides open within the main panel: the slab is laid out again each frame.
     main.onWidthChange = [this] {
         if (! bodyArea.isEmpty())
@@ -98,7 +105,8 @@ void PluginEditor::show (View view)
     footer.showPartsFor (view);
     if (! expanded)
     {
-        detection.letGoOfDetectionAudition();
+        gateMenu.setOpen (false);
+        displaySlot.spectrumDisplay().letGoOfDetectionAudition();
         main.compressorPanel().letGoOfDetectionAudition();
     }
 }
@@ -106,7 +114,6 @@ void PluginEditor::show (View view)
 void PluginEditor::applyViewWindow()
 {
     const auto& [defaultSize, windowMinimum, maximum] = PluginProcessor::windowOf (shown);
-    // With Detection showing, tall enough for the display to keep its minimum.
     const juce::Point<int> minimum { windowMinimum.x, windowMinimum.y + (shown == View::expanded ? extraMinimumHeight() : 0) };
     auto& session = static_cast<PluginProcessor&> (processor).session();
     const float scale = static_cast<float> (session.uiScalePercent()) / 100.0f;
@@ -123,17 +130,34 @@ void PluginEditor::applyViewWindow()
     setSize (scaled (size.x), scaled (size.y));
 }
 
-PluginEditor::~PluginEditor() = default;
+void PluginEditor::levelsRead (std::span<const LevelRecord> records)
+{
+    gateLevel = plugkit::levelFloorDb;
+    for (const auto& record : records)
+        gateLevel = std::max (gateLevel, record.inputDb);
+}
+
+PluginEditor::~PluginEditor()
+{
+    gateMenu.setOpen (false);
+    history.unsubscribe (*this);
+    gateMenu.setOpener (nullptr);
+}
+
+static int curveHeight()
+{
+    return staple::ControlStrip::bulgeHeightFor (staple::tokens::knob::refined::wheelCompact);
+}
 
 std::array<std::pair<juce::Component*, MeterLabel*>, 2> PluginEditor::labelledMeters()
 {
-    return { { { &gainReduction, &compLabel }, { &outputMeter, &outputLabel } } };
+    return { { { &gainReduction, &reductionLabel }, { &outputMeter, &outputLabel } } };
 }
 
 int PluginEditor::slabHeight()
 {
-    return slab.bellHeight() + staple::ControlSlab::paddingTop + detection.idealHeight() + 12
-           + main.idealHeight() + staple::ControlSlab::paddingBottom;
+    // The wheel sits inside the crown. Only the side controls need to clear the shoulders.
+    return 32 + main.idealHeight() + layout::gap;
 }
 
 int PluginEditor::extraMinimumHeight()
@@ -141,7 +165,7 @@ int PluginEditor::extraMinimumHeight()
     if (bodyArea.isEmpty())
         return 0;
     // With Detection open the display ends where the slab's bell starts.
-    const int displayAtMinimum = PluginProcessor::expandedWindow.minimum.y - chromeHeight - (slabHeight() - slab.bellHeight());
+    const int displayAtMinimum = PluginProcessor::expandedWindow.minimum.y - chromeHeight - (slabHeight() - curveHeight());
     // Rounded up to whole 4 px, so the window's height is whole at every UI Scale (75 %, 125 %, 150 %).
     const int extra = std::max (0, minimumDisplayHeight - displayAtMinimum);
     return (extra + 3) / 4 * 4;
@@ -156,14 +180,10 @@ void PluginEditor::layOutBody (juce::Rectangle<int> area)
     const auto meters = labelledMeters();
     const int count = static_cast<int> (meters.size());
     const int metersWidth = count * layout::meterWidth + (count - 1) * layout::gap;
-    const int bell = slab.bellHeight();
+    const int bell = curveHeight();
     const int height = slabHeight();
 
-    const int controls = main.idealWidth() + layout::groupGap + gate.idealWidth();
-    const int width = std::min (area.getWidth(), std::max (detection.idealWidth(), controls) + 2 * staple::ControlSlab::paddingSide);
-    const int displayWidth = area.getWidth() - metersWidth - layout::gap;
-    const int left = area.getX() + std::max (0, (displayWidth - width) / 2);
-    const juce::Rectangle<int> slabBounds (left, area.getBottom() - height, width, height);
+    const auto slabBounds = area.withHeight (height).withBottomY (area.getBottom());
     sections.setBounds (slabBounds);
 
     auto top = area.withBottom (slabBounds.getY() + bell);
@@ -176,27 +196,30 @@ void PluginEditor::layOutBody (juce::Rectangle<int> area)
         label->place (*meter, meterArea.removeFromLeft (layout::meterWidth));
         meterArea.removeFromLeft (layout::gap);
     }
+    // Match the painted endpoints, allowing for the half labels at 0 and 24 dB.
+    constexpr int halfLabel = GainReductionMeter::labelHeight / 2;
+    gainReduction.setBounds (gainReduction.getBounds().withTrimmedTop (outputMeter.paddingTop - halfLabel)
+                                                     .withTrimmedBottom (outputMeter.paddingBottom - halfLabel));
+    // The scale occupies the left of the GR column. Centre its caption on the rail.
+    const int railX = gainReduction.getX() + juce::roundToInt (gainReduction.barArea().getCentreX());
+    reductionLabel.setBounds (reductionLabel.getBounds().withSizeKeepingCentre (reductionLabel.textWidth(), MeterLabel::lineHeight)
+                                  .withCentre ({ railX, reductionLabel.getBounds().getCentreY() }));
     // The slab floats over the display: it comes after it among the content's children.
     displaySlot.setBounds (top);
 
-    // The compressor drawer expands horizontally. Only the detector
-    // borrows height from the display. The knob baseline stays fixed.
-    slab.setBounds (sections.getLocalBounds());
-    auto row = staple::ControlSlab::contentArea (sections.getLocalBounds());
-    const int inset = std::max (0, (row.getWidth() - controls) / 2);
-    row = row.reduced (inset, 0);
-    auto detail = row.removeFromTop (detection.idealHeight());
-    detection.setBounds (detail.withWidth (detection.idealWidth()));
-    row.removeFromTop (12);
-    main.setBounds (row.removeFromLeft (main.idealWidth()));
-    const int divider = row.removeFromLeft (layout::groupGap).getCentreX();
-    const int gateTop = row.getY();
-    gate.setBounds (row.withTop (gateTop));
-    gate.alignRow (main.getY() - gateTop + main.heroRow().faceCentreY(), main.getBottom() - gateTop - staple::HeroControl::titleHeight);
-    std::vector<juce::Rectangle<int>> dividers { { divider, row.getY() + 8, 1, row.getHeight() - 16 } };
-    for (const auto& line : main.dividers())
-        dividers.push_back (line + main.getPosition());
-    slab.setDividers (std::move (dividers));
+    const auto bounds = sections.getLocalBounds();
+    const int w = std::min (main.idealWidth(), bounds.getWidth());
+    const int y = bounds.getBottom() - main.idealHeight() - layout::gap;
+    main.setBounds (bounds.getCentreX() - w / 2, y, w, main.idealHeight());
+    slab.setBounds (bounds);
+    slab.setBulge (static_cast<float> (main.getX() + main.wheelCentreX()), staple::tokens::knob::refined::wheelCompact);
+    const int tabWidth = gateMenu.idealWidth();
+    const auto& attack = main.attackControl().knob();
+    const auto face = sections.getLocalArea (&attack, attack.getLocalBounds());
+    gateMenu.setBounds (face.getCentreX() - tabWidth / 2, bell + 2, tabWidth, staple::SectionTab::idealHeight());
+    if (gate.isCard())
+        gate.showAsCard (gateMenu, displaySlot.getBounds().reduced (layout::gap), &gateMenu);
+
 }
 
 } // namespace comp1

@@ -60,10 +60,10 @@ constexpr std::array everyStyle { comp1::Style::Clean, comp1::Style::VCA,       
 
 } // namespace
 
-TEST_CASE ("The Compact View's Comp knob is the kit's hero, a Compact Slot's primary the kit's large and a knob Companion the kit's medium, while the Expanded View's Comp stays large")
+TEST_CASE ("The Compact View's Comp knob is the kit's hero, a Compact Slot's primary the kit's large and a knob Companion the kit's medium, while Full uses the shared dynamics wheel")
 {
     host::EditorHost host;
-    CHECK (host.knob ("Comp").getDiameter() == staple::tokens::knob::gain);
+    CHECK (host.knob ("Comp").getDiameter() == staple::tokens::knob::refined::wheelCompact);
     showCompactView (host);
     CHECK (compactKnob (host, "Comp").getDiameter() == staple::tokens::knob::hero);
     // Clean: Attack over Knee in slot A.
@@ -93,6 +93,16 @@ TEST_CASE ("Each Style's Compact Slots show its row, A's primary and Companion t
     host::EditorHost host;
     showCompactView (host);
     REQUIRE (host.processor.chooseStyle (row.style));
+    if (row.style == comp1::Style::Drums)
+    {
+        host.edit (parameters::saturationId, 0.0f);
+        host.settle();
+        auto& drive = compactKnob (host, "Drive");
+        CHECK_FALSE (drive.isEnabled());
+        CHECK_FALSE (drive.commitTypedText ("12"));
+        host.edit (parameters::saturationId, 1.0f);
+        CHECK (drive.isEnabled());
+    }
     host.settle();
     auto& body = host.expandedView().compactView();
 
@@ -219,8 +229,10 @@ TEST_CASE ("In every Style Tab walks the Compact View's body in one order: slot 
     REQUIRE (host.processor.chooseStyle (style));
     host.settle();
     auto& body = host.expandedView().compactView();
-    const std::vector<juce::Component*> expected { &body.compactSlot (0).primary(), &body.compactSlot (0).companion(), &compactKnob (host, "Comp"),
-                                                   &body.compactSlot (1).primary(), &body.compactSlot (1).companion() };
+    std::vector<juce::Component*> expected { &body.compactSlot (0).primary(), &body.compactSlot (0).companion(), &compactKnob (host, "Comp") };
+    if (style != comp1::Style::Drums)
+        expected.push_back (&body.compactSlot (1).primary());
+    expected.push_back (&body.compactSlot (1).companion());
     expected.front()->grabKeyboardFocus();
     REQUIRE (expected.front()->hasKeyboardFocus (false));
     for (size_t i = 1; i < expected.size(); ++i)
@@ -283,6 +295,12 @@ TEST_CASE ("After a Style change a Compact Slot control's accessible name and va
     // The Expanded View's knob, or knob ring (Colour is on Drive's), for the parameter named name: what the parameter's
     // value reads as there.
     const auto expandedValue = [&] (const juce::String& name) {
+        if (name == "Detection High-Pass Frequency")
+        {
+            auto readings = host.findAll<plugkit::ui::FooterReadout> ([&] (auto& c) { return c.getTitle() == name && ! body.isParentOf (&c); });
+            REQUIRE (readings.size() == 1);
+            return readings.front()->getButtonText();
+        }
         auto knobs = host.findAll<juce::Slider> ([&] (juce::Slider& k) { return k.getTitle() == name && ! body.isParentOf (&k); });
         REQUIRE (knobs.size() == 1);
         return knobs.front()->getAccessibilityHandler()->getValueInterface()->getCurrentValueAsString();

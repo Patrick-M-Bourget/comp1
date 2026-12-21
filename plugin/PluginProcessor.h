@@ -8,6 +8,7 @@
 #include "plugkit/ui/LevelHistory.h"
 #include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/Session.h"
+#include "plugkit/ui/staple/Tokens.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -118,7 +119,8 @@ public:
     // The Expanded View's logical size (as at 100% UI Scale), and its limits: at the minimum every section fits, the
     // section rows' grid (both rows as wide, Detection under Gate and Compressor) inside the window's padding, and each
     // size is whole pixels at every UI Scale.
-    static constexpr plugkit::ui::Session::Window expandedWindow { { 1400, 860 }, { 1356, 720 }, { 2560, 1600 } };
+    static constexpr plugkit::ui::Session::Window expandedWindow { { staple::tokens::layout::editorMediumWidth, staple::tokens::layout::editorMediumHeight },
+                                                       { 1060, 680 }, { 2560, 1600 } };
     // The Compact View's, opening at its minimum: the suite's Compact size, limiter1's (ADR 0012). There the header's
     // groups, the body's row on its slab (staple::compactRow) with the Gain Reduction meter beside it, and the footer
     // with every readout at full length beside plugkit's Full | Compact switch fit, and the Preset browser's panel fits
@@ -221,9 +223,8 @@ public:
     // The hidden view's logical size (as at 100% UI Scale), within its limits: its default until it has been shown.
     juce::Point<int> hiddenViewSize() const;
 
-    // Whether the Expanded View's Detection section is open: collapsed for a new instance; saved with the session,
-    // read back on restore (collapsed for a session saved without it), and in no Preset; not an undo step, and it makes
-    // no side Modified. Any thread.
+    // Preserve the former Detection disclosure flag for older sessions. The editor
+    // now exposes detector controls directly in Spectrum.
     bool detectionOpen() const { return openDetection.load (std::memory_order_relaxed); }
     void setDetectionOpen (bool open) { openDetection.store (open, std::memory_order_relaxed); }
 

@@ -1,4 +1,5 @@
 #include "MainPanel.h"
+#include "plugkit/ui/CompressorControls.h"
 #include "plugkit/ui/staple/controls/Wheel.h"
 
 #include "Controls.h"
@@ -14,9 +15,7 @@ namespace comp1
 namespace
 {
 namespace colours = staple::tokens::colour;
-namespace mainPanel = staple::mainPanel;
-
-constexpr float heroKnob = staple::tokens::knob::gain;
+namespace sizes = plugkit::ui::compressor;
 
 bool isOn (PluginProcessor& processor, const juce::String& id)
 {
@@ -27,16 +26,16 @@ bool isOn (PluginProcessor& processor, const juce::String& id)
 MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
       processor (p),
-      comp ("Comp", parameters::helpOf (parameters::compId), heroKnob),
-      attack ("Attack", parameters::helpOf (parameters::attackId), heroKnob),
-      release ("Release", parameters::helpOf (parameters::releaseId), heroKnob),
+      comp ("Comp", parameters::helpOf (parameters::compId), staple::tokens::knob::refined::wheelCompact),
+      attack ("Attack", parameters::helpOf (parameters::attackId), sizes::plainDiameter),
+      release ("Release", parameters::helpOf (parameters::releaseId), sizes::ringDiameter),
       attackAttachment (parameter (parameters::attackId), attack.knob()),
       releaseAttachment (parameter (parameters::releaseId), release.knob()),
       autoReleaseAttachment (parameter (parameters::autoReleaseId), autoRelease),
       panel (std::make_unique<CompressorPanel> (p, history)),
-      range (parameter (parameters::rangeId), "Range", smallKnob,
+      range (parameter (parameters::rangeId), "Range", sizes::plainDiameter,
              [this] (double plain) { return controls::readoutValue (parameter (parameters::rangeId), plain); }, parameters::helpOf (parameters::rangeId)),
-      drive (parameter (parameters::driveId), "Drive", smallKnob,
+      drive (parameter (parameters::driveId), "Drive", sizes::ringDiameter,
              [this] (double plain) { return controls::readoutValue (parameter (parameters::driveId), plain); }, parameters::helpOf (parameters::driveId)),
       saturation (parameter (parameters::saturationId).getName (100), staple::Icon::power),
       saturationAttachment (parameter (parameters::saturationId), saturation)
@@ -65,7 +64,6 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
 
     for (auto* hero : { &comp, &attack, &release })
         hero->knob().setLook (staple::Knob::Look::refined);
-    comp.knob().setGlyph (staple::Icon::transients);
     attack.knob().setGlyph (staple::Icon::attack);
     release.knob().setGlyph (staple::Icon::release);
     range.setLook (staple::Knob::Look::refined, staple::Icon::distance);
@@ -85,9 +83,9 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
 
     // The Compressor's panel opens beside Comp; closing it lets go of Detection Audition.
     addChildComponent (*panel);
-    heroes.add (comp, &panel->panel(), "Compressor Panel", "Opens Threshold, Ratio and Knee");
-    heroes.add (attack);
-    heroes.add (release);
+    plugkit::ui::compressor::addMainRow (heroes, attack, release, comp, panel->panel(), [this] { return following(); },
+                                          parameter (parameters::thresholdId));
+    thresholdReading.emplace (parameter (parameters::thresholdId), [this] (float) { comp.knob().repaint(); });
     heroes.onWidthChange = [this] {
         resized();
         if (onWidthChange != nullptr)
@@ -99,6 +97,12 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
     };
 
     drive.off = [this] { return ! isOn (processor, parameters::saturationId); };
+    // Colour shapes the compressor independently, so only disable the face.
+    driveEnabled = std::make_unique<juce::ParameterAttachment> (parameter (parameters::saturationId), [this] (float on) {
+        drive.knob().setEnabled (on > 0.5f);
+        drive.repaint();
+    });
+    driveEnabled->sendInitialUpdate();
     // Drive's ring is Colour.
     colour = std::make_unique<staple::ParameterRing> (drive.knob(), parameter (parameters::colourId));
     colour->setStyle (staple::ParameterRing::Style::hairline);
@@ -133,35 +137,57 @@ juce::RangedAudioParameter& MainPanel::parameter (const juce::String& id) { retu
 
 bool MainPanel::following() const { return isOn (processor, parameters::compFollowId); }
 
-int MainPanel::idealWidth() const { return mainPanel::rowWidth (0, heroes.idealWidth(), rightWidth()); }
+int MainPanel::timingWidth() const
+{
+    using namespace staple::mainPanel;
+    return std::max (heroColumn, attack.knobSize()) + std::max (heroColumn, release.knobSize()) + 2 * heroGap;
+}
+
+int MainPanel::drawerWidth() const
+{
+    return heroes.idealWidth() - timingWidth() - comp.knobSize();
+}
+
+// Reserve equal wings whenever possible. In a narrower host spend the unused
+// space on the left before moving Comp just enough to clear the drawer.
+int MainPanel::idealWidth() const
+{
+    const int wing = timingWidth() + 2 * staple::mainPanel::wheelExtraGap;
+    return comp.knobSize() + 2 * std::max (wing, 2 * sideColumn + drawerWidth());
+}
+
+int MainPanel::wheelCentreX() const
+{
+    return std::min (getWidth() / 2, getWidth() - 2 * sideColumn - drawerWidth() - comp.knobSize() / 2);
+}
 
 int MainPanel::idealHeight() const { return heroes.idealHeight(); }
 
 void MainPanel::tick (double)
 {
-    // Drive's name dims while Saturation is off.
-    if (const bool on = isOn (processor, parameters::saturationId); on != saturationShown)
+    if (const bool active = following(); followingShown != active)
     {
-        saturationShown = on;
-        drive.repaint();
+        followingShown = active;
+        comp.knob().repaint();
     }
 }
 
 void MainPanel::resized()
 {
-    const int faceY = heroes.faceCentreY();
-    const auto row = mainPanel::layOut (getLocalBounds(), 0, heroes.idealWidth(), rightWidth(), faceY,
-                                        staple::tokens::footer::itemHeight);
-    heroes.setBounds (row.heroes);
-
-    // Keep the power action outside Colour's ring, on the same diagonal as Auto Release.
-    range.alignInColumn (row.right.withWidth (sideColumn), faceY, heroes.getBottom() - staple::HeroControl::titleHeight);
-    drive.alignInColumn (row.right.withTrimmedLeft (sideColumn), faceY, heroes.getBottom() - staple::HeroControl::titleHeight);
+    const int wing = wheelCentreX() - comp.knobSize() / 2;
+    const int spacing = std::clamp (wing - timingWidth(), 0, 2 * staple::mainPanel::wheelExtraGap) / 2;
+    const int left = wing - timingWidth() - 2 * spacing;
+    heroes.setBounds (left, 0, heroes.idealWidth() + 2 * spacing, heroes.idealHeight());
+    const int label = heroes.getBottom() - staple::HeroControl::titleHeight;
+    auto effects = getLocalBounds().withLeft (heroes.getRight());
+    const int gap = std::clamp (effects.getWidth() - 2 * sideColumn, 0, 2 * staple::mainPanel::wheelExtraGap) / 2;
+    effects.removeFromLeft (gap);
+    range.alignInColumn (effects.removeFromLeft (sideColumn), label - staple::mainPanel::wheelSideCentreToLabel, label);
+    effects.removeFromLeft (gap);
+    drive.alignInColumn (effects.removeFromLeft (sideColumn), label - staple::mainPanel::wheelSideCentreToLabel, label);
     colour->setBounds (drive.knob().getBounds() + drive.getPosition());
     saturation.setBounds (staple::Wheel::cornerBounds (drive.knob(), *this, staple::Wheel::Corner::upperRight,
                                                        static_cast<float> (colour->getWidth()) / 2).constrainedWithin (getLocalBounds()));
-
-    lines = row.dividers;
 }
 
 } // namespace comp1

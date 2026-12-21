@@ -34,93 +34,17 @@ ControlSection::KnobControl& addCompKnob (ControlSection& section,
                                           ControlSection::Place place = ControlSection::Place::ownColumn,
                                           float diameter = knobSize::large);
 
-// Gate: the Gate's power switch over Gate Threshold, with Gate Range on its ring; Threshold reads "Off", dimmed, while
-// the Gate is off.
-class GateSection final : public ControlSection
-{
-public:
-    explicit GateSection (PluginProcessor& processor);
-    KnobWords wordsOf (const KnobControl& control, double plain) const override;
-
-    // Align Threshold, Attack, Hold and Release to the compressor's knob and label lines.
-    void alignRow (int faceY, int labelY);
-    int idealWidth() const override { return 4 * (readoutColumn + columnGap); }
-
-private:
-    PluginProcessor& processor;
-    staple::IconButton& power;
-};
-
 // Saturation, the Saturation popover's (SaturationPopover), in both views: Saturation on/off and Saturation Position
 // over Drive, in that order, which is Tab's order too.
 struct SaturationSection final : ControlSection
 {
     explicit SaturationSection (PluginProcessor& processor);
-};
-
-// Detection: Detection Source and the High-pass's on/off over its Frequency, then its Slope; the Low-pass's on/off over
-// its Frequency, then its Slope; the Free band's on/off and Shape over its Frequency, then its Gain and Q; and last, in
-// a column of its own, a held Detection Audition button (detectionAudition()). Held by mouse, or by Space while
-// focused, it holds PluginProcessor::setDetectionAudition; it lets go on release, as the section closes, when the
-// editor switches to the Compact View (letGoOfDetectionAudition) or closes, and follows a restore that let go of it.
-//
-// It opens and closes. Its title is a disclosure button titled "Detection" (disclosure()), drawn as the title with a
-// chevron after it, pointing right while collapsed and down while open, whose value a screen reader reads as
-// "collapsed" or "open"; a click, Return or Space on it toggles PluginProcessor::detectionOpen, which the section
-// follows on the editor's tick, so a restore moves it too. A click slides it open or closed (a staple::Tween); a
-// restore, or the editor opening, shows it at once. Collapsed, it is one strip: its title and, after the chevron, a
-// summary of the Detection EQ (summary()); its controls are hidden, so Tab skips them. Closing lets go of Detection
-// Audition, as the slide starts. Its width is the same either way, and its height (idealHeight) follows the slide:
-// onHeightChange asks the editor to lay the rows out again, so the Expanded View's display takes what it gives up.
-class DetectionSection final : public ControlSection
-{
-public:
-    explicit DetectionSection (PluginProcessor& processor);
-    ~DetectionSection() override;
-
-    juce::Button& disclosure();
-    staple::IconButton& detectionAudition() { return audition; }
-    // Lets go of Detection Audition if this section's button holds it.
-    void letGoOfDetectionAudition();
-    // Open, or sliding open.
-    bool isOpen() const { return slide.target() > 0.0f; }
-    // "Internal · HP 80 Hz · LP off · Bell 2.0 kHz": the Detection Source, then the High-pass's, the Low-pass's and the
-    // Free band's Frequency (the Free band's after its Shape), "off" for a band that is. Follows the parameters on the
-    // editor's tick.
-    const juce::String& summary() const { return shownSummary; }
-
-    // Called as the height changes, each frame of the slide.
-    std::function<void()> onHeightChange;
-
-    int idealWidth() const override;
-    int idealHeight() const override;
-    void paint (juce::Graphics& g) override;
-    void resized() override;
-
-    // The disclosure's chevron: its side, and its gap after the title; the summary's gap after it.
-    static constexpr int chevronSize = 10, chevronGap = 6, summaryGap = 12;
-    // The Detection Audition button's side.
-    static constexpr int auditionSize = 28;
 
 private:
-    class Disclosure;
-
-    void follow() override;
-    // Shows the section open or collapsed, sliding there if animate.
-    void show (bool open, bool animate);
-    // The controls under the title, which collapse hides.
-    std::vector<juce::Component*> body();
-    juce::String summaryOfParameters();
-
-    PluginProcessor& processor;
-    std::unique_ptr<Disclosure> disclosureButton;
-    staple::IconButton audition { "Detection Audition", staple::Icon::headphones };
-    staple::Tween slide { staple::tokens::motion::dur3Ms, 0.0f };
-    juce::String shownSummary;
+    bool isControlEnabled (juce::Component& control) const override;
+    juce::ToggleButton& power;
 };
 
-// Stereo, the stereo popover's (StereoPopover), in both views: Stereo Placement and Stereo Link, available only on a
-// stereo track: on a mono one both are disabled, their values kept.
 struct StereoSection final : ControlSection
 {
     explicit StereoSection (PluginProcessor& processor);

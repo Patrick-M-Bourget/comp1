@@ -37,7 +37,7 @@ public:
 // The footer both views share, laid out as every plugin's footer is (the design system's Footer), with its sizes and gaps
 // from staple::tokens::footer. It begins with the Style selector (plugkit-ui's FooterSelector, as delay1's and
 // eq1's: "Style", then the Style in a filled box with an upward chevron); in the Expanded View, after it, the
-// Saturation and Gate selectors, Saturation Position ("Saturation", Before or After) and Gate Position ("Gate", Pre or
+// Saturation and Gate selectors, Saturation Position ("Saturation", Pre or Post) and Gate Position ("Gate", Pre or
 // Post), as every mode or type choice sits in the bottom bar (staple::mainPanel; Pat, 2026-12-13); at the right, in the Expanded View, the
 // Processing Mode (ProcessingModeItem), Stereo (StereoItem), Saturation (SaturationItem) and Output (OutputReadout); then
 // the view icon (plugkit-ui's ViewSwitch, where every plugin with a Compact view has it) and the UI Scale
@@ -71,7 +71,7 @@ public:
     plugkit::ui::FooterSelector& styleSelector() { return style; }
     // Shown in the Expanded View alone (showPartsFor): the Compact View's Saturation popover holds Saturation Position.
     plugkit::ui::FooterSelector& saturationPositionSelector() { return saturationPosition; }
-    plugkit::ui::FooterSelector& gatePositionSelector() { return gatePosition; }
+    plugkit::ui::FooterSelector& keySelector() { return keySource; }
 
     // The view icon (plugkit-ui's ViewSwitch), just left of the UI Scale menu: Full is the Expanded View. A
     // pick sets the session's view, as the UI Scale menu's View section does, then calls the switch's onPicked, which
@@ -88,7 +88,7 @@ private:
     void layoutItems (juce::Rectangle<int> row) override;
 
     PluginProcessor& processor;
-    plugkit::ui::FooterSelector style, saturationPosition, gatePosition;
+    plugkit::ui::FooterSelector style, keySource, saturationPosition;
     ProcessingModeItem processingModeItem;
     StereoItem stereoItem;
     SaturationItem saturationItem;

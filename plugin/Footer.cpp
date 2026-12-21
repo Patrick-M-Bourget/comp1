@@ -52,19 +52,19 @@ Footer::Footer (PluginProcessor& p, LevelHistory& history)
              p.session().editHistory(),
              "Style",
              styleChip (p, parameters::parameterOf (p.parameterState(), parameters::styleId).getAllValueStrings())),
+      keySource (parameters::parameterOf (p.parameterState(), parameters::detectionSourceId), p.session().editHistory(), "Key"),
       saturationPosition (parameters::parameterOf (p.parameterState(), parameters::saturationPositionId), p.session().editHistory(), "Saturation"),
-      gatePosition (parameters::parameterOf (p.parameterState(), parameters::gatePositionId), p.session().editHistory(), "Gate"),
       processingModeItem (processingModeReading (p), p), stereoItem (stereoReading (p), p), saturationItem (saturationReading (p), p)
 {
     addLeft (style);
+    addLeft (keySource);
     addLeft (saturationPosition);
-    addLeft (gatePosition);
     addRight (processingModeItem, [this] { return processingModeItem.idealWidth(); });
     addRight (stereoItem, [this] { return stereoItem.idealWidth(); });
     addRight (saturationItem, [this] { return saturationItem.idealWidth(); });
     staple::setHelp (style, parameters::helpOf (parameters::styleId), "Style");
     staple::setHelp (saturationPosition, parameters::helpOf (parameters::saturationPositionId), "Saturation Position");
-    staple::setHelp (gatePosition, parameters::helpOf (parameters::gatePositionId), "Gate Position");
+    staple::setHelp (keySource, parameters::helpOf (parameters::detectionSourceId), "Key");
     showPartsFor (p.view());
 
     addChildComponent (dot);
@@ -95,11 +95,11 @@ void Footer::showPartsFor (View shown)
 {
     // The Expanded View has Saturation's controls in its main panel (Drive and its switch) and its footer (Saturation
     // Position), so its readout is the Compact View's alone.
-    if (const bool compact = shown == View::compact; saturationItem.isVisible() != compact || gatePosition.isVisible() == compact)
+    if (const bool compact = shown == View::compact; saturationItem.isVisible() != compact || keySource.isVisible() == compact)
     {
         saturationItem.setVisible (compact);
         saturationPosition.setVisible (! compact);
-        gatePosition.setVisible (! compact);
+        keySource.setVisible (! compact);
         resized();
     }
 }
@@ -111,7 +111,7 @@ void Footer::layoutItems (juce::Rectangle<int> row)
     row.removeFromRight (footer::gap);
     style.setBounds (row.removeFromLeft (std::min (row.getWidth(), style.getIdealWidth())));
     row.removeFromLeft (footer::gap);
-    for (auto* selector : { &saturationPosition, &gatePosition })
+    for (auto* selector : { &keySource, &saturationPosition })
         if (selector->isVisible())
         {
             selector->setBounds (row.removeFromLeft (std::min (row.getWidth(), selector->getIdealWidth())));

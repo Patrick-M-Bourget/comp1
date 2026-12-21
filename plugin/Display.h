@@ -35,12 +35,7 @@ namespace comp1
 //   Response (TimingResponseInset, its Attack and Release handles) side by side, as large as the view lets them be.
 // - **Spectrum:** the Spectrum display (SpectrumDisplay), fed from the Engine's input and output taps.
 //
-// Right of the switch, the State Light (staple::paintStateLight, as every plugin's): "Compressing" in curve-main while
-// the compressor's Gain Reduction is over stateThresholdDb, else "Gating" in dyn-range while the Gate's is, else
-// "Listening" in text3, hidden during Global Bypass, each held for stateHoldSeconds after it stops. At
-// the top right, the Style's name in capitals (text3), as reverb1 names its Space; left of it, while the Limiter is on,
-// the Limit light: "LIMIT" with a dot lit in dyn-range while the Limiter's Gain Reduction is over stateThresholdDb (held
-// as the state is), else dim.
+// The top right shows the style name and the limiter light when enabled.
 //
 // Named "Display", and each view's content by its name, as a test finds them. The chosen view is the processor's
 // (PluginProcessor::displayTab): a pick on the switch chooses it, and the display follows the processor's on the
@@ -67,13 +62,11 @@ public:
     TransferCurveInset& transferCurveInset() { return inset; }
     TimingResponseInset& timingResponseInset() { return timing; }
 
-    // The State Light's word now; the Limit light: whether it shows, and whether it is lit.
-    juce::String stateText() const { return state; }
     bool showsLimitLight() const { return limiterOn; }
     bool isLimitLit() const { return limiting; }
 
-    static constexpr int switchGap = 16, contentGap = 6, curveGap = 12, lightWidth = 160, cornerRight = 8, limitWidth = 64;
-    // A stage acting by more than this many dB lights the state; the word stays this long after it stops.
+    static constexpr int switchGap = 16, contentGap = 6, curveGap = 12, cornerRight = 8, limitWidth = 64;
+    // Threshold and hold duration for the limiter light.
     static constexpr double stateThresholdDb = 0.5, stateHoldSeconds = 0.3;
 
 private:
@@ -82,7 +75,6 @@ private:
     // Shows tab as the chosen one, with its content.
     void show (DisplayTab tab);
     juce::Rectangle<float> topRow() const;
-    juce::Rectangle<float> lightArea() const;
     juce::Rectangle<float> limitArea() const;
 
     // A display view's row in tabs: the view, its name on the switch, and what it shows.
@@ -112,10 +104,9 @@ private:
     } };
     staple::SegmentedSwitch views;
 
-    // Seconds since each stage last acted, as the records read show it.
-    double sinceCompressing = 1.0e9, sinceGating = 1.0e9, sinceLimiting = 1.0e9;
-    bool compressingRead = false, gatingRead = false, limitingRead = false;
-    juce::String state { "Listening" }, styleName;
+    double sinceLimiting = 1.0e9;
+    bool limitingRead = false;
+    juce::String styleName;
     bool limiterOn = false, limiting = false, gateOn = false;
     double gateThresholdDb = 0.0;
 };

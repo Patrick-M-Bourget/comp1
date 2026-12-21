@@ -1,4 +1,4 @@
-// The Expanded View's Gain Reduction meter and its display's State Light and Limit light, the Detection Level in
+// The Expanded View's Gain Reduction meter and its display's Limit light, the Detection Level in
 // Threshold's fader and the Ceiling ring, which read the editor's level history.
 
 #include "Measure.h"
@@ -85,7 +85,7 @@ TEST_CASE ("On a steady level above Threshold the Gain Reduction meter reads the
     checkFallsAt20DbPerSecond (host, [&] { return host.meter().shownDb(); }, 0.0);
 }
 
-TEST_CASE ("With the Gate closed on a quiet passage the display's State Light reads Gating, and the compressor's meter 0")
+TEST_CASE ("With the Gate closed on a quiet passage the compressor meter stays at zero")
 {
     Playing host;
     host.edit (parameters::gateId, 1.0f);
@@ -95,12 +95,8 @@ TEST_CASE ("With the Gate closed on a quiet passage the display's State Light re
     // A steady -50 dB, 30 dB under Gate Threshold, closes the Gate by all of Gate Range. It is under the compressor's
     // Threshold, and the Limiter is off: only the Gate acts.
     host.playFor (0.5, steady (-50.0));
-    CHECK (host.keepPlayingUntil (steady (-50.0), [&] { return display.stateText() == "Gating"; }));
     CHECK (host.meter().shownDb() == 0.0);
     CHECK_FALSE (display.showsLimitLight());
-
-    // A steady -6 dB opens the Gate: the light stops reading Gating once it has been held.
-    CHECK (host.keepPlayingUntil (steady (-6.0), [&] { return display.stateText() != "Gating"; }));
 }
 
 TEST_CASE ("In Zero Latency the Limit light shows while the Limiter is on, and lights while it takes a level over Ceiling")
@@ -120,13 +116,12 @@ TEST_CASE ("In Zero Latency the Limit light shows while the Limiter is on, and l
     // With +12 dB it is 6 dB over.
     host.edit (parameters::outputGainId, 12.0f);
     CHECK (host.keepPlayingUntil (steady (-6.0), [&] { return display.isLimitLit(); }));
-    CHECK (display.stateText() == "Listening");
     // Back under Ceiling, it goes dark once it has been held.
     host.edit (parameters::outputGainId, -12.0f);
     CHECK (host.keepPlayingUntil (steady (-6.0), [&] { return ! display.isLimitLit(); }));
 }
 
-TEST_CASE ("With the compressor acting the State Light reads Compressing, over the Gate")
+TEST_CASE ("The meter shows compression independently of Gate")
 {
     Playing host;
     host.edit (parameters::thresholdId, -30.0f);
@@ -134,7 +129,6 @@ TEST_CASE ("With the compressor acting the State Light reads Compressing, over t
     host.edit (parameters::kneeId, 0.0f);
     host.playFor (0.5, steady (-6.0));
     CHECK (host.keepPlayingUntil (steady (-6.0), [&] { return std::abs (host.meter().shownDb() - 18.0) <= 0.5; }));
-    CHECK (host.display().stateText() == "Compressing");
 }
 
 TEST_CASE ("With the Gate and the Limiter off, a level that would have them act lights neither")
@@ -146,7 +140,6 @@ TEST_CASE ("With the Gate and the Limiter off, a level that would have them act 
     host.edit (parameters::ceilingId, 0.0f);
     // Under Gate Threshold.
     host.playFor (0.5, steady (-50.0));
-    CHECK (host.display().stateText() == "Listening");
     // 6 dB over Ceiling.
     host.edit (parameters::outputGainId, 12.0f);
     host.playFor (0.5, steady (-6.0));
@@ -154,14 +147,13 @@ TEST_CASE ("With the Gate and the Limiter off, a level that would have them act 
     CHECK_FALSE (host.display().isLimitLit());
 }
 
-TEST_CASE ("With no audio the State Light reads Listening, and stays quiet under Global Bypass")
+TEST_CASE ("Silence leaves the meter at zero through Global Bypass")
 {
     Playing host;
     host.playFor (0.3, silence());
-    CHECK (host.display().stateText() == "Listening");
     host.edit (parameters::globalBypassId, 1.0f);
     host.playFor (0.1, silence());
-    CHECK (host.display().stateText().isEmpty());
+    CHECK (host.meter().shownDb() == 0.0);
 }
 
 TEST_CASE ("Threshold's fader, in the Compressor's panel, fills its track to the Detection Level, and falls at 20 dB/s after")

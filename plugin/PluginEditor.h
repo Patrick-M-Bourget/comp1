@@ -11,7 +11,9 @@
 #include "Sections.h"
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/OutputMeter.h"
-#include "plugkit/ui/staple/controls/ControlSlab.h"
+#include "plugkit/ui/WetGateBinding.h"
+#include "plugkit/ui/staple/controls/ControlStrip.h"
+#include "plugkit/ui/staple/controls/SectionTab.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -29,17 +31,17 @@ namespace comp1
 // The Expanded View's body, under the header, laid out as eq1's, gate1's and limiter1's are (plugkit's design system,
 // "The window, in every plugin"): the display (Display: Level, Curve and Spectrum on its view switch) fills the body,
 // with two meters at its right edge, the compressor's Gain Reduction and the Output Meter, each labelled on one line
-// under its bar (COMP, OUT; MeterLabel). The Gate shows on the display's Level view and its State Light, the Limiter on
-// its Limit light. The controls sit on a bell slab (plugkit's ControlSlab) floating over the display's foot, centred
-// under the display. The slab widens for the Comp drawer and keeps its knob baseline when Detection opens.
+// under its bar (GR, OUT; MeterLabel). The Gate shows on the Level view and the Limiter on
+// its Limit light. The controls sit on a curved strip floating over the display's foot, centred
+// on the Comp wheel. The strip stays centred and keeps its knob baseline when switching to Spectrum.
 //
-// One row holds compression, drive and gate timing. Detection opens directly above it.
+// The Spectrum view owns detector settings. Gate timing opens in a floating card.
 // Stereo Placement and Stereo Link are in the footer's stereo popover (StereoItem), Lookahead
 // and Oversampling in its Processing Mode popover (ProcessingModePopover), Output Gain, Ceiling, Dry, Wet, Auto Gain and
 // the Limiter in its Output popover.
 //
 // The Compact View's body is CompactView, after the header in Tab's order.
-class PluginEditor final : public plugkit::ui::EditorShell
+class PluginEditor final : public plugkit::ui::EditorShell, private LevelHistory::Subscriber
 {
 public:
     explicit PluginEditor (PluginProcessor& processor);
@@ -50,8 +52,8 @@ public:
     LevelHistory& levelHistory() { return history; }
     GainReductionMeter& gainReductionMeter() { return gainReduction; }
     staple::LevelRing& ceilingRing() { return *footer.outputPopover().ceilingRing(); }
-    DetectionSection& detectionSection() { return detection; }
     // The controls used most, on the slab over the display's foot.
+    staple::SectionTab& gateTab() { return gateMenu; }
     MainPanel& mainPanel() { return main; }
     // The view shown, which follows the processor's View on the tick, as after a restore. The hidden view's
     // components are hidden; the Level and Gain Reduction Graph and the meters keep their subscriptions meanwhile.
@@ -69,13 +71,12 @@ private:
     // The meters at the display's right, left to right, each with its label.
     std::array<std::pair<juce::Component*, MeterLabel*>, 2> labelledMeters();
     int slabHeight();
-    // The area last laid out, for laying it out again as the Detection section slides.
+    // Reflow the row as the Compressor drawer slides.
     juce::Rectangle<int> bodyArea;
     // The content's height outside the body (the header, the footer and the gaps and padding around them).
     int chromeHeight = 0;
 
-    // Shows view, hiding the other's components: leaving the Expanded View lets go of Detection Audition, as collapsing
-    // the Detection section does.
+    // Leaving Expanded View or Spectrum releases Detection Audition.
     void show (View view);
     // Holds the window to the shown view's limits at the UI Scale, and its size within them: after the shell applies
     // the Session's (the envelope of both views'), at open, after a UI Scale pick and on the tick.
@@ -86,14 +87,22 @@ private:
     Display displaySlot;
     GainReductionMeter gainReduction = makeGainReductionMeter (history);
     plugkit::ui::OutputMeter outputMeter;
-    MeterLabel compLabel { "Comp" }, outputLabel { "Out" };
+    MeterLabel reductionLabel { "GR" }, outputLabel { "Out" };
     // The slab and what sits on it: the main panel, gate and detector. Named "Sections", as a test finds it.
     juce::Component sections;
-    // The slab, a bell floating over the display's foot, as limiter1's and gate1's (plugkit's shared ControlSlab).
-    staple::ControlSlab slab { staple::ControlSlab::Shape::bell };
+    // The same curved strip as Gate1.
+    staple::ControlStrip slab;
     MainPanel main;
-    GateSection gate;
-    DetectionSection detection;
+    void levelsRead (std::span<const LevelRecord> records) override;
+    double gateLevel = plugkit::levelFloorDb;
+    staple::SlideOutPanel gate;
+    staple::IconButton gatePower { "Gate", staple::Icon::power };
+    plugkit::ui::PopoverSlider gateRange { plugkit::ui::PopoverSlider::Fill::fromLeft, "Gate Range" };
+    std::unique_ptr<staple::ParameterRing> gateHold;
+    std::unique_ptr<staple::ChoiceChip> gatePosition;
+    std::unique_ptr<plugkit::ui::WetGateBinding> gateBinding;
+    staple::SectionTab gateMenu { "Gate" };
+    std::unique_ptr<juce::ParameterAttachment> gateState;
     Footer footer;
     CompactView compactBody;
     View shown = View::expanded;

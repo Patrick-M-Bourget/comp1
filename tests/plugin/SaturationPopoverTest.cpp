@@ -116,6 +116,7 @@ TEST_CASE ("The Saturation readout opens the Saturation popover above it by a cl
     CHECK_FALSE (popover.isOpen());
     CHECK_FALSE (readout.isOpen());
 
+    host.edit (parameters::saturationId, 1.0f);
     // By the keys, from the readout: focus moves to the on switch, and Tab walks its controls in order.
     const auto key = GENERATE (juce::KeyPress (juce::KeyPress::spaceKey), juce::KeyPress (juce::KeyPress::returnKey));
     readout.grabKeyboardFocus();
@@ -154,6 +155,7 @@ TEST_CASE ("The Saturation popover's on switch, Drive and Saturation Position dr
     REQUIRE (in (on));
     host.edit (parameters::saturationId, 0.0f);
     REQUIRE (host.settleUntil ([&] { return ! on.getToggleState(); }));
+    CHECK_FALSE (host.knob ("Drive").isEnabled());
     int steps = history.undoSteps();
     host::EditorHost::click (on);
     CHECK (host.value (parameters::saturationId) == 1.0f);
@@ -211,12 +213,6 @@ TEST_CASE ("The Expanded View's main panel holds Drive with Colour on its ring a
     const auto named = [&host] (const juce::String& name) {
         return host.findAll<comp1::Section> ([&name] (comp1::Section& s) { return s.getName() == name && s.isShowing(); });
     };
-    const auto titlesIn = [&host] (comp1::Section& section) {
-        juce::StringArray titles;
-        for (auto* c : host.findAll<juce::Component> ([&section] (juce::Component& c) { return section.isParentOf (&c) && c.isShowing() && c.getWantsKeyboardFocus(); }))
-            titles.add (c->getTitle());
-        return titles;
-    };
     auto& main = host.expandedView().mainPanel();
     CHECK (main.driveKnob().isShowing());
     CHECK (main.colourRing().isShowing());
@@ -234,14 +230,23 @@ TEST_CASE ("The Expanded View's main panel holds Drive with Colour on its ring a
     host.edit (comp1::parameters::driveId, 6.0f);
     CHECK (drive.valueText() == "+6.0 dB");
     CHECK_FALSE (drive.off());
+    CHECK (drive.knob().isEnabled());
     CHECK (main.saturationSwitch().getToggleState());
     host.edit (comp1::parameters::saturationId, 0.0f);
     CHECK (drive.valueText() == "Off");
     CHECK (drive.off());
+    CHECK_FALSE (drive.knob().isEnabled());
+    CHECK (main.colourRing().isEnabled());
+    CHECK (main.saturationSwitch().isEnabled());
+    host.edit (comp1::parameters::driveId, 9.0f);
+    host.edit (comp1::parameters::saturationId, 1.0f);
+    CHECK (drive.knob().isEnabled());
+    CHECK (drive.valueText() == "+9.0 dB");
+    host.edit (comp1::parameters::saturationId, 0.0f);
     CHECK_FALSE (main.saturationSwitch().getToggleState());
     CHECK (host.findAll<comp1::SaturationItem> ([] (comp1::SaturationItem& item) { return item.isShowing(); }).empty());
 
-    // In the bottom bar, as every mode or type choice is: "Saturation", then Before or After in its box, right of Style.
+    // In the bottom bar, as every mode or type choice is: "Saturation", then Pre or Post in its box, right of Style.
     auto& selector = host.footer().saturationPositionSelector();
     CHECK (selector.isShowing());
     CHECK (selector.getLabel() == "Saturation");
@@ -249,12 +254,11 @@ TEST_CASE ("The Expanded View's main panel holds Drive with Colour on its ring a
     CHECK (selector.getX() > host.footer().styleSelector().getRight());
     host.edit (comp1::parameters::saturationPositionId, 1.0f);
     host.settle();
-    CHECK (selector.chip().getButtonText() == "After");
+    CHECK (selector.chip().getButtonText() == "Post");
 
-    REQUIRE (host.settleUntil ([&] { return ! named ("Gate").empty(); }));
+    CHECK (named ("Gate").empty());
+    host.expandedView().gateTab().setOpen (true);
+    auto& position = host.showing<staple::ChoiceChip> ("Gate Position");
+    CHECK (position.findParentComponentOfClass<staple::SlideOutPanel>() != nullptr);
     CHECK (named ("Saturation Detail").empty());
-    CHECK_FALSE (titlesIn (*named ("Gate").front()).contains ("Gate Position"));
-    CHECK (host.footer().gatePositionSelector().isShowing());
-    CHECK (host.footer().gatePositionSelector().getLabel() == "Gate");
-    CHECK (host.footer().gatePositionSelector().getX() > selector.getRight());
 }

@@ -127,9 +127,9 @@ juce::String helpOf (const juce::String& id)
         { holdId, "Keep gain reduction steady for this long before release begins." },
         { rangeId, "The most it will turn down; more lets it take more." },
         { colourId, "Set how much distortion the selected style adds during compression." },
-        { saturationId, "Turns Saturation on or off." },
+        { saturationId, "Switch saturation on to adjust Drive. Colour works independently." },
         { driveId, "How hard it saturates; up adds more distortion." },
-        { saturationPositionId, "Whether Saturation comes before or after the compressor." },
+        { saturationPositionId, "Pre adds saturation before compression. Post adds it after compression." },
         { processingModeId, "Zero Latency, or High Quality with Lookahead and Oversampling, which add latency." },
         { lookaheadId, "How early it sees peaks coming, so it catches them cleanly; adds latency." },
         { oversamplingId, "Runs the distortion at a higher rate for less aliasing; higher costs more CPU." },
@@ -217,7 +217,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         // changes (ADR 0003).
         Bool { saturationId, "Saturation", defaults.saturation },
         Float { driveId, "Drive", linear (ranges::drive), defaults.driveDb, fixedText (2, "dB") },
-        Choice { saturationPositionId, "Saturation Position", { "Before", "After" }, static_cast<int> (defaults.saturationPosition) },
+        Choice { saturationPositionId, "Saturation Position", { "Pre", "Post" }, static_cast<int> (defaults.saturationPosition) },
         // Dry and Wet, the levels the two paths are summed at.
         Float { dryId, "Dry", levelRange (ranges::dry), defaults.dryDb, levelText() },
         Float { wetId, "Wet", levelRange (ranges::wet), defaults.wetDb, levelText() },

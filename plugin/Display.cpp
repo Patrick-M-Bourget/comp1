@@ -7,6 +7,7 @@
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Painting.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/controls/ControlStrip.h"
 
 #include <algorithm>
 
@@ -88,8 +89,6 @@ void Display::levelsRead (std::span<const LevelRecord> records)
 {
     for (const auto& record : records)
     {
-        compressingRead = compressingRead || record.gainReductionDb > stateThresholdDb;
-        gatingRead = gatingRead || record.gateGainReductionDb > stateThresholdDb;
         limitingRead = limitingRead || record.limiterGainReductionDb > stateThresholdDb;
     }
 }
@@ -100,26 +99,18 @@ void Display::tick (double seconds)
         show (processor.displayTab());
 
     auto& state_ = processor.parameterState();
-    const auto age = [seconds] (double& since, bool& read) {
-        since = read ? 0.0 : since + seconds;
-        read = false;
-        return since <= stateHoldSeconds;
-    };
-    const bool compressing = age (sinceCompressing, compressingRead);
-    const bool gating = age (sinceGating, gatingRead);
-    const bool nowLimiting = age (sinceLimiting, limitingRead);
-
+    sinceLimiting = limitingRead ? 0.0 : sinceLimiting + seconds;
+    limitingRead = false;
+    const bool nowLimiting = sinceLimiting <= stateHoldSeconds;
     const bool bypassed = parameters::inGlobalBypass (state_);
-    const juce::String word = bypassed ? "" : compressing ? "Compressing" : gating ? "Gating" : "Listening";
     auto& style = parameters::parameterOf (state_, parameters::styleId);
     const auto styleNow = style.getText (style.getValue(), 64);
     const bool limiterNow = parameters::isOn (*state_.getRawParameterValue (parameters::limiterId));
     const bool lit = limiterNow && nowLimiting && ! bypassed;
     const bool gateNow = parameters::isOn (*state_.getRawParameterValue (parameters::gateId));
     const double gateDb = state_.getRawParameterValue (parameters::gateThresholdId)->load();
-    if (word != state || styleNow != styleName || limiterNow != limiterOn || lit != limiting)
+    if (styleNow != styleName || limiterNow != limiterOn || lit != limiting)
     {
-        state = word;
         styleName = styleNow;
         limiterOn = limiterNow;
         limiting = lit;
@@ -148,11 +139,6 @@ juce::Rectangle<float> Display::topRow() const
     return getLocalBounds().toFloat().removeFromTop (static_cast<float> (staple::SegmentedSwitch::height));
 }
 
-juce::Rectangle<float> Display::lightArea() const
-{
-    return { static_cast<float> (views.getRight() + switchGap), 0.0f, static_cast<float> (lightWidth), static_cast<float> (staple::SegmentedSwitch::height) };
-}
-
 juce::Rectangle<float> Display::limitArea() const
 {
     const float styleWidth = static_cast<float> (staple::textWidth (staple::capsLabelFont(), styleName.toUpperCase()));
@@ -161,8 +147,6 @@ juce::Rectangle<float> Display::limitArea() const
 
 void Display::paintOverChildren (juce::Graphics& g)
 {
-    const bool compressing = state == "Compressing";
-    staple::paintStateLight (g, lightArea(), compressing ? staple::LookAndFeel::accent (*this, colour::curveMain) : state == "Gating" ? colour::dynRange : colour::text3, state);
 
     g.setFont (staple::capsLabelFont());
     g.setColour (colour::text3);
@@ -190,8 +174,11 @@ void Display::resized()
     auto row = area.removeFromTop (staple::SegmentedSwitch::height);
     views.setBounds (row.removeFromLeft (views.idealWidth()));
     area.removeFromTop (contentGap);
+    // Spectrum has frequency labels all the way across its bottom edge. Keep the
+    // plot and the interactive nodes together above the centre wheel's crest.
+    const int crest = staple::ControlStrip::bulgeHeightFor (staple::tokens::knob::refined::wheelCompact);
     for (auto& [tab, name, content] : tabs)
-        content.setBounds (area);
+        content.setBounds (tab == DisplayTab::spectrum ? area.withTrimmedBottom (crest) : area);
     line.setBounds (level.getBounds());
 
     // The Transfer Curve square, as tall as the view lets it be, and the Timing Response beside it, centred together.
