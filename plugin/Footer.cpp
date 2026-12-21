@@ -52,11 +52,21 @@ Footer::Footer (PluginProcessor& p, LevelHistory& history)
              p.session().editHistory(),
              "Style",
              styleChip (p, parameters::parameterOf (p.parameterState(), parameters::styleId).getAllValueStrings())),
+      control ("Comp", { "Threshold", "Follow", "Auto" },
+               [&p] { return parameters::isOn (*p.parameterState().getRawParameterValue (parameters::compFollowId)) ? 1 : p.autoThresholdOn() ? 2 : 0; },
+               [&p, &history] (int choice) {
+                   if (history.learning()) history.toggleLearn();
+                   if (choice == 1) p.followComp();
+                   else if (choice == 2) p.setAutoThreshold (true);
+                   else p.stopFollowingComp();
+               }, nullptr, "Comp Control"),
       keySource (parameters::parameterOf (p.parameterState(), parameters::detectionSourceId), p.session().editHistory(), "Key"),
       saturationPosition (parameters::parameterOf (p.parameterState(), parameters::saturationPositionId), p.session().editHistory(), "Saturation"),
       processingModeItem (processingModeReading (p), p), stereoItem (stereoReading (p), p), saturationItem (saturationReading (p), p)
 {
     addLeft (style);
+    addLeft (control);
+    staple::setHelp (control, "Threshold adjusts dB directly. Follow links threshold and ratio. Auto tracks the key.", "Comp Control");
     addLeft (keySource);
     addLeft (saturationPosition);
     addRight (processingModeItem, [this] { return processingModeItem.idealWidth(); });
@@ -111,7 +121,7 @@ void Footer::layoutItems (juce::Rectangle<int> row)
     row.removeFromRight (footer::gap);
     style.setBounds (row.removeFromLeft (std::min (row.getWidth(), style.getIdealWidth())));
     row.removeFromLeft (footer::gap);
-    for (auto* selector : { &keySource, &saturationPosition })
+    for (auto* selector : { &control, &keySource, &saturationPosition })
         if (selector->isVisible())
         {
             selector->setBounds (row.removeFromLeft (std::min (row.getWidth(), selector->getIdealWidth())));

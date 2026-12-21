@@ -179,6 +179,7 @@ struct Settings
     // (comp1/Style.h's compCurveOf). The defaults are Clean's, its default Comp and its curve.
     double comp = 50.0;
     bool compFollow = false;
+    bool autoThreshold = false; // Follow takes precedence. The adaptive threshold is local to playback.
     CompCurve compCurve = cleanCompCurve;
     // The compressor, in parameterRanges' units, with dyn-lab's defaults.
     double thresholdDb = -18.0;

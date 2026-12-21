@@ -66,6 +66,9 @@ public:
     // Every setting at once, replacing the last ones.
     void setSettings (const Settings& settings);
 
+    // Last rendered Auto threshold for the UI. NaN until playback and when Auto is inactive.
+    double effectiveThresholdDb() const;
+
     // Processes main in place. sidechain may be null when nothing is connected. Blocks may be of any size, changing
     // from call to call. The output doesn't depend on how the host cuts the audio into blocks, sample for sample: the
     // Engine moves on a grid of 16-sample runs that starts at prepare() and carries across calls. While Detection

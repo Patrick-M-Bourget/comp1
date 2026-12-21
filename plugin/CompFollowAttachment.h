@@ -33,6 +33,7 @@ public:
 
     // Shows the value the knob follows (above), unless it is being edited.
     void show();
+    bool isEditing() const { return editing; }
 
 private:
     void tick (double) override { show(); }

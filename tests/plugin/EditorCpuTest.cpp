@@ -165,7 +165,7 @@ TEST_CASE ("Editor CPU: a frame of a drag on the Timing Response inset's handles
         host.edit (parameters::thresholdId, -30.0f);
         host.edit (parameters::autoReleaseId, 1.0f);
     }
-    host.show (DisplayTab::level);
+    host.show (DisplayTab::curve);
     auto& editor = *host.editor;
     const auto size = comp1::PluginProcessor::expandedWindow.defaultSize;
     REQUIRE (editor.getWidth() == size.x);

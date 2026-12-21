@@ -287,7 +287,12 @@ void CompressorTimingInset::paintOverChildren (juce::Graphics& g)
 
 bool CompressorTimingInset::follow()
 {
-    const TimingResponseWorker::Request now { timingResponseShaping (processor.heldSettings()) };
+    auto shape = timingResponseShaping (processor.heldSettings());
+    // Use the live threshold for the illustrative burst. Match the dial's
+    // precision so sub-display movements do not queue a new simulation.
+    if (processor.autoThresholdOn())
+        shape.thresholdDb = std::round (processor.effectiveThresholdDb() * 10.0) / 10.0;
+    const TimingResponseWorker::Request now { shape };
     if (asked != now && worker.ask (now))
         asked = now;
     auto finished = worker.take();

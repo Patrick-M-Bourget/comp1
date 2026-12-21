@@ -258,12 +258,20 @@ CompactView::CompactView (PluginProcessor& p, LevelHistory& history)
     // Behind the row; a screen reader passes it.
     slab.setAccessible (false);
     addAndMakeVisible (slab);
-    auto& amount = addCompKnob (compressor, p, compAttachment, ControlSection::Place::ownColumn, knobSize::hero);
+    auto& amount = compressor.addKnob (parameters::compId, staple::tokens::knob::refined::wheelCompact, "Comp", ControlSection::Place::ownColumn, false);
+    bindCompWheel (amount.knob, processor, compAttachment, followingShown);
     // Comp is already named below the dial. Keep the group title for accessibility.
     compressor.setTitle ("Compressor");
     compressor.useReadouts();
     hero.emplace (amount, p, history);
-    learn.emplace (amount.knob, history);
+    learn.emplace (amount.knob, history, p);
+    // Parameter notifications can arrive between a style change and the next editor frame.
+    followChanged.emplace (parameters::parameterOf (p.parameterState(), parameters::compFollowId), [this] (float) {
+        bindCompWheel (compressor.knobControls().front()->knob, processor, compAttachment, followingShown);
+    });
+    thresholdChanged.emplace (parameters::parameterOf (p.parameterState(), parameters::thresholdId), [this] (float) {
+        if (compAttachment) compAttachment->show();
+    });
 
     int order = 0;
     for (juce::Component* part : std::initializer_list<juce::Component*> { slots[0].get(), &compressor, slots[1].get() })
@@ -271,6 +279,10 @@ CompactView::CompactView (PluginProcessor& p, LevelHistory& history)
         addAndMakeVisible (*part);
         part->setExplicitFocusOrder (++order);
     }
+    amount.knob.setExplicitFocusOrder (1);
+    learn->automatic.setExplicitFocusOrder (2);
+    learn->button.setExplicitFocusOrder (3);
+    compressor.addAndMakeVisible (learn->automatic);
     compressor.addAndMakeVisible (learn->button);
     // Last for a screen reader; it takes no keyboard focus, so Tab passes it.
     addAndMakeVisible (gainReduction);
@@ -282,6 +294,7 @@ CompactView::~CompactView() = default;
 
 void CompactView::followStyle()
 {
+    bindCompWheel (compressor.knobControls().front()->knob, processor, compAttachment, followingShown);
     learn->refresh();
     const auto index = static_cast<std::size_t> (dynamic_cast<juce::AudioParameterChoice&> (parameters::parameterOf (processor.parameterState(), parameters::styleId)).getIndex());
     const auto style = compactSlots[std::min (index, std::size (compactSlots) - 1)].style;
@@ -310,6 +323,8 @@ void CompactView::resized()
     centreIn (compressor, row.controls[1], compressor.idealWidth(), compressor.idealHeight());
     auto& dial = compressor.knobControls().front()->knob;
     const float outer = dial.getFaceRadius() + staple::tokens::knob::ringOffset;
+    learn->automatic.setBounds (staple::Wheel::cornerBounds (dial, compressor, staple::Wheel::Corner::upperLeft, outer)
+                                    .constrainedWithin (compressor.getLocalBounds()));
     learn->button.setBounds (staple::Wheel::cornerBounds (dial, compressor, staple::Wheel::Corner::upperRight, outer)
                                  .constrainedWithin (compressor.getLocalBounds()));
     centreIn (*slots[1], row.controls[2], CompactSlot::idealWidth(), CompactSlot::idealHeight());

@@ -496,3 +496,94 @@ TEST_CASE ("Learn rejects ineffective measurements without editing")
     CHECK (values (*host.processor) == before);
     CHECK (host.history.undoSteps() == steps);
 }
+
+TEST_CASE ("Auto Threshold is an opt-in host setting and survives A/B, session and preset recall")
+{
+    host::SessionHost maker;
+    auto& parameter = host::parameter (*maker.processor, "auto_threshold");
+    CHECK (parameter.isAutomatable());
+    CHECK (parameter.getName (100) == "Auto Threshold");
+    CHECK (parameter.getDefaultValue() == 0.0f);
+    CHECK (parameter.getParameterIndex() == host::parameter (*maker.processor, "global_bypass").getParameterIndex() + 1);
+    maker.processor->setAutoThreshold (true);
+    CHECK (maker.processor->heldSettings().autoThreshold);
+    CHECK (maker.processor->effectiveThresholdDb() == maker.value ("threshold"));
+
+    host::SessionHost restored;
+    host::restore (*restored.processor, host::saved (*maker.processor));
+    REQUIRE (restored.processor->autoThresholdOn());
+    auto legacy = host::savedXml (*maker.processor);
+    REQUIRE (legacy != nullptr);
+    removeParameter (*legacy, "auto_threshold");
+    host::restore (*restored.processor, *legacy);
+    CHECK_FALSE (restored.processor->autoThresholdOn());
+    auto preset = maker.session.presetState().createCopy();
+    REQUIRE (restored.session.loadPreset (preset, "Adaptive"));
+    REQUIRE (restored.processor->autoThresholdOn());
+    preset.removeChild (preset.getChildWithProperty ("id", "auto_threshold"), nullptr);
+    REQUIRE (restored.session.loadPreset (preset, "Legacy"));
+    CHECK_FALSE (restored.processor->autoThresholdOn());
+
+    maker.session.selectCompareSide (CompareSide::B);
+    maker.processor->setAutoThreshold (false);
+    maker.session.selectCompareSide (CompareSide::A);
+    CHECK (maker.processor->autoThresholdOn());
+    maker.session.selectCompareSide (CompareSide::B);
+    CHECK_FALSE (maker.processor->autoThresholdOn());
+}
+
+TEST_CASE ("Auto Threshold takes the Follow curve in one edit and gives way to deliberate choices")
+{
+    const int transition = GENERATE (0, 1, 2, 3);
+    host::SessionHost host;
+    followingOffTheCurve (host);
+    const auto curve = host.processor->playedCurve();
+    const auto initial = values (*host.processor);
+    const int steps = host.history.undoSteps();
+    host.processor->setAutoThreshold (true);
+    REQUIRE (host.processor->autoThresholdOn());
+    CHECK (host.value ("comp_follow") == 0.0f);
+    CHECK_THAT (host.value ("threshold"), WithinAbs (curve.thresholdDb, 0.001));
+    CHECK_THAT (host.value ("ratio"), WithinAbs (1.0 / curve.inverseRatio, 0.001));
+    CHECK (host.history.undoSteps() == steps + 1);
+    const auto adaptive = values (*host.processor);
+    host.history.undo();
+    CHECK (values (*host.processor) == initial);
+    host.history.redo();
+    CHECK (values (*host.processor) == adaptive);
+
+    switch (transition)
+    {
+        case 0: REQUIRE (host.processor->followComp()); break;
+        case 1: REQUIRE (host.processor->learnThreshold (-24.0)); break;
+        case 2: REQUIRE (host.processor->stopFollowingComp()); break;
+        case 3: REQUIRE (host.processor->chooseStyle (Style::Vocal)); break;
+    }
+    CHECK (host.value ("auto_threshold") == 0.0f);
+    CHECK (host.history.undoSteps() == steps + 2);
+    host.history.undo();
+    CHECK (values (*host.processor) == adaptive);
+}
+
+TEST_CASE ("Auto Threshold never writes from playback, freezes the displayed level on exit and defers to Follow")
+{
+    host::SessionHost host;
+    host.edit ("threshold", -44.0f);
+    host.processor->setAutoThreshold (true);
+    const auto before = values (*host.processor);
+    const int steps = host.history.undoSteps();
+    play (*host.processor, 640);
+    const auto live = host.processor->effectiveThresholdDb();
+    CHECK (live > -43.0);
+    CHECK (host.processor->playedCurve().thresholdDb == live);
+    CHECK (values (*host.processor) == before);
+    CHECK (host.history.undoSteps() == steps);
+    host.processor->setAutoThreshold (false);
+    CHECK_THAT (host.value ("threshold"), WithinAbs (live, 0.001));
+    CHECK (host.history.undoSteps() == steps + 1);
+    host.history.undo();
+    CHECK (values (*host.processor) == before);
+    host.edit ("comp_follow", 1.0f);
+    CHECK_FALSE (host.processor->autoThresholdOn());
+    CHECK (host.processor->effectiveThresholdDb() == host.processor->followedThresholdDb());
+}

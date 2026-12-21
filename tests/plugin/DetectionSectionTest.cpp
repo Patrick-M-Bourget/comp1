@@ -178,7 +178,7 @@ struct OpenDetectionHost : host::Playing
     void openDetection (bool open)
     {
         processor.setDisplayTab (open ? comp1::DisplayTab::spectrum : comp1::DisplayTab::level);
-        REQUIRE (settleUntil ([&] { return audition().isShowing() == open; }));
+        REQUIRE (settleUntil ([&] { return expandedView().display().spectrumDisplay().isShowing() == open && audition().isShowing(); }));
         settleAnimations();
     }
 

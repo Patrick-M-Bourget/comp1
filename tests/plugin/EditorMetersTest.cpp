@@ -156,16 +156,14 @@ TEST_CASE ("Silence leaves the meter at zero through Global Bypass")
     CHECK (host.meter().shownDb() == 0.0);
 }
 
-TEST_CASE ("Threshold's fader, in the Compressor's panel, fills its track to the Detection Level, and falls at 20 dB/s after")
+TEST_CASE ("KEY shows the Detection Level, and falls at 20 dB/s after")
 {
     Playing host;
-    auto& fader = host.threshold();
-    CHECK (host.detectionLevelShown() == plugkit::levelFloorDb);
+    host.processor.setDisplayTab (comp1::DisplayTab::spectrum);
+    CHECK (host.detectionLevelShown() == -60.0);
     host.playFor (0.3, sine (std::pow (10.0, -12.0 / 20.0)));
     CHECK (host.keepPlayingUntil (sine (std::pow (10.0, -12.0 / 20.0)), [&] { return std::abs (host.detectionLevelShown() + 12.0) <= 0.5; }));
-    // The fill reaches the thumb's place for the Threshold that equals it.
-    CHECK_THAT (fader.levelTopY (host.detectionLevelShown()), WithinAbs (fader.thumbCentreY (host.detectionLevelShown()), 1.0));
-    checkFallsAt20DbPerSecond (host, [&] { return host.detectionLevelShown(); }, plugkit::levelFloorDb);
+    checkFallsAt20DbPerSecond (host, [&] { return host.detectionLevelShown(); }, -60.0);
 }
 
 TEST_CASE ("The Ceiling ring, in the output popover, fills Ceiling's lane down from its top by the Limiter's Gain Reduction, on Ceiling's scale, and falls at 20 dB/s after")
@@ -212,11 +210,11 @@ TEST_CASE ("With the Limiter off the Ceiling ring stays empty and repaints nothi
     host.knob ("Ceiling").setCachedComponentImage (nullptr);
 }
 
-TEST_CASE ("With Detection Source External and no Sidechain, Threshold's fader shows no Detection Level")
+TEST_CASE ("With Detection Source External and no Sidechain, KEY shows no Detection Level")
 {
     Playing host;
     host.edit (parameters::detectionSourceId, 1.0f);
-    host.threshold();
+    host.processor.setDisplayTab (comp1::DisplayTab::spectrum);
     host.playFor (0.3, sine (0.5));
-    CHECK (host.detectionLevelShown() == plugkit::levelFloorDb);
+    CHECK (host.detectionLevelShown() == -60.0);
 }

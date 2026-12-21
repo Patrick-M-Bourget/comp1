@@ -7,6 +7,7 @@
 #include "LevelHistory.h"
 #include "MainPanel.h"
 #include "MeterLabel.h"
+#include "plugkit/ui/PeakMeter.h"
 #include "PluginProcessor.h"
 #include "Sections.h"
 #include "plugkit/ui/EditorShell.h"
@@ -47,6 +48,7 @@ public:
     explicit PluginEditor (PluginProcessor& processor);
     ~PluginEditor() override;
 
+    plugkit::ui::PeakMeter& detectorMeter() { return keyMeter; }
     Display& display() { return displaySlot; }
     // The editor's one reader of the level history, which whatever shows levels over time subscribes to.
     LevelHistory& levelHistory() { return history; }
@@ -71,7 +73,6 @@ private:
     // The meters at the display's right, left to right, each with its label.
     std::array<std::pair<juce::Component*, MeterLabel*>, 2> labelledMeters();
     int slabHeight();
-    // Reflow the row as the Compressor drawer slides.
     juce::Rectangle<int> bodyArea;
     // The content's height outside the body (the header, the footer and the gaps and padding around them).
     int chromeHeight = 0;
@@ -85,6 +86,10 @@ private:
     // Before every component that subscribes to it, so it outlives them.
     LevelHistory history;
     Display displaySlot;
+    void updateInputMeter();
+    plugkit::ui::PeakMeter inputMeter { history, { &LevelRecord::inputDb }, "Input", {} };
+    plugkit::ui::PeakMeter keyMeter { history, { &LevelRecord::detectionLevelDb }, "Detector Level", {} };
+    MeterLabel inputLabel { "IN" };
     GainReductionMeter gainReduction = makeGainReductionMeter (history);
     plugkit::ui::OutputMeter outputMeter;
     MeterLabel reductionLabel { "GR" }, outputLabel { "Out" };

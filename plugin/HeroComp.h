@@ -40,7 +40,6 @@ private:
     PluginProcessor& processor;
     LevelRing ring;
     const juce::Colour arcColour;
-    std::optional<juce::ParameterAttachment> thresholdReading;
 };
 
 } // namespace comp1

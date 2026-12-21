@@ -45,6 +45,7 @@ std::map<juce::String, double> writtenBy (Style style)
         { "style", styleValue (style) },
         { "comp", s.comp },
         { "comp_follow", 1.0 },
+        { "auto_threshold", 0.0 },
         { "colour", s.colour },
         { "threshold", s.thresholdDb },
         { "ratio", s.ratio },

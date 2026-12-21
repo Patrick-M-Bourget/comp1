@@ -55,11 +55,8 @@ TEST_CASE ("Expanded View snapshots: default at 100% and 200%, on mono, with Com
     snapshot (host, "expanded-comp-follow-on");
     REQUIRE (host.processor.stopFollowingComp());
     snapshot (host, "expanded-comp-follow-off");
-    // The Compressor's panel open beside Comp: Threshold, the icons, Follow, and Ratio with Knee on its ring.
     host.edit (comp1::parameters::kneeId, 12.0f);
-    host.openCompressorPanel();
-    snapshot (host, "expanded-compressor-panel-open");
-    host.expandedView().mainPanel().showCompressorPanel (false, false);
+    snapshot (host, "expanded-ratio-knee");
     host.processor.session().editHistory().undo();
     host.processor.session().editHistory().undo();
     host.processor.session().editHistory().undo();

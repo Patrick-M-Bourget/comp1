@@ -98,6 +98,7 @@ std::vector<std::pair<juce::String, float>> styleWrites (Style style, const Sett
         { parameters::styleId, static_cast<float> (style) },
         { parameters::compId, plain (s.comp) },
         { parameters::compFollowId, onOff (s.compFollow) },
+        { parameters::autoThresholdId, 0.0f },
         { parameters::autoGainId, onOff (s.autoGain) },
         { parameters::colourId, plain (s.colour) },
         { parameters::thresholdId, plain (s.thresholdDb) },
@@ -129,6 +130,10 @@ void setAsOneEdit (juce::AudioProcessorValueTreeState& parameters,
     for (const auto& [id, plain] : writes)
     {
         auto* parameter = parameters.getParameter (id);
+        // Do not add an automation gesture to existing manual/Follow workflows
+        // merely to clear Auto when it is already off.
+        if (id == comp1::parameters::autoThresholdId && plain < 0.5f && parameter->getValue() < 0.5f)
+            continue;
         values.push_back ({ parameter, parameter->convertTo0to1 (plain) });
     }
     history.setAsOneEdit (values);
@@ -220,6 +225,7 @@ plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::F
     // Each view's window: the Session sizes the editor to the one it shows (Session::View).
     config.window = PluginProcessor::expandedWindow;
     config.compactWindow = PluginProcessor::compactWindow;
+    config.sharedViewSize = true;
     config.userSettingsFile = std::move (userSettingsFile);
     config.presetFolder = std::move (presetFolder);
     return config;
@@ -338,7 +344,42 @@ Settings PluginProcessor::heldSettings() const { return reader.read(); }
 
 clean::Curve PluginProcessor::playedCurve() const
 {
-    return clean::playedCurveOf (reader.read());
+    const auto settings = reader.read();
+    auto curve = clean::playedCurveOf (settings);
+    if (settings.autoThreshold && ! settings.compFollow)
+        if (const double live = engine.effectiveThresholdDb(); std::isfinite (live))
+            curve.thresholdDb = live;
+    return curve;
+}
+
+bool PluginProcessor::autoThresholdOn() const
+{
+    const auto settings = reader.read();
+    return settings.autoThreshold && ! settings.compFollow;
+}
+
+double PluginProcessor::effectiveThresholdDb() const { return playedCurve().thresholdDb; }
+
+void PluginProcessor::setAutoThreshold (bool enable)
+{
+    const auto settings = reader.read();
+    if (enable)
+    {
+        if (settings.compFollow)
+            setAsOneEdit (parameters, sessionState.editHistory(),
+                          { { parameters::thresholdId, static_cast<float> (compThresholdDb (settings.compCurve, settings.comp)) },
+                            { parameters::ratioId, static_cast<float> (compRatio (settings.compCurve, settings.comp)) },
+                            { parameters::autoThresholdId, 1.0f },
+                            { parameters::compFollowId, 0.0f } });
+        else if (! settings.autoThreshold)
+            setAsOneEdit (parameters, sessionState.editHistory(), { { parameters::autoThresholdId, 1.0f } });
+    }
+    else if (settings.autoThreshold && ! settings.compFollow)
+        setAsOneEdit (parameters, sessionState.editHistory(),
+                      { { parameters::thresholdId, static_cast<float> (effectiveThresholdDb()) },
+                        { parameters::autoThresholdId, 0.0f } });
+    else if (settings.autoThreshold)
+        setAsOneEdit (parameters, sessionState.editHistory(), { { parameters::autoThresholdId, 0.0f } });
 }
 
 double PluginProcessor::appliedAutoGainDb() const
@@ -346,7 +387,7 @@ double PluginProcessor::appliedAutoGainDb() const
     const auto settings = reader.read();
     if (! settings.autoGain)
         return 0.0;
-    return autogain::estimateDb (playedCurve(),
+    return autogain::estimateDb (clean::playedCurveOf (settings),
                                  { .attackMs = settings.attackMs,
                                    .releaseMs = settings.releaseMs,
                                    .holdMs = settings.holdMs,
@@ -357,34 +398,18 @@ double PluginProcessor::appliedAutoGainDb() const
 bool PluginProcessor::learnThreshold (double levelDb)
 {
     const auto settings = reader.read();
-    auto curve = clean::playedCurveOf (settings);
-    auto low = parameterRanges::threshold.low;
-    auto high = parameterRanges::threshold.high;
-    curve.thresholdDb = low;
-    if (settings.globalBypass || ! std::isfinite (levelDb) || clean::gainReduction (levelDb, curve) <= 0.0)
+    const auto result = clean::thresholdForReduction (levelDb, clean::playedCurveOf (settings));
+    if (settings.globalBypass || ! result)
         return false;
-
-    // Solve the same static transfer curve the graph and engine use, including soft knees. Aim for
-    // 3 dB on louder passages, or the top of the allowed Range. Choose the highest threshold that
-    // achieves it so a low Range doesn't drive us deep into limiting. Timing still shapes actual GR.
-    const double target = std::min (3.0, curve.rangeDb);
-    for (int i = 0; i < 32; ++i)
-    {
-        curve.thresholdDb = (low + high) / 2.0;
-        if (clean::gainReduction (levelDb, curve) >= target)
-            low = curve.thresholdDb;
-        else
-            high = curve.thresholdDb;
-    }
-
-    const float threshold = static_cast<float> (high);
+    const float threshold = static_cast<float> (*result);
     if (settings.compFollow)
         setAsOneEdit (parameters, sessionState.editHistory(),
                       { { parameters::thresholdId, threshold },
                         { parameters::ratioId, static_cast<float> (compRatio (settings.compCurve, settings.comp)) },
+                        { parameters::autoThresholdId, 0.0f },
                         { parameters::compFollowId, 0.0f } });
     else
-        setAsOneEdit (parameters, sessionState.editHistory(), { { parameters::thresholdId, threshold } });
+        setAsOneEdit (parameters, sessionState.editHistory(), { { parameters::thresholdId, threshold }, { parameters::autoThresholdId, 0.0f } });
     return true;
 }
 
@@ -392,12 +417,16 @@ bool PluginProcessor::stopFollowingComp()
 {
     const auto settings = reader.read();
     if (! settings.compFollow)
-        return false;
+    {
+        if (settings.autoThreshold) setAutoThreshold (false);
+        return settings.autoThreshold;
+    }
     // Comp Follow last, so a block the audio thread reads part-way through still plays the Comp Curve.
     setAsOneEdit (parameters,
                   sessionState.editHistory(),
                   { { parameters::thresholdId, static_cast<float> (compThresholdDb (settings.compCurve, settings.comp)) },
                     { parameters::ratioId, static_cast<float> (compRatio (settings.compCurve, settings.comp)) },
+                    { parameters::autoThresholdId, 0.0f },
                     { parameters::compFollowId, 0.0f } });
     return true;
 }
@@ -406,12 +435,16 @@ bool PluginProcessor::followComp()
 {
     const auto settings = reader.read();
     if (settings.compFollow)
-        return false;
+    {
+        if (settings.autoThreshold) setAutoThreshold (false);
+        return settings.autoThreshold;
+    }
     // Comp first, so Comp Follow turns on at the Comp it glides to.
     setAsOneEdit (parameters,
                   sessionState.editHistory(),
-                  { { parameters::compId, static_cast<float> (compNearestThreshold (settings.compCurve, settings.thresholdDb)) },
-                    { parameters::compFollowId, 1.0f } });
+                  { { parameters::compId, static_cast<float> (compNearestThreshold (settings.compCurve, effectiveThresholdDb())) },
+                    { parameters::compFollowId, 1.0f },
+                    { parameters::autoThresholdId, 0.0f } });
     return true;
 }
 

@@ -12,6 +12,10 @@ CompFollowAttachment::CompFollowAttachment (juce::Slider& k,
                                             std::function<std::optional<double>()> instead)
     : plugkit::ui::EditorTick::Client (k), knob (k), parameter (p), history (h), grab (std::move (grabbed)), shownInstead (std::move (instead))
 {
+    // Switching between Threshold and Follow replaces the attachment on an
+    // already mounted dial. There is no parent-change event to join the tick.
+    if (auto* host = knob.findParentComponentOfClass<plugkit::ui::EditorTick::Host>())
+        host->editorTick().add (*this);
     knob.addListener (this);
     show();
 }

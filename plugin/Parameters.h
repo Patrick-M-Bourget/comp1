@@ -13,6 +13,7 @@ namespace comp1::parameters
 // Parameter IDs are stable: hosts store them in sessions and automation, so they never change.
 inline const juce::String styleId { "style" };
 inline const juce::String compId { "comp" };
+inline const juce::String autoThresholdId { "auto_threshold" };
 inline const juce::String compFollowId { "comp_follow" };
 inline const juce::String thresholdId { "threshold" };
 inline const juce::String ratioId { "ratio" };
@@ -110,6 +111,7 @@ private:
     std::atomic<float>* gatePosition;
     std::atomic<float>* comp;
     std::atomic<float>* compFollow;
+    std::atomic<float>* autoThreshold;
     std::atomic<float>* threshold;
     std::atomic<float>* ratio;
     std::atomic<float>* knee;

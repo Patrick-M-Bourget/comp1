@@ -65,7 +65,7 @@ TEST_CASE ("The Compact View's Comp knob is the kit's hero, a Compact Slot's pri
     host::EditorHost host;
     CHECK (host.knob ("Comp").getDiameter() == staple::tokens::knob::refined::wheelCompact);
     showCompactView (host);
-    CHECK (compactKnob (host, "Comp").getDiameter() == staple::tokens::knob::hero);
+    CHECK (compactKnob (host, "Comp").getDiameter() == staple::tokens::knob::refined::wheelCompact);
     // Clean: Attack over Knee in slot A.
     CHECK (compactKnob (host, "Attack").getDiameter() == staple::tokens::knob::gain);
     CHECK (compactKnob (host, "Knee").getDiameter() == staple::tokens::knob::frequency);
@@ -124,7 +124,7 @@ TEST_CASE ("Each Style's Compact Slots show its row, A's primary and Companion t
     // In each slot, its primary then its Companion; the body's controls are those, Comp and Learn Threshold.
     const std::array<juce::Component*, 4> shown { &body.compactSlot (0).primary(), &body.compactSlot (0).companion(),
                                                   &body.compactSlot (1).primary(), &body.compactSlot (1).companion() };
-    std::set<juce::String> expected { "Comp", "Learn Threshold" };
+    std::set<juce::String> expected { "Comp", "Auto Threshold", "Learn Threshold" };
     for (size_t i = 0; i < shown.size(); ++i)
     {
         CAPTURE (i);
@@ -235,7 +235,7 @@ TEST_CASE ("Following a Style change, a Preset load or an A/B switch, the Compac
     CHECK (compact<juce::ToggleButton> (host, "Saturation").getToggleState());
 }
 
-TEST_CASE ("In every Style Tab walks the Compact View's body in one order: slot A's primary, its Companion, Comp, Learn Threshold, slot B's primary, its Companion")
+TEST_CASE ("In every Style Tab walks the Compact View's body in one order: slot A's primary, its Companion, Comp, Auto Threshold, Learn Threshold, slot B's primary, its Companion")
 {
     host::EditorHost host;
     showCompactView (host);
@@ -244,7 +244,7 @@ TEST_CASE ("In every Style Tab walks the Compact View's body in one order: slot 
     REQUIRE (host.processor.chooseStyle (style));
     host.settle();
     auto& body = host.expandedView().compactView();
-    std::vector<juce::Component*> expected { &body.compactSlot (0).primary(), &body.compactSlot (0).companion(), &compactKnob (host, "Comp"), &host.showing<staple::IconButton> ("Learn Threshold") };
+    std::vector<juce::Component*> expected { &body.compactSlot (0).primary(), &body.compactSlot (0).companion(), &compactKnob (host, "Comp"), &host.showing<staple::IconButton> ("Auto Threshold"), &host.showing<staple::IconButton> ("Learn Threshold") };
     if (style != comp1::Style::Drums && (style != comp1::Style::Opto || host.value (parameters::detectionHighPassOnId) > 0.5f))
         expected.push_back (&body.compactSlot (1).primary());
     expected.push_back (&body.compactSlot (1).companion());
@@ -258,7 +258,7 @@ TEST_CASE ("In every Style Tab walks the Compact View's body in one order: slot 
     }
 }
 
-TEST_CASE ("In every Style a screen reader walks the Compact View's body in one order: slot A's primary, its Companion, Comp, Learn Threshold, slot B's primary, its Companion, then the Gain Reduction meter")
+TEST_CASE ("In every Style a screen reader walks the Compact View's body in one order: slot A's primary, its Companion, Comp, Auto Threshold, Learn Threshold, slot B's primary, its Companion, then the Gain Reduction meter")
 {
     host::EditorHost host;
     showCompactView (host);
@@ -267,7 +267,7 @@ TEST_CASE ("In every Style a screen reader walks the Compact View's body in one 
     REQUIRE (host.processor.chooseStyle (style));
     host.settleAnimations();
     auto& body = host.expandedView().compactView();
-    const std::vector<juce::Component*> expected { &body.compactSlot (0).primary(), &body.compactSlot (0).companion(), &compactKnob (host, "Comp"), &host.showing<staple::IconButton> ("Learn Threshold"),
+    const std::vector<juce::Component*> expected { &body.compactSlot (0).primary(), &body.compactSlot (0).companion(), &compactKnob (host, "Comp"), &host.showing<staple::IconButton> ("Auto Threshold"), &host.showing<staple::IconButton> ("Learn Threshold"),
                                                    &body.compactSlot (1).primary(), &body.compactSlot (1).companion(), &body.gainReductionMeter() };
     // What a screen reader stops on: the body's components in focus order (JUCE's FocusTraverser, which its
     // accessibility navigation follows) that are shown, accessible and have a role, leaving out the containers
@@ -316,7 +316,7 @@ TEST_CASE ("After a Style change a Compact Slot control's accessible name and va
             REQUIRE (readings.size() == 1);
             return readings.front()->getButtonText();
         }
-        auto knobs = host.findAll<juce::Slider> ([&] (juce::Slider& k) { return k.getTitle() == name && ! body.isParentOf (&k); });
+        auto knobs = host.findAll<juce::Slider> ([&] (juce::Slider& k) { return k.getTitle() == (name == "Range" ? juce::String ("Max GR") : name) && ! body.isParentOf (&k); });
         REQUIRE (knobs.size() == 1);
         return knobs.front()->getAccessibilityHandler()->getValueInterface()->getCurrentValueAsString();
     };
@@ -366,8 +366,8 @@ TEST_CASE ("A Style picked from the footer's chip in the Compact View writes tha
 
     host::EditorHost::click (host.expandedView().viewSwitch());
     CHECK (host.showing<staple::ChoiceChip> ("Style").getButtonText() == "Drums");
-    auto& compFollow = host.compFollowPill();
-    REQUIRE (host.settleUntil ([&] { return compFollow.getToggleState(); }));
+    auto& compFollow = host.mode();
+    REQUIRE (host.settleUntil ([&] { return compFollow.getButtonText() == "Follow"; }));
     CHECK_THAT (host.knob ("Attack").getValue(), WithinAbs (5.0, 1.0e-4));
 
     history.undo();
@@ -375,7 +375,7 @@ TEST_CASE ("A Style picked from the footer's chip in the Compact View writes tha
     CHECK_THAT (host.value (parameters::attackId), WithinAbs (30.0f, 1.0e-4));
 }
 
-TEST_CASE ("With Comp Follow off, grabbing the Compact View's Comp turns it on, Comp nearest the stored Threshold on the Comp Curve, then the edit, as one undo step")
+TEST_CASE ("The Compact wheel edits Threshold directly without relinking Ratio")
 {
     host::EditorHost host;
     // Opto at Comp 50%, Comp Follow off and the stored Threshold at the Comp Curve's 80% (CompParameterTest's).
@@ -398,13 +398,13 @@ TEST_CASE ("With Comp Follow off, grabbing the Compact View's Comp turns it on, 
     else if (how == "drag")
         host::EditorHost::drag (comp, 20.0f);
     else if (how == "typed")
-        REQUIRE (comp.commitTypedText ("60 %"));
+        REQUIRE (comp.commitTypedText ("-20 dB"));
     else if (how == "screen reader")
     {
         auto* handler = comp.getAccessibilityHandler();
         REQUIRE (handler != nullptr);
         REQUIRE (handler->getValueInterface() != nullptr);
-        handler->getValueInterface()->setValueAsString ("60 %");
+        handler->getValueInterface()->setValueAsString ("-20 dB");
     }
     else
     {
@@ -414,20 +414,18 @@ TEST_CASE ("With Comp Follow off, grabbing the Compact View's Comp turns it on, 
     }
     host.processor.removeListener (&recorder);
 
-    CHECK (host.value (parameters::compFollowId) == 1.0f);
+    CHECK (host.value (parameters::compFollowId) == 0.0f);
+    CHECK (host.value (parameters::compId) == compBefore);
     if (how == "press")
-        CHECK_THAT (host.value (parameters::compId), WithinAbs (80.0f, 0.05));
-    else if (how == "drag")
-        // 20 px of the knob's 200 px for 0 to 100%, from 80%.
-        CHECK_THAT (host.value (parameters::compId), WithinAbs (90.0f, 0.1));
-    else if (how == "typed" || how == "screen reader")
-        CHECK_THAT (host.value (parameters::compId), WithinAbs (60.0f, 1.0e-4));
-    else
     {
-        // One step up from 80%, not from the 50% before the grab.
-        CHECK (host.value (parameters::compId) > 80.0f);
-        CHECK (host.value (parameters::compId) < 82.0f);
+        CHECK (history.undoSteps() == steps);
+        CHECK (recorder.changes.empty());
+        return;
     }
+    if (how == "typed" || how == "screen reader")
+        CHECK_THAT (host.value (parameters::thresholdId), WithinAbs (-20.0f, 0.001));
+    else
+        CHECK (host.value (parameters::thresholdId) > -32.4f);
     CHECK (history.undoSteps() == steps + 1);
     REQUIRE_FALSE (recorder.changes.empty());
     for (const auto& [index, inGesture] : recorder.changes)

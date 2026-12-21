@@ -15,7 +15,7 @@ namespace layout = staple::tokens::layout;
 PluginEditor::PluginEditor (PluginProcessor& p)
     : EditorShell (p, p.session(), { "comp1", parameters::globalBypassId }), history (*this, p), displaySlot (p, history),
       outputMeter (p), main (p, history),
-      gate (parameterRanges::threshold.low, parameterRanges::threshold.high, "Gate Attack", "Attack", "Gate Release", "Release"),
+      gate (parameterRanges::threshold.low, parameterRanges::threshold.high, "Gate Attack", "ATK", "Gate Release", "REL"),
       footer (p, history), compactBody (p, history)
 {
     editorTick().add (history);
@@ -44,22 +44,25 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     Binding::attachTab (gateMenu, gate, [this] { return displaySlot.getBounds().reduced (layout::gap); });
     history.subscribe (*this);
     gate.threshold().readLevel = [this] { return gateLevel; };
+    content().addChildComponent (inputMeter);
+    content().addChildComponent (keyMeter);
+    content().addChildComponent (inputLabel);
+    displaySlot.onTabChanged = [this] { updateInputMeter(); };
+    staple::setHelp (inputMeter, "Input peak before processing. Click to reset peak hold.", "Input");
+    staple::setHelp (keyMeter, "Detector level after key filtering. Click to reset peak hold.", "Key");
     content().addAndMakeVisible (gainReduction);
     for (auto& [meter, label] : labelledMeters())
         content().addAndMakeVisible (*label);
     // Tab's order, after the header: the display's tabs, the Output Meter, then the sections in signal order. The Gain
     // Reduction meters are read, not operated: they are no stops.
     int order = firstFocusOrder;
+    inputMeter.setExplicitFocusOrder (order);
+    keyMeter.setExplicitFocusOrder (order++);
     for (juce::Component* child : std::initializer_list<juce::Component*> { &displaySlot, &outputMeter, &sections })
     {
         content().addAndMakeVisible (*child);
         child->setExplicitFocusOrder (order++);
     }
-    // The Compressor's panel slides open within the main panel: the slab is laid out again each frame.
-    main.onWidthChange = [this] {
-        if (! bodyArea.isEmpty())
-            layOutBody (bodyArea);
-    };
     // A UI Scale, or a view from the menu's View section (plugkit's, as in every plugin with a Compact view).
     footer.uiScaleMenu().onPicked = [this] (int) {
         applyUiScale();
@@ -75,6 +78,7 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     };
     // Along the bottom, last in Tab's order.
     open (footer);
+    updateInputMeter();
     followView();
 }
 
@@ -92,9 +96,19 @@ void PluginEditor::followView()
     applyViewWindow();
 }
 
+void PluginEditor::updateInputMeter()
+{
+    const bool detector = displaySlot.shownTab() == DisplayTab::spectrum;
+    inputLabel.setText (detector ? "KEY" : "IN");
+    inputLabel.setVisible (shown == View::expanded);
+    inputMeter.setVisible (shown == View::expanded && ! detector);
+    keyMeter.setVisible (shown == View::expanded && detector);
+}
+
 void PluginEditor::show (View view)
 {
     shown = view;
+    updateInputMeter();
     const bool expanded = view == View::expanded;
     for (juce::Component* part :
          std::initializer_list<juce::Component*> { &displaySlot, &gainReduction, &outputMeter, &sections })
@@ -107,7 +121,7 @@ void PluginEditor::show (View view)
     {
         gateMenu.setOpen (false);
         displaySlot.spectrumDisplay().letGoOfDetectionAudition();
-        main.compressorPanel().letGoOfDetectionAudition();
+
     }
 }
 
@@ -144,7 +158,7 @@ void LevelHistory::toggleLearn()
     rate = processor.preparedSampleRateHz();
     if (rate <= 0) return finish ("Start playback, then try Learn again.");
     if (original.globalBypass) return finish ("Turn on Comp1 before learning.");
-    if (original.rangeDb <= 0) return finish ("Raise Range above zero before learning.");
+    if (original.rangeDb <= 0) return finish ("Raise Max GR above zero before learning.");
     if (clean::playedCurveOf (original).inverseRatio >= 1)
         return finish ("Raise Ratio above 1:1 before learning.");
     processor.skipLevels();
@@ -185,7 +199,7 @@ void LevelHistory::observe (std::span<const LevelRecord> records)
         learner.push (record.detectionLevelDb, plugkit::runSamples);
         if (! learner.ready()) continue;
         finish (processor.learnThreshold (learner.levelDb())
-                    ? "Threshold set. Drag the Level line to fine-tune. Turning Comp resumes Follow."
+                    ? "Threshold set. Drag the Level line to fine-tune. Select Follow to link threshold and ratio."
                     : "Could not set a useful threshold. Check Key and input level.");
         break;
     }
@@ -249,6 +263,11 @@ void PluginEditor::layOutBody (juce::Rectangle<int> area)
     sections.setBounds (slabBounds);
 
     auto top = area.withBottom (slabBounds.getY() + bell);
+    auto inputArea = top.removeFromLeft (layout::meterWidth);
+    inputLabel.place (inputMeter, inputArea.withTrimmedBottom (bell + layout::gap));
+    inputMeter.setBounds (inputMeter.getBounds().withTrimmedBottom (outputMeter.paddingBottom));
+    keyMeter.setBounds (inputMeter.getBounds());
+    top.removeFromLeft (layout::gap);
     auto meterArea = top.removeFromRight (metersWidth);
     meterArea.removeFromBottom (bell + layout::gap);
     top.removeFromRight (layout::gap);
