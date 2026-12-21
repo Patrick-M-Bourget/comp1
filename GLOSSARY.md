@@ -160,7 +160,7 @@ The Detection EQ's third band, a Bell, Low Shelf or High Shelf with its own Freq
 _Avoid_: Mid band, peak band
 
 **Detection Audition**:
-Listening to the signal the detector hears instead of the plugin's output.
+Hold the headphones button or press and hold Space while it has focus to hear the detector signal. Release to return to the mix.
 _Avoid_: Sidechain solo, listen
 
 **Detection Level**:
