@@ -9,7 +9,6 @@
 #include "plugkit/ui/UiScaleMenu.h"
 #include "plugkit/ui/ViewSwitch.h"
 #include "plugkit/ui/staple/Tokens.h"
-#include "plugkit/ui/staple/controls/CompactRow.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -37,7 +36,7 @@ juce::Button& viewSwitch (host::EditorHost& host) { return host.expandedView().v
 // A click on the view icon, as the user makes it.
 void clickSwitch (host::EditorHost& host) { host::EditorHost::click (viewSwitch (host)); }
 
-// The Expanded View's own components, showing or not: the display, the meters and the sections.
+// The Expanded View's own components, showing or not: the main sections.
 std::vector<juce::Component*> expandedParts (host::EditorHost& host)
 {
     auto& editor = host.expandedView();
@@ -45,7 +44,10 @@ std::vector<juce::Component*> expandedParts (host::EditorHost& host)
     auto* sections = harness::findChild<juce::Component> (editor, [] (juce::Component& c) { return c.getName() == "Sections"; });
     REQUIRE (outputMeter != nullptr);
     REQUIRE (sections != nullptr);
-    return { &editor.display(), &editor.gainReductionMeter(), outputMeter, sections };
+    CHECK (editor.display().isShowing());
+    CHECK (editor.gainReductionMeter().isShowing());
+    CHECK (outputMeter->isShowing());
+    return { sections };
 }
 
 // What the editor shows: the view's own body, and the switch titled by what it does.
@@ -117,15 +119,13 @@ TEST_CASE ("Switching back shows the Expanded View as it was, on the same displa
 {
     host::EditorHost host;
     host.processor.setDisplayTab (comp1::DisplayTab::spectrum);
-
-    host.processor.setDisplayTab (comp1::DisplayTab::spectrum);
     REQUIRE (host.settleUntil ([&] {
         return host.expandedView().display().shownTab() == comp1::DisplayTab::spectrum
                && host.expandedView().display().spectrumDisplay().isShowing();
     }));
     host.settleAnimations();
     clickSwitch (host);
-    CHECK (host.processor.displayTab() == comp1::DisplayTab::spectrum);
+    CHECK (host.expandedView().display().shownTab() == comp1::DisplayTab::level);
     CHECK (host.processor.displayTab() == comp1::DisplayTab::spectrum);
 
     for (auto* part : expandedParts (host))
@@ -432,7 +432,7 @@ TEST_CASE ("Switching to the Compact View lets go of Detection Audition")
     audition.mouseUp (harness::mouseEvent (audition, centre, {}, centre));
 }
 
-TEST_CASE ("Tab walks the Compact View: the header, then Clean's Compact Slots and Comp, Global Bypass, Style, the Processing Mode readout, the Stereo readout, the Saturation readout, the Output readout, UI Scale and the switch, reaching nothing of the Expanded View")
+TEST_CASE ("Tab walks the Compact View: the header, then the shared graph and output, Clean's Compact Slots and Comp, Global Bypass, Style, the Processing Mode readout, the Stereo readout, the Saturation readout, the Output readout, UI Scale and the switch, reaching nothing of the Expanded View")
 {
     host::EditorHost host;
     clickSwitch (host);
@@ -465,11 +465,11 @@ TEST_CASE ("Tab walks the Compact View: the header, then Clean's Compact Slots a
     for (auto i = inHeader; i < walked.size(); ++i)
         rest.add (walked[i]->getTitle());
     CHECK (rest
-           == juce::StringArray { "Attack",       "Knee",   "Comp", "Auto Threshold", "Learn Threshold", "Release", "Auto Release", "Style", "Comp Control", "Processing Mode",
+           == juce::StringArray { "Input", "Threshold Line", "Output Meter", "Knee", "Attack",   "Comp", "Auto Threshold", "Learn Threshold", "Release", "Auto Release", "Style", "Comp Control", "Processing Mode",
                                   "Stereo",       "Saturation", "Output", "Switch to Full view", "UI Scale" });
 }
 
-TEST_CASE ("At every UI Scale and at the Compact View's minimum, default and maximum sizes, the header, the body and the footer don't overlap, nothing in the header or the footer at its widest is clipped, in every Style the body's Compact Slots, Comp and meter are inside it with each control inside its part, in the same rectangles for every Style, and the Preset browser opens inside the window with nothing in it clipped")
+TEST_CASE ("At every UI Scale and at the Compact View's minimum, default and maximum sizes, the header, the body and the footer don't overlap, nothing in the header or the footer at its widest is clipped, in every Style the body's Compact Slots and Comp are inside it with each control inside its part, in the same rectangles for every Style, and the Preset browser opens inside the window with nothing in it clipped")
 {
     host::EditorHost host;
     // The footer at its widest: the Output readout with the parallel mark, two digits and the Auto Gain dot.
@@ -523,8 +523,8 @@ TEST_CASE ("At every UI Scale and at the Compact View's minimum, default and max
     // switch at every Compact size: it doesn't shrink to its label.
     REQUIRE (host.stereoReadout().getButtonText() == "Stereo 100%");
     CHECK_FALSE (host.stereoReadout().isShrunk());
-    // In every Style: the body's Compact Slots, Comp's section and its meter inside it, none overlapping another, each
-    // one's controls inside it; the meter as tall as the body. Every Style's rectangles are the same: the parts', the
+    // In every Style: the body's Compact Slots, Comp's section inside it, none overlapping another, each
+    // one's controls inside it. Every Style's rectangles are the same: the parts', the
     // slots' primaries' and Comp's (ADR 0011).
     auto& body = editor.compactView();
     auto* compressor = harness::findChild<juce::Component> (body, [] (juce::Component& c) { return c.getTitle() == "Compressor"; });
@@ -567,28 +567,17 @@ TEST_CASE ("At every UI Scale and at the Compact View's minimum, default and max
                 CHECK (part->getLocalBounds().contains (area));
             }
         }
-        // Slot A, Comp, slot B and the meter.
-        CHECK (placed.size() == 4);
-        CHECK (body.gainReductionMeter().getHeight() == body.getHeight());
-        // One row, left to right: slot A, Comp, slot B on the suite's Compact slab (staple::compactRow), then the meter
-        // at the body's right; the slab centred in the room the meter leaves, the slots and Comp inside it, each centred
-        // down the slab's content area.
-        const auto meter = body.gainReductionMeter().getBounds();
-        CHECK (meter.getRight() == body.getWidth());
+        CHECK (placed.size() == 3);
+        CHECK (slotA.companion().getRight() <= slotA.primary().getX());
+        CHECK (slotA.primary().getY() == slotB.primary().getY());
         CHECK (slotA.getRight() < compressor->getX());
         CHECK (compressor->getRight() < slotB.getX());
-        CHECK (slotB.getRight() < meter.getX());
-        const auto slab = body.controlSlab().getBounds();
         CHECK (body.controlSlab().isVisible());
-        CHECK (slab.getRight() + staple::compactRow::metersGap <= meter.getX());
-        CHECK (std::abs (slab.getCentreY() - body.getHeight() / 2) <= 1);
-        const auto content = staple::ControlSlab::contentArea (slab);
-        for (juce::Component* part : { static_cast<juce::Component*> (&slotA), compressor, static_cast<juce::Component*> (&slotB) })
-        {
-            CAPTURE (part->getName());
-            CHECK (slab.contains (part->getBounds()));
-            CHECK (std::abs (part->getBounds().getCentreY() - content.getCentreY()) <= 1);
-        }
+        CHECK (body.controlSlab().getBounds() == body.getLocalBounds());
+        CHECK (std::abs (compressor->getBounds().getCentreX() - body.getWidth() / 2) <= 1);
+        CHECK (in (editor.gainReductionMeter()).getBottom() <= in (body).getY());
+        CHECK (in (editor.display()).getBottom() == in (body).getY() + juce::roundToInt (body.controlSlab().bulgeHeight()));
+        CHECK (in (editor.display()).getY() >= in (header).getBottom());
         placed.push_back (in (body));
         placed.push_back (slotA.primary().getBounds());
         placed.push_back (slotB.primary().getBounds());

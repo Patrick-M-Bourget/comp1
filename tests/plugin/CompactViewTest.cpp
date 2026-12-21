@@ -235,7 +235,7 @@ TEST_CASE ("Following a Style change, a Preset load or an A/B switch, the Compac
     CHECK (compact<juce::ToggleButton> (host, "Saturation").getToggleState());
 }
 
-TEST_CASE ("In every Style Tab walks the Compact View's body in one order: slot A's primary, its Companion, Comp, Auto Threshold, Learn Threshold, slot B's primary, its Companion")
+TEST_CASE ("In every Style Tab walks the Compact View's body in one order: slot A's Companion, its primary, Comp, Auto Threshold, Learn Threshold, slot B's primary, its Companion")
 {
     host::EditorHost host;
     showCompactView (host);
@@ -244,7 +244,7 @@ TEST_CASE ("In every Style Tab walks the Compact View's body in one order: slot 
     REQUIRE (host.processor.chooseStyle (style));
     host.settle();
     auto& body = host.expandedView().compactView();
-    std::vector<juce::Component*> expected { &body.compactSlot (0).primary(), &body.compactSlot (0).companion(), &compactKnob (host, "Comp"), &host.showing<staple::IconButton> ("Auto Threshold"), &host.showing<staple::IconButton> ("Learn Threshold") };
+    std::vector<juce::Component*> expected { &body.compactSlot (0).companion(), &body.compactSlot (0).primary(), &compactKnob (host, "Comp"), &host.showing<staple::IconButton> ("Auto Threshold"), &host.showing<staple::IconButton> ("Learn Threshold") };
     if (style != comp1::Style::Drums && (style != comp1::Style::Opto || host.value (parameters::detectionHighPassOnId) > 0.5f))
         expected.push_back (&body.compactSlot (1).primary());
     expected.push_back (&body.compactSlot (1).companion());
@@ -258,7 +258,7 @@ TEST_CASE ("In every Style Tab walks the Compact View's body in one order: slot 
     }
 }
 
-TEST_CASE ("In every Style a screen reader walks the Compact View's body in one order: slot A's primary, its Companion, Comp, Auto Threshold, Learn Threshold, slot B's primary, its Companion, then the Gain Reduction meter")
+TEST_CASE ("In every Style a screen reader walks the Compact View's body in one order: slot A's Companion, its primary, Comp, Auto Threshold, Learn Threshold, slot B's primary, its Companion")
 {
     host::EditorHost host;
     showCompactView (host);
@@ -267,8 +267,8 @@ TEST_CASE ("In every Style a screen reader walks the Compact View's body in one 
     REQUIRE (host.processor.chooseStyle (style));
     host.settleAnimations();
     auto& body = host.expandedView().compactView();
-    const std::vector<juce::Component*> expected { &body.compactSlot (0).primary(), &body.compactSlot (0).companion(), &compactKnob (host, "Comp"), &host.showing<staple::IconButton> ("Auto Threshold"), &host.showing<staple::IconButton> ("Learn Threshold"),
-                                                   &body.compactSlot (1).primary(), &body.compactSlot (1).companion(), &body.gainReductionMeter() };
+    const std::vector<juce::Component*> expected { &body.compactSlot (0).companion(), &body.compactSlot (0).primary(), &compactKnob (host, "Comp"), &host.showing<staple::IconButton> ("Auto Threshold"), &host.showing<staple::IconButton> ("Learn Threshold"),
+                                                   &body.compactSlot (1).primary(), &body.compactSlot (1).companion() };
     // What a screen reader stops on: the body's components in focus order (JUCE's FocusTraverser, which its
     // accessibility navigation follows) that are shown, accessible and have a role, leaving out the containers
     // (the slots and Comp's section).
@@ -506,7 +506,7 @@ TEST_CASE ("On a steady level above Threshold the Compact View's Gain Reduction 
     host.edit (parameters::kneeId, 0.0f);
     host.edit (parameters::releaseId, 5.0f);
     showCompactView (host);
-    auto& meter = host.expandedView().compactView().gainReductionMeter();
+    auto& meter = host.expandedView().gainReductionMeter();
     REQUIRE (meter.isShowing());
     CHECK (meter.getName() == "Gain Reduction");
 

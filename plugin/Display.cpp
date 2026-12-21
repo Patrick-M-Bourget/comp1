@@ -92,7 +92,7 @@ void Display::levelsRead (std::span<const LevelRecord> records)
 
 void Display::tick (double seconds)
 {
-    if (processor.displayTab() != shown)
+    if (! compact && processor.displayTab() != shown)
         show (processor.displayTab());
 
     auto& state_ = processor.parameterState();
@@ -119,6 +119,15 @@ void Display::tick (double seconds)
         gateThresholdDb = gateDb;
         repaint (level.getBounds());
     }
+}
+
+void Display::setCompact (bool enabled)
+{
+    // Keep Full's tab in the session while Compact follows the same live history.
+    compact = enabled;
+    views.setVisible (! compact);
+    spectrum.detectionAudition().setVisible (! compact);
+    show (compact ? DisplayTab::level : processor.displayTab());
 }
 
 void Display::show (DisplayTab tab)

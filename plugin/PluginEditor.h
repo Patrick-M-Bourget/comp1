@@ -41,7 +41,7 @@ namespace comp1
 // and Oversampling in its Processing Mode popover (ProcessingModePopover), Output Gain, Ceiling, Dry, Wet, Auto Gain and
 // the Limiter in its Output popover.
 //
-// The Compact View's body is CompactView, after the header in Tab's order.
+// Compact swaps the lower strip. Tab reaches the shared Level line and output before the style controls.
 class PluginEditor final : public plugkit::ui::EditorShell, private LevelHistory::Subscriber
 {
 public:
@@ -57,13 +57,12 @@ public:
     // The controls used most, on the slab over the display's foot.
     staple::SectionTab& gateTab() { return gateMenu; }
     MainPanel& mainPanel() { return main; }
-    // The view shown, which follows the processor's View on the tick, as after a restore. The hidden view's
-    // components are hidden; the Level and Gain Reduction Graph and the meters keep their subscriptions meanwhile.
+    // The view shown, which follows the processor's View on the tick, as after a restore.
     View shownView() const { return shown; }
     // Preserve a readable graph even while editing detector filters.
     int extraMinimumHeight();
     static constexpr int minimumDisplayHeight = 240;
-    // The Compact View's body under the shared header and footer (CompactView).
+    // The style controls below the shared display.
     CompactView& compactView() { return compactBody; }
     // The footer's Full | Compact switch's segment for the view not shown (Footer::viewSwitch): a click shows that view.
     juce::Button& viewSwitch() { return footer.viewSwitch(); }

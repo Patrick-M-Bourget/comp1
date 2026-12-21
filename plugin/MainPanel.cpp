@@ -71,6 +71,7 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
     staple::setHelp (*knee, parameters::helpOf (parameters::kneeId), "Knee");
     ratio.addRing (*knee);
     range = std::make_unique<staple::ParameterRing> (comp.knob(), parameter (parameters::rangeId));
+    controls::describe (*range, parameter (parameters::rangeId));
     range->setTitle ("Max GR");
     range->setName ("Max GR");
     range->setStyle (staple::ParameterRing::Style::hairline);
