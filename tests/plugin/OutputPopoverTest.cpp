@@ -1,4 +1,4 @@
-// The footer's Output readout, in both views: what it reads, Output Gain plus Auto Gain's estimate while Auto Gain is
+// The footer's Output readout, in both views: what it reads, manual trim even when Auto Gain is
 // in effect, and how it is drawn under Global Bypass; the Auto Gain dot beside it; and the output popover it opens: opening and closing by mouse and
 // keys, Tab and Escape, its layout, its controls' edits and undo steps, and what they follow while it is open.
 
@@ -43,7 +43,7 @@ void dynLabDefaults (host::EditorHost& host)
 
 } // namespace
 
-TEST_CASE ("The Output readout reads Output Gain, plus Auto Gain's estimate while Auto Gain is on, with Comp Follow on or off, signed to one decimal, in both views")
+TEST_CASE ("The Output readout reads manual Output Gain with Auto Gain on or off, with Comp Follow on or off, signed to one decimal, in both views")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -70,7 +70,7 @@ TEST_CASE ("The Output readout reads Output Gain, plus Auto Gain's estimate whil
     // autogain --threshold -30 --character clean`), plus Output Gain's +1 dB.
     host.edit (parameters::outputGainId, 1.0f);
     host.edit (parameters::autoGainId, 1.0f);
-    CHECK (reads ("+8.9 dB"));
+    CHECK (reads ("+1.0 dB"));
 
     // Comp Follow on with Auto Gain on: VCA at Comp 50%, the estimate dyn-lab's compcurve prints for it, 3.5473 dB
     // (`python3 tools/dyn-lab/dynlab.py compcurve --style vca`), plus Output Gain's -2 dB.
@@ -79,7 +79,7 @@ TEST_CASE ("The Output readout reads Output Gain, plus Auto Gain's estimate whil
     host.edit (parameters::outputGainId, -2.0f);
     REQUIRE (host.value (parameters::compFollowId) == 1.0f);
     REQUIRE (host.value (parameters::autoGainId) == 1.0f);
-    CHECK (reads ("+1.5 dB"));
+    CHECK (reads (minus + "2.0 dB"));
     // Comp Follow on, Auto Gain off: Output Gain alone, as Comp Follow doesn't hold Auto Gain on.
     host.edit (parameters::autoGainId, 0.0f);
     CHECK (reads (minus + "2.0 dB"));
@@ -538,7 +538,7 @@ std::vector<juce::Rectangle<int>> layoutOf (comp1::Footer& footer)
 
 } // namespace
 
-TEST_CASE ("The Auto Gain dot shows beside the Output readout exactly while the readout includes Auto Gain, and its tooltip gives the amount, following it on the editor's tick, in both views; the A toggle's tooltip is its description")
+TEST_CASE ("The Auto Gain dot shows beside the Output readout exactly while the readout reports Auto Gain separately, and its tooltip gives the amount, following it on the editor's tick, in both views; the A toggle's tooltip is its description")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -621,7 +621,7 @@ TEST_CASE ("With Auto Gain on, an amount that rounds to 0.0 dB, or Global Bypass
     // Off again: the dot and the amount are back.
     host.edit (parameters::globalBypassId, 0.0f);
     CHECK (host.settleUntil (showsAmount));
-    CHECK (readout.getDescription() == "Includes Auto Gain: +7.9 dB");
+    CHECK (readout.getDescription() == "Auto Gain: +7.9 dB");
 }
 
 TEST_CASE ("The Auto Gain dot sits just right of the Output readout, centred down it, and the footer's layout doesn't move as it shows and hides, in both views")
@@ -635,7 +635,7 @@ TEST_CASE ("The Auto Gain dot sits just right of the Output readout, centred dow
     auto& dot = footer.autoGainDot();
     auto& readout = host.outputReadout();
 
-    // Output Gain +1 dB, so the readout's text keeps its width as Auto Gain's estimate is added: "+1.0 dB", "+8.9 dB".
+    // The trim stays at +1 dB as the compensation indicator appears.
     dynLabDefaults (host);
     host.edit (parameters::thresholdId, -30.0f);
     host.edit (parameters::outputGainId, 1.0f);
@@ -644,7 +644,7 @@ TEST_CASE ("The Auto Gain dot sits just right of the Output readout, centred dow
     const auto hidden = layoutOf (footer);
 
     host.edit (parameters::autoGainId, 1.0f);
-    REQUIRE (host.settleUntil ([&] { return dot.isVisible() && readout.getButtonText() == "+8.9 dB"; }));
+    REQUIRE (host.settleUntil ([&] { return dot.isVisible() && readout.getButtonText() == "+1.0 dB"; }));
     CHECK (layoutOf (footer) == hidden);
 
     // In the gap between the readout and the UI Scale menu, centred down the readout.
@@ -659,7 +659,7 @@ TEST_CASE ("The Auto Gain dot sits just right of the Output readout, centred dow
     CHECK_FALSE (dot.isAccessible());
 }
 
-TEST_CASE ("While the Output readout includes Auto Gain its description says by how much, after the parallel mark's, in both views")
+TEST_CASE ("While the Output readout reports Auto Gain separately its description says by how much, after the parallel mark's, in both views")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -675,13 +675,13 @@ TEST_CASE ("While the Output readout includes Auto Gain its description says by 
     CHECK (readout.getDescription().isEmpty());
 
     host.edit (parameters::autoGainId, 1.0f);
-    CHECK (host.settleUntil ([&] { return readout.getDescription() == "Includes Auto Gain: +7.9 dB"; }));
+    CHECK (host.settleUntil ([&] { return readout.getDescription() == "Auto Gain: +7.9 dB"; }));
     auto* handler = readout.getAccessibilityHandler();
     REQUIRE (handler != nullptr);
     CHECK (handler->getDescription().contains ("Auto Gain: +7.9 dB"));
 
     host.edit (parameters::dryId, 0.0f);
-    CHECK (host.settleUntil ([&] { return readout.getDescription() == "Parallel compression on: Dry is mixed in. Includes Auto Gain: +7.9 dB"; }));
+    CHECK (host.settleUntil ([&] { return readout.getDescription() == "Parallel compression on: Dry is mixed in. Auto Gain: +7.9 dB"; }));
 
     host.edit (parameters::autoGainId, 0.0f);
     CHECK (host.settleUntil ([&] { return readout.getDescription() == "Parallel compression on: Dry is mixed in"; }));
