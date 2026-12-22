@@ -90,6 +90,13 @@ juce::String loadingProblem (const FactoryPreset& p)
     for (const auto& id : host::presetSettingIds (*host.processor))
     {
         auto& parameter = host::parameter (*host.processor, id);
+        if (id == ids::inputGainId || id == ids::inputPanId || id == ids::outputGainId || id == ids::outputPanId
+            || id == ids::panModeId || id == ids::phaseInvertId)
+        {
+            if (! juce::exactlyEqual (parameter.getValue(), parameter.getDefaultValue() < 0.5f ? 1.0f : 0.0f))
+                return id + " changed while browsing";
+            continue;
+        }
         if (const auto setting = heldSetting (p, id); setting.isValid())
         {
             const auto expected = fileValue (setting);
@@ -757,7 +764,9 @@ TEST_CASE ("The Factory gate rejects Comp Follow off but where an exact Threshol
 TEST_CASE ("The Factory gate rejects a Preset that lifts pink noise's peak by more than 12 dB")
 {
     CHECK (loudnessProblem (preset ("Master \xe2\x80\x93 Loud", { { ids::outputGainId, 9.0f } })) == "");
-    CHECK (loudnessProblem (preset ("Master \xe2\x80\x93 Loud", { { ids::outputGainId, 15.0f } })).isNotEmpty());
+    // Browsing preserves Output Gain. Only the processing settings can lift this reference.
+    CHECK (loudnessProblem (preset ("Master \xe2\x80\x93 Loud", { { ids::outputGainId, 15.0f } })) == "");
+    CHECK (loudnessProblem (preset ("Master \xe2\x80\x93 Loud", { { ids::dryId, 9.0f }, { ids::wetId, 9.0f } })).isNotEmpty());
     CHECK (loudnessProblem (preset ("Master \xe2\x80\x93 Loud", { { ids::dryId, 12.0f }, { ids::wetId, 12.0f } })).isNotEmpty());
 }
 
@@ -772,7 +781,7 @@ TEST_CASE ("The Factory gate rejects a Sidechain Preset that changes the signal 
     };
     CHECK (unroutedSidechainProblem (sidechained ({})) == "");
     CHECK (unroutedSidechainProblem (sidechained ({ { ids::gateId, 1.0f } })) == "");
-    CHECK (unroutedSidechainProblem (sidechained ({ { ids::outputGainId, 0.1f } })).isNotEmpty());
+    CHECK (unroutedSidechainProblem (sidechained ({ { ids::wetId, 0.1f } })).isNotEmpty());
     CHECK (unroutedSidechainProblem (sidechained ({ { ids::limiterId, 1.0f }, { ids::ceilingId, -20.0f } })).isNotEmpty());
     CHECK (unroutedSidechainProblem (sidechained ({ { ids::saturationId, 1.0f }, { ids::driveId, 24.0f } })).isNotEmpty());
     CHECK (unroutedSidechainProblem (sidechained ({ { ids::dryId, 0.0f } })).isNotEmpty());

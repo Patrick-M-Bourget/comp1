@@ -245,6 +245,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     // Append with a new AU version hint so existing automation indices stay stable.
     layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { autoThresholdId, 2 },
                                                            "Auto Threshold", defaults.autoThreshold));
+    // Append new automation IDs without reordering existing AU parameters.
+    plugkit::ui::addInputParameters (layout, 3);
+    plugkit::ui::addMixParameter (layout, 3);
     return layout;
 }
 
@@ -295,7 +298,10 @@ SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters)
       processingMode (parameters.getRawParameterValue (processingModeId)),
       lookahead (parameters.getRawParameterValue (lookaheadId)),
       oversampling (parameters.getRawParameterValue (oversamplingId)),
-      globalBypass (parameters.getRawParameterValue (globalBypassId))
+      globalBypass (parameters.getRawParameterValue (globalBypassId)),
+      inputGain (parameters.getRawParameterValue (inputGainId)),
+      inputPan (parameters.getRawParameterValue (inputPanId)),
+      mix (parameters.getRawParameterValue (mixId))
 {
 }
 
@@ -364,7 +370,10 @@ Settings SettingsReader::read() const
              .processingMode = choice (processingMode, ProcessingMode::HighQuality),
              .lookaheadMs = plain (lookahead),
              .oversampling = choice (oversampling, Oversampling::x8),
-             .globalBypass = on (globalBypass) };
+             .globalBypass = on (globalBypass),
+             .inputGainDb = plain (inputGain),
+             .inputPan = plain (inputPan) / 100.0,
+             .mix = plain (mix) / 100.0 };
 }
 
 } // namespace comp1::parameters

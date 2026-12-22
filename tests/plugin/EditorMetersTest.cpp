@@ -4,6 +4,7 @@
 #include "Measure.h"
 #include "Playing.h"
 #include "plugkit/OutputLevel.h"
+#include "plugkit/Units.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -160,20 +161,20 @@ TEST_CASE ("KEY shows the Detection Level, and falls at 20 dB/s after")
 {
     Playing host;
     host.processor.setDisplayTab (comp1::DisplayTab::spectrum);
-    CHECK (host.detectionLevelShown() == -60.0);
+    CHECK (host.detectionLevelShown() == plugkit::levelFloorDb);
     host.playFor (0.3, sine (std::pow (10.0, -12.0 / 20.0)));
     CHECK (host.keepPlayingUntil (sine (std::pow (10.0, -12.0 / 20.0)), [&] { return std::abs (host.detectionLevelShown() + 12.0) <= 0.5; }));
-    checkFallsAt20DbPerSecond (host, [&] { return host.detectionLevelShown(); }, -60.0);
+    checkFallsAt20DbPerSecond (host, [&] { return host.detectionLevelShown(); }, plugkit::levelFloorDb);
 }
 
 TEST_CASE ("The Ceiling ring, in the output popover, fills Ceiling's lane down from its top by the Limiter's Gain Reduction, on Ceiling's scale, and falls at 20 dB/s after")
 {
     Playing host;
+    host.edit (parameters::limiterId, 1.0f);
     host.openOutputPopover();
     CHECK (host.ceilingRing().shownDb() == 0.0);
     // A steady 0 dB level at 1:1, so the compressor leaves it alone, into the Limiter at -6 dBFS: 6 dB of Gain Reduction.
     host.edit (parameters::ratioId, 1.0f);
-    host.edit (parameters::limiterId, 1.0f);
     host.edit (parameters::ceilingId, -6.0f);
     host.playFor (0.3, steady (0.0));
     CHECK (host.keepPlayingUntil (steady (0.0), [&] { return std::abs (host.ceilingRing().shownDb() - 6.0) <= 0.5; }));
@@ -200,7 +201,9 @@ TEST_CASE ("The Ceiling ring, in the output popover, fills Ceiling's lane down f
 TEST_CASE ("With the Limiter off the Ceiling ring stays empty and repaints nothing, on a level that would have it act")
 {
     Playing host;
+    host.edit (parameters::limiterId, 1.0f);
     host.openOutputPopover();
+    host.edit (parameters::limiterId, 0.0f);
     host.edit (parameters::ratioId, 1.0f);
     host.edit (parameters::ceilingId, -6.0f);
     auto& repaints = harness::countRepaintsOf (host.knob ("Ceiling"));
@@ -216,5 +219,5 @@ TEST_CASE ("With Detection Source External and no Sidechain, KEY shows no Detect
     host.edit (parameters::detectionSourceId, 1.0f);
     host.processor.setDisplayTab (comp1::DisplayTab::spectrum);
     host.playFor (0.3, sine (0.5));
-    CHECK (host.detectionLevelShown() == -60.0);
+    CHECK (host.detectionLevelShown() == plugkit::levelFloorDb);
 }

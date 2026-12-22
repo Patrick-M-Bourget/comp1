@@ -251,13 +251,13 @@ TEST_CASE ("Choosing the Style already chosen writes its defaults again")
     CHECK_THAT (host.value ("knee"), WithinRel (3.0f, 1.0e-6f));
 }
 
-TEST_CASE ("Choosing Vocal writes the Gate on with its five settings, Auto Release on, and the Limiter on with its Ceiling")
+TEST_CASE ("Choosing Vocal writes the Gate on with its five settings, Auto Release on, and the Limiter off")
 {
     host::SessionHost host;
     moveEverything (host);
     host.edit ("gate", 0.0f);
     host.edit ("auto_release", 0.0f);
-    host.edit ("limiter", 0.0f);
+    host.edit ("limiter", 1.0f);
     REQUIRE (host.processor->chooseStyle (Style::Vocal));
     const auto vocal = comp1::styled (Style::Vocal);
     CHECK (host.value ("gate") == 1.0f);
@@ -267,7 +267,7 @@ TEST_CASE ("Choosing Vocal writes the Gate on with its five settings, Auto Relea
     CHECK_THAT (host.value ("gate_release"), WithinRel (asStored (*host.processor, "gate_release", vocal.gate.releaseMs), 1.0e-6f));
     CHECK_THAT (host.value ("gate_hold"), WithinRel (asStored (*host.processor, "gate_hold", vocal.gate.holdMs), 1.0e-6f));
     CHECK (host.value ("auto_release") == 1.0f);
-    CHECK (host.value ("limiter") == 1.0f);
+    CHECK (host.value ("limiter") == 0.0f);
     CHECK (host.value ("ceiling") == asStored (*host.processor, "ceiling", vocal.ceilingDb));
 }
 

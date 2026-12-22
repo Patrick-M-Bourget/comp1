@@ -15,6 +15,7 @@ plugkit::ui::OutputPopover::Options outputPopoverOptions (LevelHistory& history)
 {
     plugkit::ui::OutputPopover::Options options;
     options.autoGainTooltip = "Auto Gain: compensates the output level, estimated from the settings, so compression is heard without a loudness bias";
+    options.legacyExtras = true;
     auto& extras = options.extras;
     extras.ceiling = parameters::ceilingId;
     // Shown as the Gain Reduction meters show theirs: from 0 dB up to the Ceiling range's span.

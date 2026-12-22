@@ -115,8 +115,8 @@ namespace
 {
 
 // The output popover's controls, in Tab's order: each titled with its host parameter's name.
-// plugkit's shared one, as eq1's with its optional Ceiling, Dry, Wet and Limiter.
-const juce::StringArray popoverControls { "Output Gain", "Output Pan", "Ceiling", "Pan Mode", "Dry", "Wet", "Phase Invert", "Auto Gain", "Limiter" };
+// plugkit's shared one, as eq1's with its legacy controls hidden until used.
+const juce::StringArray popoverControls { "Output Gain", "Output Pan", "Mix", "Pan Mode", "Phase Invert", "Auto Gain" };
 
 } // namespace
 
@@ -132,7 +132,7 @@ TEST_CASE ("The Output readout opens the output popover above it by a click, and
     REQUIRE_FALSE (popover.isOpen());
     REQUIRE_FALSE (popover.isShowing());
 
-    // By a click: above the readout, right-aligned to it, holding its nine controls inside the window.
+    // By a click: above the readout, right-aligned to it, holding its six controls inside the window.
     host.openOutputPopover();
     CHECK (readout.isOpen());
     const auto card = host.editor->getLocalArea (&popover, popover.getCardBounds());
@@ -184,6 +184,7 @@ TEST_CASE ("The output popover holds Output Gain and Ceiling side by side, and u
     if (compact)
         host::EditorHost::click (host.expandedView().viewSwitch());
     host.edit (parameters::compFollowId, 0.0f);
+    host.edit (parameters::limiterId, 1.0f);
     auto& popover = host.openOutputPopover();
     const auto inPopover = [&popover] (juce::Component& c) { return popover.getLocalArea (&c, c.getLocalBounds()); };
 
@@ -220,14 +221,21 @@ TEST_CASE ("The output popover holds Output Gain and Ceiling side by side, and u
     CHECK (host.findAll<juce::ToggleButton> ([&popover] (juce::ToggleButton& each) { return popover.isParentOf (&each); }).empty());
 }
 
-TEST_CASE ("The output popover's Ceiling stays enabled while the Limiter is off, as it still applies at delivery")
+TEST_CASE ("New sessions open the core tray, with active legacy levels and limiter available on recall")
 {
     host::EditorHost host;
-    host.edit (parameters::limiterId, 0.0f);
     host.openOutputPopover();
-    host.settle();
-    CHECK_FALSE (host.showing<plugkit::ui::OutputToggle> ("Limiter").getToggleState());
-    CHECK (host.knob ("Ceiling").isEnabled());
+    const auto visible = [&] (juce::String title) {
+        return ! host.findAll<juce::Component> ([&] (juce::Component& c) { return c.isShowing() && c.getTitle() == title; }).empty();
+    };
+    CHECK (visible ("Mix"));
+    CHECK_FALSE (visible ("Ceiling"));
+    CHECK_FALSE (visible ("Limiter"));
+    CHECK_FALSE (visible ("Dry"));
+    CHECK_FALSE (visible ("Wet"));
+    host.edit (parameters::limiterId, 1.0f);
+    host.edit (parameters::dryId, -6.0f);
+    REQUIRE (host.settleUntil ([&] { return visible ("Ceiling") && visible ("Limiter") && visible ("Dry") && visible ("Wet"); }));
 }
 
 TEST_CASE ("The output popover's controls set their host parameters, each edit one undo step")
@@ -236,31 +244,21 @@ TEST_CASE ("The output popover's controls set their host parameters, each edit o
     host.edit (parameters::compFollowId, 0.0f);
     host.openOutputPopover();
     auto& history = host.processor.session().editHistory();
-    REQUIRE (host.settleUntil ([&] { return host.showing<plugkit::ui::OutputToggle> ("Auto Gain").isEnabled(); }));
-
     int steps = history.undoSteps();
     host::EditorHost::drag (host.knob ("Output Gain"), 20.0f);
     CHECK (host.value (parameters::outputGainId) > 0.0f);
     CHECK (history.undoSteps() == ++steps);
-    host::EditorHost::drag (host.knob ("Ceiling"), -20.0f);
-    CHECK (host.value (parameters::ceilingId) < 0.0f);
+    host::EditorHost::drag (host.knob ("Mix"), -20.0f);
+    CHECK (host.value (parameters::mixId) < 100.0f);
     CHECK (history.undoSteps() == ++steps);
-    for (const juce::String toggle : { "Auto Gain", "Limiter" })
-    {
-        CAPTURE (toggle);
-        const auto& id = toggle == "Limiter" ? parameters::limiterId : parameters::autoGainId;
-        REQUIRE (host.value (id) == 0.0f);
-        host::EditorHost::click (host.showing<plugkit::ui::OutputToggle> (toggle));
-        CHECK (host.value (id) == 1.0f);
-        CHECK (history.undoSteps() == ++steps);
-    }
-    // Undone, each back as it was.
-    for (int i = 0; i < 4; ++i)
+    host::EditorHost::click (host.showing<plugkit::ui::OutputToggle> ("Auto Gain"));
+    CHECK (host.value (parameters::autoGainId) == 1.0f);
+    CHECK (history.undoSteps() == ++steps);
+    for (int i = 0; i < 3; ++i)
         history.undo();
     CHECK (host.value (parameters::outputGainId) == 0.0f);
-    CHECK (host.value (parameters::ceilingId) == 0.0f);
+    CHECK (host.value (parameters::mixId) == 100.0f);
     CHECK (host.value (parameters::autoGainId) == 0.0f);
-    CHECK (host.value (parameters::limiterId) == 0.0f);
 }
 
 TEST_CASE ("While open, the output popover's controls follow Host Automation, undo, A/B Compare and Presets")
@@ -268,6 +266,7 @@ TEST_CASE ("While open, the output popover's controls follow Host Automation, un
     host::EditorHost host;
     auto& session = host.processor.session();
     host.edit (parameters::compFollowId, 0.0f);
+    host.edit (parameters::limiterId, 1.0f);
     host.openOutputPopover();
     auto& outputGain = host.knob ("Output Gain");
     auto& ceiling = host.knob ("Ceiling");
@@ -314,7 +313,7 @@ TEST_CASE ("While open, the output popover's controls follow Host Automation, un
     host.edit (parameters::autoGainId, 1.0f);
     CHECK (shows (6.0, -3.0, true, true));
     REQUIRE (session.loadPreset (preset, "Quiet"));
-    CHECK (shows (-1.0, -6.0, false, false));
+    CHECK (shows (6.0, -6.0, false, false));
     CHECK (host.outputPopover().isOpen());
 }
 
@@ -344,6 +343,7 @@ TEST_CASE ("The output popover holds Dry then Wet as level sliders under the gai
     CAPTURE (compact);
     if (compact)
         host::EditorHost::click (host.expandedView().viewSwitch());
+    host.edit (parameters::dryId, -12.0f);
     auto& popover = host.openOutputPopover();
     const auto inPopover = [&popover] (juce::Component& c) { return popover.getLocalArea (&c, c.getLocalBounds()); };
 
@@ -378,7 +378,9 @@ TEST_CASE ("The output popover holds Dry then Wet as level sliders under the gai
 TEST_CASE ("The Dry and Wet sliders set their levels across the full travel, Off at the left end and +12 dB at the right, each gesture one undo step, a double-click their defaults")
 {
     host::EditorHost host;
+    host.edit (parameters::dryId, -12.0f);
     host.openOutputPopover();
+    host.edit (parameters::dryId, off);
     auto& history = host.processor.session().editHistory();
     for (const auto& [title, id, defaultDb] : { std::tuple { "Dry", parameters::dryId, off }, std::tuple { "Wet", parameters::wetId, 0.0f } })
     {
@@ -414,7 +416,9 @@ TEST_CASE ("The Dry and Wet sliders set their levels across the full travel, Off
 TEST_CASE ("The Dry and Wet sliders read Off at the bottom, else their level signed to 0.1 dB, and a screen reader reads them by title and value")
 {
     host::EditorHost host;
+    host.edit (parameters::dryId, -12.0f);
     host.openOutputPopover();
+    host.edit (parameters::dryId, off);
     auto& dry = host.showing<plugkit::ui::PopoverSlider> ("Dry");
     auto& wet = host.showing<plugkit::ui::PopoverSlider> ("Wet");
     using Readout = plugkit::ui::PopoverSlider::Readout;
@@ -447,7 +451,9 @@ TEST_CASE ("While open, the Dry and Wet sliders follow Host Automation, undo, A/
 {
     host::EditorHost host;
     auto& session = host.processor.session();
+    host.edit (parameters::dryId, -12.0f);
     host.openOutputPopover();
+    host.edit (parameters::dryId, off);
     auto& dry = host.showing<plugkit::ui::PopoverSlider> ("Dry");
     auto& wet = host.showing<plugkit::ui::PopoverSlider> ("Wet");
     const auto shows = [&] (const juce::String& dryText, const juce::String& wetText) {

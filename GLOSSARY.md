@@ -66,7 +66,9 @@ How much higher than each reference level Auto Gain's estimate reads the Transfe
 
 **Dry** / **Wet**:
 The separate levels of the unprocessed and the compressed signal, summed for parallel compression.
-_Avoid_: Mix, blend
+
+**Mix**:
+The processed share of the time-aligned blend, from 0% dry to 100% processed. At 100%, legacy sessions retain their original Dry and Wet levels.
 
 ## Comp
 
@@ -266,7 +268,7 @@ Flipping the polarity of the whole plugin's output, as eq1's.
 _Avoid_: Polarity flip, phase flip, invert
 
 **Output readout**:
-The footer's reading of Output Gain plus Auto Gain's estimate while Auto Gain is in effect, in both views; a click opens the output popover, plugkit's shared one, which holds Output Gain, Ceiling, Pan Mode, Output Pan, Dry, Wet, Phase Invert, Auto Gain and the Limiter.
+The footer's reading of Output Gain plus Auto Gain's estimate while Auto Gain is in effect, in both views; a click opens PlugKit’s shared Output Gain, Pan, Mix, Pan Mode, Phase Invert and Auto Gain controls. Legacy Dry and Wet levels and the limiter appear when in use.
 _Avoid_: Output display, gain readout
 
 **Saturation readout**:

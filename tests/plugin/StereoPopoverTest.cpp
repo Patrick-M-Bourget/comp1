@@ -54,6 +54,7 @@ TEST_CASE ("Given too little room for its text, the Stereo readout shrinks to it
     auto& item = footer.stereo();
     auto& readout = host.stereoReadout();
     auto& highQuality = footer.processingMode();
+    footer.setSize (1400, footer.getHeight());
     REQUIRE_FALSE (readout.isShrunk());
     // Narrower a pixel at a time, until the row between the chips and the Output readout can't hold its text.
     while (! readout.isShrunk() && footer.getWidth() > 0)
