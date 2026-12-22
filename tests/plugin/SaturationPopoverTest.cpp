@@ -249,7 +249,7 @@ TEST_CASE ("The Expanded View's main panel holds Drive with Colour on its ring a
     // In the bottom bar, as every mode or type choice is: "Saturation", then Pre or Post in its box, right of Style.
     auto& selector = host.footer().saturationPositionSelector();
     CHECK (selector.isShowing());
-    CHECK (selector.getLabel() == "Saturation");
+    CHECK (selector.getLabel() == "Sat");
     CHECK (selector.chip().getTitle() == "Saturation Position");
     CHECK (selector.getX() > host.footer().styleSelector().getRight());
     host.edit (comp1::parameters::saturationPositionId, 1.0f);

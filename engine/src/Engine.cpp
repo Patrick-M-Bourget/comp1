@@ -1,4 +1,6 @@
 #include "comp1/Engine.h"
+#include <plugkit/InputStage.h>
+#include <plugkit/Units.h>
 
 #include "Audition.h"
 #include "Colour.h"
@@ -58,6 +60,7 @@ struct Engine::Impl
     SaturationStage saturation;
     GlidingGain autoGain;
     // Output Gain, Output Pan and Phase Invert: the Output section, plugkit's, before the Limiter.
+    plugkit::InputStage input;
     plugkit::OutputStage output;
     // High Quality's delays (comp1/Latency.h): the Oversampling sections, Before the detection stage (with the
     // Sidechain's delay, so External detection meets the audio as Internal does) and After the compressor, and the
@@ -100,7 +103,18 @@ struct Engine::Impl
         compressor.setSettings (settings, snapToSettings);
         autoGain.setTargetDb (compressor.autoGainDb(), snapToSettings);
         saturation.setSettings (settings, snapToSettings);
-        dryWet.setLevels (settings.dryDb, settings.wetDb, snapToSettings);
+        input.setSettings ({ settings.inputGainDb, settings.inputPan }, snapToSettings);
+        // At full Mix preserve older sessions' independent Dry/Wet levels exactly.
+        // Fold the blend into the existing time-aligned, smoothed parallel paths.
+        const double mix = std::clamp (settings.mix, 0.0, 1.0);
+        if (mix >= 1.0)
+            dryWet.setLevels (settings.dryDb, settings.wetDb, snapToSettings);
+        else
+        {
+            const double dry = (1.0 - mix) + mix * plugkit::decibelsToGain (settings.dryDb);
+            dryWet.setLevels (plugkit::gainToDecibels (dry), mix > 0.0 ? settings.wetDb + plugkit::gainToDecibels (mix)
+                                                                         : -std::numeric_limits<double>::infinity(), snapToSettings);
+        }
         output.setSettings ({ settings.outputGainDb, settings.outputPan, settings.panMode, settings.phaseInvert }, 0.0, snapToSettings);
         limiter.setOn (settings.limiter, snapToSettings);
         limiter.setCeiling (settings.ceilingDb, snapToSettings);
@@ -297,6 +311,7 @@ void Engine::prepare (double sampleRate, int, int numChannels)
         impl->hostRatePointers.push_back (channel.data());
     impl->saturation.prepare (sampleRate, numChannels);
     impl->autoGain.prepare (sampleRate);
+    impl->input.prepare (sampleRate, numChannels);
     impl->output.prepare (sampleRate, numChannels);
     impl->lookahead.prepare (sampleRate, numChannels, plugkit::runSamples);
     impl->sampleRate = sampleRate;
@@ -343,13 +358,14 @@ void Engine::process (AudioBlock main, const ConstAudioBlock* sidechain)
         const auto path = impl->modeFade.startPiece();
         count = std::min ({ plugkit::runSamples - impl->gridPosition, main.numSamples - start, impl->modeFade.pieceLimit() });
         const auto wet = impl->sanitisedInput (main, channels, start, count);
-        impl->inputTap.push ({ wet.channels, wet.numChannels, wet.numSamples });
         for (int ch = 0; ch < sidechainChannels; ++ch)
             sidechainPiece[static_cast<std::size_t> (ch)] = sidechain->channels[ch] + start;
         const ConstAudioBlock sidechainBlock { sidechainPiece.data(), sidechainChannels, count };
         const auto* sidechainPieceOrNone = sidechainConnected ? &sidechainBlock : nullptr;
         // Global Bypass's reference is the input scrubbed of non-finite samples, before anything processes it.
         impl->globalBypass.takeInput ({ wet.channels, wet.numChannels, wet.numSamples }, path);
+        impl->input.process (wet);
+        impl->inputTap.push ({ wet.channels, wet.numChannels, wet.numSamples });
         // The Gate at Pre, ahead of the split, so it lowers the Dry and the Wet path alike.
         if (impl->gridPosition == 0)
             impl->gate.startRun();

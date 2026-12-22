@@ -44,7 +44,7 @@ const std::vector<LabRow> labRows {
     { Style::VCA, Character::VCA, 50, -18, 4, 3, 10, 100, false, 0, 60, 100, false, -40, 20, 1, 100, 20, false, 0 },
     { Style::FET, Character::FET, 50, -18, 4, 3, 0.5, 50, false, 0, 60, 100, false, -40, 20, 1, 100, 20, false, 0 },
     { Style::Opto, Character::Opto, 50, -18, 3, 12, 10, 100, false, 0, 60, 100, false, -40, 20, 1, 100, 20, false, 0 },
-    { Style::Vocal, Character::Clean, 50, -18, 3, 6, 10, 100, true, 0, 60, 100, true, -40, 20, 1, 100, 20, true, 0 },
+    { Style::Vocal, Character::Clean, 50, -18, 3, 6, 10, 100, true, 0, 60, 100, true, -40, 20, 1, 100, 20, false, 0 },
     { Style::Instrument, Character::Opto, 50, -18, 4, 6, 10, 100, false, 0, 60, 100, false, -40, 20, 1, 100, 20, false, 0 },
     { Style::Bus, Character::VCA, 50, -18, 2, 6, 30, 100, true, 0, 60, 100, false, -40, 20, 1, 100, 20, false, 0 },
     { Style::Drums, Character::FET, 50, -18, 4, 3, 5, 50, false, 0, 60, 100, false, -40, 20, 1, 100, 20, false, 0 },
@@ -285,13 +285,13 @@ TEST_CASE ("Every Style writes only the settings ADR 0002 lists, and its Charact
     CHECK (settings == expected);
 }
 
-TEST_CASE ("Vocal is the Gate, then Clean with Auto Release, then the Limiter; the other Source Styles leave the Gate and the Limiter off")
+TEST_CASE ("Vocal enables Gate and Auto Release and every source style leaves the limiter off")
 {
     const auto vocal = styled (Style::Vocal);
     CHECK (vocal.character == Character::Clean);
     CHECK (vocal.autoRelease);
     CHECK (vocal.gate.on);
-    CHECK (vocal.limiter);
+    CHECK_FALSE (vocal.limiter);
     for (const auto style : { Style::Instrument, Style::Bus, Style::Drums })
     {
         CAPTURE (static_cast<int> (style));

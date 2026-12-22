@@ -172,9 +172,11 @@ TEST_CASE ("The Style selector is in the footer of both views, before the readou
     auto& chip = styleChip (host);
     CHECK (selector.isParentOf (&chip));
     auto& processingMode = footer.processingMode();
-    CHECK (staple::tokens::footer::inset == selector.getX());
+    CHECK (staple::tokens::footer::inset == footer.inputReadout().getX());
+    CHECK (selector.getX() == footer.inputReadout().getRight() + staple::tokens::footer::gap);
     CHECK (selector.getRight() < processingMode.getX());
-    CHECK (selector.getExplicitFocusOrder() == 1);
+    CHECK (footer.inputReadout().getExplicitFocusOrder() == 1);
+    CHECK (selector.getExplicitFocusOrder() == 2);
     CHECK (selector.getExplicitFocusOrder() < processingMode.getExplicitFocusOrder());
     // Wide enough for its label and its longest choice, whichever it shows.
     CHECK (selector.getWidth() == selector.getIdealWidth());

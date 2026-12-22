@@ -61,6 +61,9 @@ inline const juce::String gateReleaseId { "gate_release" };
 inline const juce::String gateHoldId { "gate_hold" };
 inline const juce::String gatePositionId { "gate_position" };
 inline const juce::String oversamplingId { "oversampling" };
+inline constexpr const char* inputGainId = "input_gain";
+inline constexpr const char* inputPanId = "input_pan";
+inline constexpr const char* mixId = "mix";
 inline const juce::String globalBypassId { "global_bypass" };
 
 // Every host parameter, in the order hosts list them: Style first, then Detection Source, the Detection EQ, Stereo Placement and Stereo
@@ -148,6 +151,7 @@ private:
     std::atomic<float>* lookahead;
     std::atomic<float>* oversampling;
     std::atomic<float>* globalBypass;
+    std::atomic<float>*inputGain, *inputPan, *mix;
 };
 
 } // namespace comp1::parameters

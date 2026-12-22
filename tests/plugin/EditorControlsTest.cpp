@@ -85,6 +85,8 @@ void everythingAvailable (host::EditorHost& host)
     openDetection (host);
     host.edit (parameters::gateId, 1.0f);
     openGate (host);
+    host.edit (parameters::limiterId, 1.0f);
+    host.edit (parameters::dryId, -6.0f);
     host.openOutputPopover();
     host.openStereoPopover();
     host.openProcessingModePopover();
@@ -285,6 +287,11 @@ TEST_CASE ("Each direct host control changes its parameter by mouse and keys")
         auto& parameter = dynamic_cast<juce::RangedAudioParameter&> (*each);
         const auto name = parameter.getName (100);
         CAPTURE (name);
+        if (name == "Input Gain" || name == "Input Pan")
+        {
+            host.footer().inputReadout().onClick();
+            host.settle();
+        }
         selectFor (host, name);
         // Comp Mode operates two parameters. The Level line and the wheel share Threshold.
         if (name == "Comp Follow" || name == "Threshold") continue;
@@ -352,6 +359,12 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     host::EditorHost::click (display.viewSwitch().segment (0));
     host.settleAnimations();
     // And the output popover's, the Saturation popover's, the stereo popover's and the Processing Mode popover's.
+    host.edit (parameters::limiterId, 1.0f);
+    host.edit (parameters::dryId, -6.0f);
+    host.footer().inputReadout().onClick();
+    host.settle();
+    for (const auto& [name, components] : accessibleNames (*host.editor))
+        names[name] = components;
     host.openOutputPopover();
     host.openSaturationPopover();
     host.openStereoPopover();
@@ -395,6 +408,9 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Learn Threshold");
     expected.push_back ("Comp Control");
     expected.push_back ("Input");
+    expected.push_back ("Input Gain");
+    expected.push_back ("Input Pan");
+    expected.push_back ("Mix");
     expected.push_back ("Detector Level");
     expected.push_back ("Copy A to B");
     expected.push_back ("Curve");
@@ -620,7 +636,7 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
     }
     CHECK (titles.contains ("Detection High-Pass") == open);
     CHECK (titles.contains ("Detection High-Pass Frequency") == open);
-    order.addArray (juce::StringArray { "Style", "Comp Control", "Detection Source", "Saturation Position", "Processing Mode", "Stereo", "Output", "Switch to Compact view",
+    order.addArray (juce::StringArray { "Input", "Style", "Comp Control", "Detection Source", "Saturation Position", "Processing Mode", "Stereo", "Output", "Switch to Compact view",
                                         "UI Scale" });
     int last = -1;
     for (const auto& title : order)
@@ -806,7 +822,7 @@ void showCompactView (host::EditorHost& host)
 // The host parameters with a control in the Compact View in Clean, the default Style: its Compact Slots' four and Comp,
 // the footer's, then the output popover's, then the Processing Mode popover's.
 const std::set<juce::String> compactParameters { "Attack",    "Knee",      "Release",         "Auto Release", "Auto Threshold", "Comp", "Global Bypass",
-                                                 "Style",     "Output Gain", "Auto Gain",       "Limiter",      "Ceiling", "Dry",
+                                                 "Style",     "Output Gain", "Mix", "Auto Gain",       "Limiter",      "Ceiling", "Dry",
                                                  "Wet",       "Processing Mode", "Lookahead", "Oversampling", "Output Pan",
                                                  "Pan Mode",  "Phase Invert" };
 
@@ -817,6 +833,8 @@ TEST_CASE ("In the Compact View in Clean, its Compact Slots' four, Comp, the foo
     host::EditorHost host;
     showCompactView (host);
     host.edit (parameters::compFollowId, 0.0f);
+    host.edit (parameters::limiterId, 1.0f);
+    host.edit (parameters::dryId, -6.0f);
     host.openOutputPopover();
     host.openProcessingModePopover();
     std::set<juce::String> found;
@@ -874,6 +892,12 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
     host.settleAnimations();
     auto names = accessibleNames (*host.editor);
     // And the output popover's, the Saturation popover's and the Processing Mode popover's.
+    host.edit (parameters::limiterId, 1.0f);
+    host.edit (parameters::dryId, -6.0f);
+    host.footer().inputReadout().onClick();
+    host.settle();
+    for (const auto& [name, components] : accessibleNames (*host.editor))
+        names[name] = components;
     host.openOutputPopover();
     host.openSaturationPopover();
     host.openProcessingModePopover();
@@ -914,6 +938,8 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "Guitar",
                                                "Hide help",
                                                "Input",
+                                               "Input Gain",
+                                               "Input Pan",
                                                "Keys",
                                                "Knee",
                                                "Learn Threshold",
@@ -922,6 +948,7 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                juce::String (juce::CharPointer_UTF8 ("Load Preset File" "\xe2\x80\xa6")),
                                                "Lookahead",
                                                "Master",
+                                               "Mix",
                                                "Mix Bus",
                                                "Next Preset",
                                                "Output",
@@ -992,7 +1019,7 @@ TEST_CASE ("Tab walks the Compact View: the header, the Compact Slots and Comp, 
     // In order: the header's first, then these, the body's seven (Clean's) one after another.
     const juce::StringArray order { "Presets", "Global Bypass", "Input", "Threshold Line", "Output Meter",
                                     "Knee", "Attack", "Comp", "Auto Threshold", "Learn Threshold", "Release",      "Auto Release",
-                                    "Style", "Comp Control", "Processing Mode", "Stereo", "Saturation", "Output",
+                                    "Input", "Style", "Comp Control", "Processing Mode", "Stereo", "Saturation", "Output",
                                     "Switch to Full view", "UI Scale" };
     int last = -1;
     for (const auto& title : order)
@@ -1002,7 +1029,7 @@ TEST_CASE ("Tab walks the Compact View: the header, the Compact Slots and Comp, 
         CHECK (at > last);
         last = std::max (last, at);
     }
-    CHECK (titles.indexOf ("Style") == titles.indexOf ("Knee") + 7);
+    CHECK (titles.indexOf ("Style") == titles.indexOf ("Knee") + 8);
 
     // Shift+Tab, backwards.
     std::vector<juce::Component*> back;

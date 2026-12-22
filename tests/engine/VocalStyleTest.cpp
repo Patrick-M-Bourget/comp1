@@ -66,10 +66,11 @@ TEST_CASE ("Vocal's Auto Release releases more slowly after sustained compressio
     CHECK (afterSustained > 3.0 * afterShort);
 }
 
-TEST_CASE ("Vocal's Limiter keeps every output sample under the Ceiling with Output Gain pushed 12 dB")
+TEST_CASE ("Restoring a legacy Vocal limiter keeps every output sample under the Ceiling with Output Gain pushed 12 dB")
 {
     auto vocal = styled (Style::Vocal);
-    REQUIRE (vocal.limiter);
+    REQUIRE_FALSE (vocal.limiter);
+    vocal.limiter = true;
     vocal.outputGainDb = 12.0;
     const auto input = test::noise (2, 48000);
     const auto out = test::played (vocal, sampleRate, input);

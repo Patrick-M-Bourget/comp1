@@ -247,6 +247,9 @@ struct Settings
     // (comp1/Latency.h), over the Smoother's glide time; off, back to the processed output. The Engine processes
     // underneath while it is on. Separate from the host's own bypass, which the Plugin Shell plays through it.
     bool globalBypass = false;
+    double inputGainDb = 0.0;
+    double inputPan = 0.0;
+    double mix = 1.0;
 
 #if defined(__GNUC__)
     #pragma GCC diagnostic push

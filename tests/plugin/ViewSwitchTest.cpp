@@ -465,7 +465,7 @@ TEST_CASE ("Tab walks the Compact View: the header, then the shared graph and ou
     for (auto i = inHeader; i < walked.size(); ++i)
         rest.add (walked[i]->getTitle());
     CHECK (rest
-           == juce::StringArray { "Input", "Threshold Line", "Output Meter", "Knee", "Attack",   "Comp", "Auto Threshold", "Learn Threshold", "Release", "Auto Release", "Style", "Comp Control", "Processing Mode",
+           == juce::StringArray { "Input", "Threshold Line", "Output Meter", "Knee", "Attack",   "Comp", "Auto Threshold", "Learn Threshold", "Release", "Auto Release", "Input", "Style", "Comp Control", "Processing Mode",
                                   "Stereo",       "Saturation", "Output", "Switch to Full view", "UI Scale" });
 }
 

@@ -274,7 +274,7 @@ TEST_CASE ("Each meter is labelled under its bar, GR and OUT, the labels overlap
 }
 
 
-TEST_CASE ("At the Expanded View's minimum and default widths, in Zero Latency and in High Quality, the footer holds the Stereo readout at full length, and in the Compact View the Saturation readout after it, both at full length too (the Expanded View shows Drive in the Character section), between the Processing Mode readout and the Output readout")
+TEST_CASE ("At minimum and default widths, the footer preserves Input, Processing Mode and Output with adaptive Stereo and full Compact saturation")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -295,8 +295,14 @@ TEST_CASE ("At the Expanded View's minimum and default widths, in Zero Latency a
     REQUIRE (host.settleUntil ([&] { return stereo.getButtonText() == "Stereo 100%" && saturation.getButtonText() == "SAT +24 dB"; }));
     CHECK (window.minimum.x == 1060);
 
-    // Beside plugkit's Full | Compact switch, there is room for every readout's whole text.
-    CHECK_FALSE (stereo.isShrunk());
+    // Compact has fewer selectors. Full can collapse Stereo to ST to keep both trims fully readable.
+    CHECK_FALSE (host.footer().inputReadout().isShrunk());
+    CHECK_FALSE (host.outputReadout().isShrunk());
+    CHECK_FALSE (host.processingModeReadout().isShrunk());
+    if (compact)
+        CHECK_FALSE (stereo.isShrunk());
+    else if (stereo.isShrunk())
+        CHECK (stereo.getWidth() == stereo.getShrunkWidth());
     const auto hq = host.inEditor (host.processingModeReadout()), st = host.inEditor (stereo), out = host.inEditor (host.outputReadout());
     CHECK (st.getX() == hq.getRight() + staple::tokens::footer::gap);
     CHECK (saturation.isShowing() == compact);

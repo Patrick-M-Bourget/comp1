@@ -79,7 +79,7 @@ inline constexpr std::array<StyleDescription, styleCount> styles {
                        StyleDefaults { 50.0, 100.0, -18.0, 3.0, 12.0, 10.0, 100.0, false, 0.0, 60.0, gateOff, false, 0.0 } },
     StyleDescription { Character::Clean, // Vocal
                        CompCurve { { CompPoint { 0.0, 0.0, 1.0 }, CompPoint { 50.0, -18.0, 3.0 }, CompPoint { 100.0, -36.0, 6.0 } } },
-                       StyleDefaults { 50.0, 100.0, -18.0, 3.0, 6.0, 10.0, 100.0, true, 0.0, 60.0, gateOn, true, 0.0 } },
+                       StyleDefaults { 50.0, 100.0, -18.0, 3.0, 6.0, 10.0, 100.0, true, 0.0, 60.0, gateOn, false, 0.0 } },
     StyleDescription { Character::Opto, // Instrument
                        CompCurve { { CompPoint { 0.0, 0.0, 1.0 }, CompPoint { 50.0, -18.0, 4.0 }, CompPoint { 100.0, -36.0, 8.0 } } },
                        StyleDefaults { 50.0, 100.0, -18.0, 4.0, 6.0, 10.0, 100.0, false, 0.0, 60.0, gateOff, false, 0.0 } },

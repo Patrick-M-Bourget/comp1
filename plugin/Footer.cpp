@@ -61,7 +61,7 @@ Footer::Footer (PluginProcessor& p, LevelHistory& history)
                    else p.stopFollowingComp();
                }, nullptr, "Comp Control"),
       keySource (parameters::parameterOf (p.parameterState(), parameters::detectionSourceId), p.session().editHistory(), "Key"),
-      saturationPosition (parameters::parameterOf (p.parameterState(), parameters::saturationPositionId), p.session().editHistory(), "Saturation"),
+      saturationPosition (parameters::parameterOf (p.parameterState(), parameters::saturationPositionId), p.session().editHistory(), "Sat"),
       processingModeItem (processingModeReading (p), p), stereoItem (stereoReading (p), p), saturationItem (saturationReading (p), p)
 {
     addLeft (style);
