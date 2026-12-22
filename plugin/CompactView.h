@@ -53,12 +53,12 @@ struct CompactSlotsRow
 // toggle as the Companion (its Slope not shown); as a Companion, its on toggle alone.
 inline constexpr CompactSlotsRow compactSlots[] {
     { Style::Clean, { { &parameters::attackId, "Attack" }, { &parameters::kneeId, "Knee" } }, { { &parameters::releaseId, "Release" }, { &parameters::autoReleaseId, "Auto Release" } } },
-    { Style::VCA, { { &parameters::attackId, "Attack" }, { &parameters::detectionHighPassOnId, "High-Pass" } }, { { &parameters::releaseId, "Release" }, { &parameters::autoReleaseId, "Auto Release" } } },
+    { Style::VCA, { { &parameters::attackId, "Attack" }, { &parameters::detectionHighPassOnId, "Low Cut" } }, { { &parameters::releaseId, "Release" }, { &parameters::autoReleaseId, "Auto Release" } } },
     { Style::FET, { { &parameters::attackId, "Attack" }, { &parameters::colourId, "Colour" } }, { { &parameters::releaseId, "Release" }, { &parameters::holdId, "Hold" } } },
-    { Style::Opto, { { &parameters::colourId, "Colour" }, { &parameters::rangeId, "Range" } }, { { &parameters::detectionHighPassFrequencyId, "High-Pass" }, { &parameters::detectionHighPassOnId, "On" } } },
+    { Style::Opto, { { &parameters::colourId, "Colour" }, { &parameters::rangeId, "Max GR" } }, { { &parameters::detectionHighPassFrequencyId, "Low Cut" }, { &parameters::detectionHighPassOnId, "On" } } },
     { Style::Vocal, { { &parameters::gateThresholdId, "Gate Threshold" }, { &parameters::gateId, "Gate" } }, { { &parameters::releaseId, "Release" }, { &parameters::autoReleaseId, "Auto Release" } } },
     { Style::Instrument, { { &parameters::attackId, "Attack" }, { &parameters::kneeId, "Knee" } }, { { &parameters::releaseId, "Release" }, { &parameters::autoReleaseId, "Auto Release" } } },
-    { Style::Bus, { { &parameters::attackId, "Attack" }, { &parameters::detectionHighPassOnId, "High-Pass" } }, { { &parameters::releaseId, "Release" }, { &parameters::autoReleaseId, "Auto Release" } } },
+    { Style::Bus, { { &parameters::attackId, "Attack" }, { &parameters::detectionHighPassOnId, "Low Cut" } }, { { &parameters::releaseId, "Release" }, { &parameters::autoReleaseId, "Auto Release" } } },
     { Style::Drums, { { &parameters::attackId, "Attack" }, { &parameters::holdId, "Hold" } }, { { &parameters::driveId, "Drive" }, { &parameters::saturationId, "Saturation" } } },
 };
 

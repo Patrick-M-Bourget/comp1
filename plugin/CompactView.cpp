@@ -3,6 +3,7 @@
 #include "plugkit/ui/staple/controls/Wheel.h"
 
 #include "Parameters.h"
+#include "plugkit/ui/staple/controls/ParseValue.h"
 #include "plugkit/ui/eq/ShapeIcon.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
 #include "Sections.h"
@@ -94,7 +95,16 @@ void CompactSlot::show (const CompactSlotRow& row, bool crossfading)
 
     auto& primaryParameter = parameter (row.primary);
     primaryAttachment = std::make_unique<juce::SliderParameterAttachment> (primaryParameter, primaryKnob);
-    controls::describe (primaryKnob, primaryParameter);
+    // Style reuses each dial for different quantities. Rebind the parser and
+    // error hint too, or e.g. Vocal's negative Gate Threshold is parsed as time.
+    const auto bindDial = [] (staple::Knob& dial, juce::RangedAudioParameter& param) {
+        controls::describe (dial, param);
+        staple::useUnitEntry (dial, param.getLabel());
+        if (param.paramID == parameters::rangeId) dial.setTitle ("Max GR");
+        if (param.paramID == parameters::detectionHighPassFrequencyId) dial.setTitle ("Low Cut Frequency");
+        staple::setHelp (dial, parameters::helpOf (param.paramID), dial.getTitle());
+    };
+    bindDial (primaryKnob, primaryParameter);
     const auto iconFor = [] (const juce::String& id) -> std::optional<staple::Icon> {
         using I = staple::Icon;
         if (id == parameters::attackId) return I::attack;
@@ -113,7 +123,6 @@ void CompactSlot::show (const CompactSlotRow& row, bool crossfading)
     if (primaryParameter.paramID == parameters::detectionHighPassFrequencyId)
         plugkit::ui::eq::setBandGlyph (primaryKnob, plugkit::ui::eq::BandGlyph::frequency);
     companionKnob.setGlyph (iconFor (*row.companion.parameterId));
-    staple::setHelp (primaryKnob, parameters::helpOf (*row.primary.parameterId));
     primaryLabel.setText (row.primary.text, juce::dontSendNotification);
 
     auto& companionParameter = parameter (row.companion);
@@ -138,16 +147,14 @@ void CompactSlot::show (const CompactSlotRow& row, bool crossfading)
     else if (toggle)
     {
         companionToggle.setButtonText (row.companion.text);
-        companionToggle.setTitle (companionParameter.getName (100));
-        companionToggle.setTooltip (companionParameter.getName (100));
-        staple::setHelp (companionToggle, parameters::helpOf (*row.companion.parameterId), companionParameter.getName (100));
+        companionToggle.setTitle (companionParameter.paramID == parameters::detectionHighPassOnId ? "Low Cut" : companionParameter.getName (100));
+        staple::setHelp (companionToggle, parameters::helpOf (*row.companion.parameterId), companionToggle.getTitle());
         companionToggleAttachment = std::make_unique<juce::ButtonParameterAttachment> (companionParameter, companionToggle);
     }
     else
     {
         companionKnobAttachment = std::make_unique<juce::SliderParameterAttachment> (companionParameter, companionKnob);
-        controls::describe (companionKnob, companionParameter);
-        staple::setHelp (companionKnob, parameters::helpOf (*row.companion.parameterId));
+        bindDial (companionKnob, companionParameter);
         companionLabel.setText (row.companion.text, juce::dontSendNotification);
     }
     autoIcon.setVisible (icon);

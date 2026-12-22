@@ -75,7 +75,7 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history)
     range->setTitle ("Max GR");
     range->setName ("Max GR");
     range->setStyle (staple::ParameterRing::Style::hairline);
-    staple::setHelp (*range, "Limit the maximum gain reduction in dB. Zero prevents compression.", "Max GR");
+    staple::setHelp (*range, parameters::helpOf (parameters::rangeId), "Max GR");
     comp.addRing (*range);
     drive.setLook (staple::Knob::Look::refined, staple::Icon::clip);
 

@@ -637,7 +637,7 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
     CHECK (titles.contains ("Detection High-Pass") == open);
     CHECK (titles.contains ("Detection High-Pass Frequency") == open);
     order.addArray (juce::StringArray { "Input", "Style", "Comp Control", "Detection Source", "Saturation Position", "Processing Mode", "Stereo", "Output", "Switch to Compact view",
-                                        "UI Scale" });
+                                        "UI Scale", "Hide help" });
     int last = -1;
     for (const auto& title : order)
     {
@@ -1020,7 +1020,7 @@ TEST_CASE ("Tab walks the Compact View: the header, the Compact Slots and Comp, 
     const juce::StringArray order { "Presets", "Global Bypass", "Input", "Threshold Line", "Output Meter",
                                     "Knee", "Attack", "Comp", "Auto Threshold", "Learn Threshold", "Release",      "Auto Release",
                                     "Input", "Style", "Comp Control", "Processing Mode", "Stereo", "Saturation", "Output",
-                                    "Switch to Full view", "UI Scale" };
+                                    "Switch to Full view", "UI Scale", "Hide help" };
     int last = -1;
     for (const auto& title : order)
     {

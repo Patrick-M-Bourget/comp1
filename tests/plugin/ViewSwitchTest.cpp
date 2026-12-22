@@ -432,7 +432,7 @@ TEST_CASE ("Switching to the Compact View lets go of Detection Audition")
     audition.mouseUp (harness::mouseEvent (audition, centre, {}, centre));
 }
 
-TEST_CASE ("Tab walks the Compact View: the header, then the shared graph and output, Clean's Compact Slots and Comp, Global Bypass, Style, the Processing Mode readout, the Stereo readout, the Saturation readout, the Output readout, UI Scale and the switch, reaching nothing of the Expanded View")
+TEST_CASE ("Tab walks the Compact View: the header, then the shared graph and output, Clean's Compact Slots and Comp, Global Bypass, Style, the Processing Mode readout, the Stereo readout, the Saturation readout, the Output readout, the switch, UI Scale and Help, reaching nothing of the Expanded View")
 {
     host::EditorHost host;
     clickSwitch (host);
@@ -466,7 +466,7 @@ TEST_CASE ("Tab walks the Compact View: the header, then the shared graph and ou
         rest.add (walked[i]->getTitle());
     CHECK (rest
            == juce::StringArray { "Input", "Threshold Line", "Output Meter", "Knee", "Attack",   "Comp", "Auto Threshold", "Learn Threshold", "Release", "Auto Release", "Input", "Style", "Comp Control", "Processing Mode",
-                                  "Stereo",       "Saturation", "Output", "Switch to Full view", "UI Scale" });
+                                  "Stereo",       "Saturation", "Output", "Switch to Full view", "UI Scale", "Hide help" });
 }
 
 TEST_CASE ("At every UI Scale and at the Compact View's minimum, default and maximum sizes, the header, the body and the footer don't overlap, nothing in the header or the footer at its widest is clipped, in every Style the body's Compact Slots and Comp are inside it with each control inside its part, in the same rectangles for every Style, and the Preset browser opens inside the window with nothing in it clipped")
