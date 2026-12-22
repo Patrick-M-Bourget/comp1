@@ -44,6 +44,9 @@ staple::Knob& compactKnob (host::EditorHost& host, const juce::String& title) { 
 // The host parameter named name.
 juce::RangedAudioParameter& parameterNamed (host::EditorHost& host, const juce::String& name)
 {
+    if (name == "Max GR") return parameterNamed (host, "Range");
+    if (name == "Low Cut") return parameterNamed (host, "Detection High-Pass");
+    if (name == "Low Cut Frequency") return parameterNamed (host, "Detection High-Pass Frequency");
     for (auto* each : host.processor.getParameters())
         if (auto& ranged = dynamic_cast<juce::RangedAudioParameter&> (*each); ranged.getName (100) == name)
             return ranged;
@@ -81,12 +84,12 @@ TEST_CASE ("Each Style's Compact Slots show its row, A's primary and Companion t
     };
     const auto row = GENERATE (values<Row> ({
         { comp1::Style::Clean, { "Attack", "Knee", "Release", "Auto Release" } },
-        { comp1::Style::VCA, { "Attack", "Detection High-Pass", "Release", "Auto Release" } },
+        { comp1::Style::VCA, { "Attack", "Low Cut", "Release", "Auto Release" } },
         { comp1::Style::FET, { "Attack", "Colour", "Release", "Hold" } },
-        { comp1::Style::Opto, { "Colour", "Range", "Detection High-Pass Frequency", "Detection High-Pass" } },
+        { comp1::Style::Opto, { "Colour", "Max GR", "Low Cut Frequency", "Low Cut" } },
         { comp1::Style::Vocal, { "Gate Threshold", "Gate", "Release", "Auto Release" } },
         { comp1::Style::Instrument, { "Attack", "Knee", "Release", "Auto Release" } },
-        { comp1::Style::Bus, { "Attack", "Detection High-Pass", "Release", "Auto Release" } },
+        { comp1::Style::Bus, { "Attack", "Low Cut", "Release", "Auto Release" } },
         { comp1::Style::Drums, { "Attack", "Hold", "Drive", "Saturation" } },
     }));
     CAPTURE (static_cast<int> (row.style));
@@ -224,9 +227,9 @@ TEST_CASE ("Following a Style change, a Preset load or an A/B switch, the Compac
     // Opto's slot B and Drums' show them.
     REQUIRE (host.processor.chooseStyle (comp1::Style::Opto));
     host.settle();
-    CHECK_THAT (compactKnob (host, "Detection High-Pass Frequency").getValue(), WithinAbs (150.0, 0.01));
-    CHECK (compactKnob (host, "Detection High-Pass Frequency").paintFaceContent != nullptr);
-    CHECK (compact<juce::ToggleButton> (host, "Detection High-Pass").getToggleState());
+    CHECK_THAT (compactKnob (host, "Low Cut Frequency").getValue(), WithinAbs (150.0, 0.01));
+    CHECK (compactKnob (host, "Low Cut Frequency").paintFaceContent != nullptr);
+    CHECK (compact<juce::ToggleButton> (host, "Low Cut").getToggleState());
     REQUIRE (host.processor.chooseStyle (comp1::Style::Drums));
     host.settle();
     CHECK_THAT (compactKnob (host, "Drive").getValue(), WithinAbs (9.0, 1.0e-4));
@@ -310,20 +313,20 @@ TEST_CASE ("After a Style change a Compact Slot control's accessible name and va
     // The Expanded View's knob, or knob ring (Colour is on Drive's), for the parameter named name: what the parameter's
     // value reads as there.
     const auto expandedValue = [&] (const juce::String& name) {
-        if (name == "Detection High-Pass Frequency")
+        if (name == "Low Cut Frequency")
         {
-            auto readings = host.findAll<plugkit::ui::FooterReadout> ([&] (auto& c) { return c.getTitle() == name && ! body.isParentOf (&c); });
+            auto readings = host.findAll<plugkit::ui::FooterReadout> ([&] (auto& c) { return c.getTitle() == "Detection High-Pass Frequency" && ! body.isParentOf (&c); });
             REQUIRE (readings.size() == 1);
             return readings.front()->getButtonText();
         }
-        auto knobs = host.findAll<juce::Slider> ([&] (juce::Slider& k) { return k.getTitle() == (name == "Range" ? juce::String ("Max GR") : name) && ! body.isParentOf (&k); });
+        auto knobs = host.findAll<juce::Slider> ([&] (juce::Slider& k) { return k.getTitle() == name && ! body.isParentOf (&k); });
         REQUIRE (knobs.size() == 1);
         return knobs.front()->getAccessibilityHandler()->getValueInterface()->getCurrentValueAsString();
     };
     const std::array<std::pair<juce::Component*, const char*>, 4> shown { { { &a.primary(), "Colour" },
-                                                                            { &a.companion(), "Range" },
-                                                                            { &b.primary(), "Detection High-Pass Frequency" },
-                                                                            { &b.companion(), "Detection High-Pass" } } };
+                                                                            { &a.companion(), "Max GR" },
+                                                                            { &b.primary(), "Low Cut Frequency" },
+                                                                            { &b.companion(), "Low Cut" } } };
     for (const auto& [control, name] : shown)
     {
         CAPTURE (name);
@@ -340,8 +343,8 @@ TEST_CASE ("After a Style change a Compact Slot control's accessible name and va
     }
     // The handlers held from before read the new parameters too.
     CHECK (primaryA->getTitle() == "Colour");
-    CHECK (primaryB->getTitle() == "Detection High-Pass Frequency");
-    CHECK (primaryB->getValueInterface()->getCurrentValueAsString() == expandedValue ("Detection High-Pass Frequency"));
+    CHECK (primaryB->getTitle() == "Low Cut Frequency");
+    CHECK (primaryB->getValueInterface()->getCurrentValueAsString() == expandedValue ("Low Cut Frequency"));
 }
 
 TEST_CASE ("A Style picked from the footer's chip in the Compact View writes that Style's defaults as one undo step, and the Expanded View shows them after switching")
@@ -684,4 +687,19 @@ TEST_CASE ("A second Style change during the Compact Slots' crossfade lands clea
         CHECK (slot->crossfade() == 1.0f);
         CHECK_FALSE (slot->showsOutgoing());
     }
+}
+
+TEST_CASE ("Compact style changes replace typed units on reused controls")
+{
+    host::EditorHost host;
+    showCompactView (host);
+    REQUIRE (host.processor.chooseStyle (comp1::Style::Clean));
+    host.settle();
+    REQUIRE (compactKnob (host, "Attack").commitTypedText ("12 ms"));
+    REQUIRE (host.processor.chooseStyle (comp1::Style::Vocal));
+    host.settle();
+    auto& threshold = compactKnob (host, "Gate Threshold");
+    CHECK_FALSE (threshold.commitTypedText ("12 ms"));
+    REQUIRE (threshold.commitTypedText ("-36 dB"));
+    CHECK_THAT (threshold.getValue(), WithinAbs (-36.0, 0.01));
 }
