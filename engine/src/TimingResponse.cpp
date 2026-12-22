@@ -136,9 +136,6 @@ Settings timingResponseShaping (const Settings& settings)
 {
     Settings shaped;
     shaped.character = settings.character;
-    shaped.comp = settings.comp;
-    shaped.compFollow = settings.compFollow;
-    shaped.compCurve = settings.compCurve;
     shaped.thresholdDb = settings.thresholdDb;
     shaped.ratio = settings.ratio;
     shaped.kneeDb = settings.kneeDb;
@@ -146,7 +143,6 @@ Settings timingResponseShaping (const Settings& settings)
     shaped.releaseMs = settings.releaseMs;
     shaped.autoRelease = settings.autoRelease;
     shaped.holdMs = settings.holdMs;
-    shaped.rangeDb = settings.rangeDb;
     return shaped;
 }
 

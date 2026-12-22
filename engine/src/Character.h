@@ -34,16 +34,16 @@ struct CharacterDescription
     // Whether it steps with Opto's timing (opto::TwoStage): an attack scaled by the overshoot and a release in two
     // parts, the slow one slowing with Opto's history. Otherwise each step is one pole, Attack's or Release's.
     bool opticalTiming = false;
-    // Its Colour mapping, or none: no Colour at any setting.
-    const ColourMapping* colour = nullptr;
+    // Clean retains a light baseline response when Colour is turned up.
+    ColourMapping colour { .weight = 0.025, .weightDb = 10.0, .driveDb = 5.0 };
 };
 
 // Every Character's description, in Settings' Character order.
 inline constexpr std::array<CharacterDescription, 4> characters {
-    CharacterDescription {}, // Clean: a peak Detection Level, feedforward, no Colour
-    CharacterDescription { .readsRms = true, .colour = &vca::colour },
-    CharacterDescription { .fedBack = true, .colour = &fet::colour },
-    CharacterDescription { .fedBack = true, .opticalTiming = true, .colour = &opto::colour },
+    CharacterDescription {}, // Clean: a peak Detection Level, feedforward
+    CharacterDescription { .readsRms = true, .colour = vca::colour },
+    CharacterDescription { .fedBack = true, .colour = fet::colour },
+    CharacterDescription { .fedBack = true, .opticalTiming = true, .colour = opto::colour },
 };
 
 inline const CharacterDescription& describe (Character character) { return characters[static_cast<std::size_t> (character)]; }
@@ -118,11 +118,5 @@ private:
     double levelDb = plugkit::levelFloorDb;
 };
 
-// A Character's Colour at a Gain Reduction and a Threshold, in dB: the residual's weight, before the Colour control
-// scales it, and the drive, which tracks Threshold (colourAt). A Character with no Colour has a weight of exactly 0.
-inline ColourAt colourOf (const CharacterDescription& character, double gainReductionDb, double thresholdDb)
-{
-    return character.colour != nullptr ? colourAt (*character.colour, gainReductionDb, thresholdDb) : ColourAt {};
-}
 
 } // namespace comp1

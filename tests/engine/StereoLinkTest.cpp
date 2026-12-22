@@ -17,18 +17,18 @@ const std::vector<double> levelsDb { -6.0, -15.0 };
 constexpr double louderOutputDb = -15.00, quieterOutputDb = -17.25;
 constexpr double louderReductionDb = 9.0, quieterReductionDb = 2.25;
 
-Settings linkedBy (double stereoLink) { return { .stereoLink = stereoLink }; }
+const Settings independent { .stereoPlacement = StereoPlacement::DualMono };
 
 } // namespace
 
-TEST_CASE ("At Stereo Link 0% each channel follows the Transfer Curve at its own level")
+TEST_CASE ("In Dual Mono each channel follows the Transfer Curve at its own level")
 {
-    const auto outputDb = test::steadyOutputsDb (linkedBy (0.0), levelsDb, 48000.0);
+    const auto outputDb = test::steadyOutputsDb (independent, levelsDb, 48000.0);
     CHECK (std::abs (outputDb[0] - louderOutputDb) <= 0.01);
     CHECK (std::abs (outputDb[1] - quieterOutputDb) <= 0.01);
 }
 
-TEST_CASE ("At Stereo Link 0% each channel is compressed exactly as it is on its own")
+TEST_CASE ("In Dual Mono each channel is compressed exactly as it is on its own")
 {
     // Noise louder on the left than on the right, each compressed alone on a mono track for the reference.
     auto stereo = test::noise (2, 20000);
@@ -37,7 +37,7 @@ TEST_CASE ("At Stereo Link 0% each channel is compressed exactly as it is on its
     const auto input = stereo;
     Engine engine;
     engine.prepare (48000.0, 512, 2);
-    engine.setSettings (linkedBy (0.0));
+    engine.setSettings (independent);
     test::processInBlocks (engine, stereo, { 512 });
     for (std::size_t ch = 0; ch < 2; ++ch)
     {
@@ -45,13 +45,13 @@ TEST_CASE ("At Stereo Link 0% each channel is compressed exactly as it is on its
         test::Channels alone { input[ch] };
         Engine mono;
         mono.prepare (48000.0, 512, 1);
-        mono.setSettings (linkedBy (0.0));
+        mono.setSettings (independent);
         test::processInBlocks (mono, alone, { 512 });
         CHECK (stereo[ch] == alone.front());
     }
 }
 
-TEST_CASE ("At Stereo Link 100% both channels get the same Gain Reduction at every sample")
+TEST_CASE ("In Stereo both channels get the same Gain Reduction at every sample")
 {
     // The right channel is the left a quarter as loud, a power of two, so the same gain leaves it exactly a quarter of
     // the left's output; its own Gain Reduction would be 12 dB less.
@@ -61,7 +61,7 @@ TEST_CASE ("At Stereo Link 100% both channels get the same Gain Reduction at eve
         sample *= 0.25f;
     Engine engine;
     engine.prepare (48000.0, 512, 2);
-    engine.setSettings (linkedBy (100.0));
+    engine.setSettings (Settings {});
     test::processInBlocks (engine, stereo, { 512 });
     int differing = 0;
     for (std::size_t i = 0; i < stereo[0].size(); ++i)
@@ -69,21 +69,21 @@ TEST_CASE ("At Stereo Link 100% both channels get the same Gain Reduction at eve
     CHECK (differing == 0);
 }
 
-TEST_CASE ("At Stereo Link 100% both channels get the Transfer Curve's Gain Reduction at the louder level")
+TEST_CASE ("In Stereo both channels get the Transfer Curve's Gain Reduction at the louder level")
 {
-    const auto outputDb = test::steadyOutputsDb (linkedBy (100.0), levelsDb, 48000.0);
+    const auto outputDb = test::steadyOutputsDb (Settings {}, levelsDb, 48000.0);
     CHECK (std::abs (outputDb[0] - louderOutputDb) <= 0.01);
     CHECK (std::abs (outputDb[1] - (levelsDb[1] - louderReductionDb)) <= 0.01);
 }
 
-TEST_CASE ("At Stereo Link 100% a step on one channel alone moves both with dyn-lab's step timing")
+TEST_CASE ("In Stereo a step on one channel alone moves both with dyn-lab's step timing")
 {
     // python3 tools/dyn-lab/dynlab.py step --rates 48000: 63% and 90% of Attack and Release, in ms.
     constexpr double sampleRate = 48000.0, sampleMs = 1000.0 / sampleRate;
     constexpr double attack63 = 10.0208, attack90 = 23.0417, release63 = 100.0208, release90 = 230.2708;
     // The left steps from 20 dB under Threshold (no Gain Reduction) to 20 dB over it (15 dB) and back; the right stays
     // 20 dB under throughout, so whatever Gain Reduction it gets is the left's.
-    const Settings settings = linkedBy (100.0);
+    const Settings settings = Settings {};
     const double quiet = settings.thresholdDb - 20.0, loud = settings.thresholdDb + 20.0;
     const auto rightReduction = [&] (double fromDb, double toDb, double seconds) {
         const int length = static_cast<int> (seconds * sampleRate);
@@ -109,22 +109,13 @@ TEST_CASE ("At Stereo Link 100% a step on one channel alone moves both with dyn-
     CHECK (std::abs (*release.ninety * sampleMs - release90) <= sampleMs);
 }
 
-TEST_CASE ("At Stereo Link 50% the quieter channel's Gain Reduction lies halfway to the louder's")
+TEST_CASE ("In Stereo and Dual Mono the Gain Reduction tap reads the larger channel's, as the Engine applies it")
 {
-    // Each channel's own, plus Stereo Link times the larger of the two less its own: the louder keeps its 9 dB, the
-    // quieter gets 2.25 + 0.5 (9 - 2.25) dB.
-    const auto outputDb = test::steadyOutputsDb (linkedBy (50.0), levelsDb, 48000.0);
-    CHECK (std::abs (outputDb[0] - louderOutputDb) <= 0.01);
-    CHECK (std::abs (outputDb[1] - (levelsDb[1] - (quieterReductionDb + 0.5 * (louderReductionDb - quieterReductionDb)))) <= 0.01);
-}
-
-TEST_CASE ("At every Stereo Link the Gain Reduction tap reads the larger channel's, as the Engine applies it")
-{
-    const double stereoLink = GENERATE (0.0, 50.0, 100.0);
-    CAPTURE (stereoLink);
+    const auto mode = GENERATE (StereoPlacement::Stereo, StereoPlacement::DualMono);
+    CAPTURE (mode);
     // Stereo Link raises the quieter channel's Gain Reduction toward the louder's, never past it: the tap, the larger
     // channel's, reads the louder's 9 dB throughout, and its Detection Level.
-    const auto records = test::levelHistory (linkedBy (stereoLink), 48000.0, test::steadyLevels (levelsDb, 24000));
+    const auto records = test::levelHistory (Settings { .stereoPlacement = mode }, 48000.0, test::steadyLevels (levelsDb, 24000));
     REQUIRE (! records.empty());
     CHECK (std::abs (records.back().gainReductionDb - louderReductionDb) <= 0.01);
     CHECK (std::abs (records.back().detectionLevelDb - levelsDb[0]) <= 0.01);

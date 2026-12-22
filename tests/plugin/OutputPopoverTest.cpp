@@ -3,9 +3,7 @@
 // keys, Tab and Escape, its layout, its controls' edits and undo steps, and what they follow while it is open.
 
 #include "EditorHost.h"
-#include "comp1/Style.h"
 #include "plugkit/ui/FooterPopoverFrame.h"
-#include "plugkit/ui/PopoverSlider.h"
 #include "plugkit/ui/ValueText.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -26,11 +24,9 @@ namespace
 const juce::String minus = juce::String::charToString (0x2212);
 
 // The compressor settings dyn-lab's Auto Gain check reads beyond Threshold at their defaults (tools/dyn-lab/USAGE.md,
-// "autogain"), on Clean, with Comp Follow and Auto Gain off.
+// "autogain"), on Clean, with Auto Gain off.
 void dynLabDefaults (host::EditorHost& host)
 {
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Clean));
-    host.edit (parameters::compFollowId, 0.0f);
     host.edit (parameters::autoGainId, 0.0f);
     host.edit (parameters::ratioId, 4.0f);
     host.edit (parameters::kneeId, 6.0f);
@@ -38,12 +34,11 @@ void dynLabDefaults (host::EditorHost& host)
     host.edit (parameters::releaseId, 100.0f);
     host.edit (parameters::autoReleaseId, 0.0f);
     host.edit (parameters::holdId, 0.0f);
-    host.edit (parameters::rangeId, 60.0f);
 }
 
 } // namespace
 
-TEST_CASE ("The Output readout reads manual Output Gain with Auto Gain on or off, with Comp Follow on or off, signed to one decimal, in both views")
+TEST_CASE ("The Output readout reads manual Output Gain with Auto Gain on or off, signed to one decimal, in both views")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -72,20 +67,15 @@ TEST_CASE ("The Output readout reads manual Output Gain with Auto Gain on or off
     host.edit (parameters::autoGainId, 1.0f);
     CHECK (reads ("+1.0 dB"));
 
-    // Comp Follow on with Auto Gain on: VCA at Comp 50%, the estimate dyn-lab's compcurve prints for it, 3.5473 dB
-    // (`python3 tools/dyn-lab/dynlab.py compcurve --style vca`), plus Output Gain's -2 dB.
-    REQUIRE (host.processor.chooseStyle (comp1::Style::VCA));
-    host.edit (parameters::compId, 50.0f);
+    host.edit (parameters::characterId, 1.0f);
     host.edit (parameters::outputGainId, -2.0f);
-    REQUIRE (host.value (parameters::compFollowId) == 1.0f);
     REQUIRE (host.value (parameters::autoGainId) == 1.0f);
     CHECK (reads (minus + "2.0 dB"));
-    // Comp Follow on, Auto Gain off: Output Gain alone, as Comp Follow doesn't hold Auto Gain on.
     host.edit (parameters::autoGainId, 0.0f);
     CHECK (reads (minus + "2.0 dB"));
 }
 
-TEST_CASE ("Under Global Bypass the Output, Stereo and Saturation readouts are drawn not applied, in text4, and applied again once it is off, in both views")
+TEST_CASE ("Under Global Bypass the Output readout is drawn not applied, in text4, and applied again once it is off, in both views")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -94,8 +84,7 @@ TEST_CASE ("Under Global Bypass the Output, Stereo and Saturation readouts are d
         host::EditorHost::click (host.expandedView().viewSwitch());
     REQUIRE (host.expandedView().shownView() == (compact ? comp1::View::compact : comp1::View::expanded));
     // Saturation on, on a stereo track: each applied but for Global Bypass.
-    host.edit (parameters::saturationId, 1.0f);
-    const std::vector<plugkit::ui::FooterReadout*> readouts { &host.outputReadout(), &host.stereoReadout(), &host.saturationReadout() };
+    const std::vector<plugkit::ui::FooterReadout*> readouts { &host.outputReadout() };
     const auto allNotApplied = [&readouts] (bool notApplied) {
         return std::all_of (readouts.begin(), readouts.end(), [notApplied] (auto* readout) { return readout->isNotApplied() == notApplied; });
     };
@@ -115,7 +104,6 @@ namespace
 {
 
 // The output popover's controls, in Tab's order: each titled with its host parameter's name.
-// plugkit's shared one, as eq1's with its legacy controls hidden until used.
 const juce::StringArray popoverControls { "Output Gain", "Output Pan", "Mix", "Pan Mode", "Phase Invert", "Auto Gain" };
 
 } // namespace
@@ -174,350 +162,6 @@ TEST_CASE ("The Output readout opens the output popover above it by a click, and
     CHECK_FALSE (popover.isOpen());
     CHECK_FALSE (readout.isOpen());
     CHECK (readout.hasKeyboardFocus (false));
-}
-
-TEST_CASE ("The output popover holds Output Gain and Ceiling side by side, and under them one row of letter toggles, A for Auto Gain and L for the Limiter, no checkbox among them, in both views")
-{
-    host::EditorHost host;
-    const bool compact = GENERATE (false, true);
-    CAPTURE (compact);
-    if (compact)
-        host::EditorHost::click (host.expandedView().viewSwitch());
-    host.edit (parameters::compFollowId, 0.0f);
-    host.edit (parameters::limiterId, 1.0f);
-    auto& popover = host.openOutputPopover();
-    const auto inPopover = [&popover] (juce::Component& c) { return popover.getLocalArea (&c, c.getLocalBounds()); };
-
-    // The knobs' faces on one line, Output Gain on the left.
-    auto& outputGain = host.knob ("Output Gain");
-    auto& ceiling = host.knob ("Ceiling");
-    const auto gainFace = popover.getLocalPoint (&outputGain, outputGain.getFaceCentre());
-    const auto ceilingFace = popover.getLocalPoint (&ceiling, ceiling.getFaceCentre());
-    CHECK (juce::exactlyEqual (gainFace.y, ceilingFace.y));
-    CHECK (gainFace.x < ceilingFace.x);
-
-    // A and L: letters, 30 px tall, the same width side by side, A on the left, under the knobs, in the card.
-    auto& autoGain = host.showing<plugkit::ui::OutputToggle> ("Auto Gain");
-    auto& limiter = host.showing<plugkit::ui::OutputToggle> ("Limiter");
-    CHECK (autoGain.getButtonText() == "A");
-    CHECK (limiter.getButtonText() == "L");
-    const auto a = inPopover (autoGain), l = inPopover (limiter);
-    CHECK (a.getHeight() == 30);
-    CHECK (l.getHeight() == 30);
-    CHECK (a.getY() == l.getY());
-    CHECK (a.getWidth() == l.getWidth());
-    CHECK (a.getRight() < l.getX());
-    // Under the knobs, whose names plugkit paints under them.
-    CHECK (inPopover (outputGain).getBottom() <= a.getY());
-    CHECK (inPopover (ceiling).getBottom() <= a.getY());
-    CHECK (popover.getCardBounds().contains (a.getUnion (l)));
-
-    // Their tooltips say what each does.
-    CHECK (autoGain.getTooltip().startsWith ("Auto Gain: "));
-    CHECK (limiter.getTooltip().startsWith ("Limiter: "));
-    CHECK (limiter.getTooltip().contains ("Ceiling"));
-
-    // No checkbox left.
-    CHECK (host.findAll<juce::ToggleButton> ([&popover] (juce::ToggleButton& each) { return popover.isParentOf (&each); }).empty());
-}
-
-TEST_CASE ("New sessions open the core tray, with active legacy levels and limiter available on recall")
-{
-    host::EditorHost host;
-    host.openOutputPopover();
-    const auto visible = [&] (juce::String title) {
-        return ! host.findAll<juce::Component> ([&] (juce::Component& c) { return c.isShowing() && c.getTitle() == title; }).empty();
-    };
-    CHECK (visible ("Mix"));
-    CHECK_FALSE (visible ("Ceiling"));
-    CHECK_FALSE (visible ("Limiter"));
-    CHECK_FALSE (visible ("Dry"));
-    CHECK_FALSE (visible ("Wet"));
-    host.edit (parameters::limiterId, 1.0f);
-    host.edit (parameters::dryId, -6.0f);
-    REQUIRE (host.settleUntil ([&] { return visible ("Ceiling") && visible ("Limiter") && visible ("Dry") && visible ("Wet"); }));
-}
-
-TEST_CASE ("The output popover's controls set their host parameters, each edit one undo step")
-{
-    host::EditorHost host;
-    host.edit (parameters::compFollowId, 0.0f);
-    host.openOutputPopover();
-    auto& history = host.processor.session().editHistory();
-    int steps = history.undoSteps();
-    host::EditorHost::drag (host.knob ("Output Gain"), 20.0f);
-    CHECK (host.value (parameters::outputGainId) > 0.0f);
-    CHECK (history.undoSteps() == ++steps);
-    host::EditorHost::drag (host.knob ("Mix"), -20.0f);
-    CHECK (host.value (parameters::mixId) < 100.0f);
-    CHECK (history.undoSteps() == ++steps);
-    host::EditorHost::click (host.showing<plugkit::ui::OutputToggle> ("Auto Gain"));
-    CHECK (host.value (parameters::autoGainId) == 1.0f);
-    CHECK (history.undoSteps() == ++steps);
-    for (int i = 0; i < 3; ++i)
-        history.undo();
-    CHECK (host.value (parameters::outputGainId) == 0.0f);
-    CHECK (host.value (parameters::mixId) == 100.0f);
-    CHECK (host.value (parameters::autoGainId) == 0.0f);
-}
-
-TEST_CASE ("While open, the output popover's controls follow Host Automation, undo, A/B Compare and Presets")
-{
-    host::EditorHost host;
-    auto& session = host.processor.session();
-    host.edit (parameters::compFollowId, 0.0f);
-    host.edit (parameters::limiterId, 1.0f);
-    host.openOutputPopover();
-    auto& outputGain = host.knob ("Output Gain");
-    auto& ceiling = host.knob ("Ceiling");
-    auto& limiter = host.showing<plugkit::ui::OutputToggle> ("Limiter");
-    auto& autoGain = host.showing<plugkit::ui::OutputToggle> ("Auto Gain");
-    const auto shows = [&] (double gain, double ceilingDb, bool limiterOn, bool autoGainOn) {
-        return host.settleUntil ([&] {
-            return std::abs (outputGain.getValue() - gain) < 1.0e-3 && std::abs (ceiling.getValue() - ceilingDb) < 1.0e-3
-                   && limiter.getToggleState() == limiterOn && autoGain.getToggleState() == autoGainOn;
-        });
-    };
-
-    // Host Automation.
-    host.set (parameters::outputGainId, 6.0f);
-    host.set (parameters::ceilingId, -3.0f);
-    host.set (parameters::limiterId, 1.0f);
-    host.set (parameters::autoGainId, 1.0f);
-    CHECK (shows (6.0, -3.0, true, true));
-
-    // Undo of an edit.
-    host.edit (parameters::outputGainId, -4.0f);
-    CHECK (shows (-4.0, -3.0, true, true));
-    session.editHistory().undo();
-    CHECK (shows (6.0, -3.0, true, true));
-
-    // A/B Compare: B, a copy of A, edited, then back to A.
-    session.copyToOther();
-    session.selectCompareSide (plugkit::ui::CompareSide::B);
-    host.edit (parameters::outputGainId, 2.0f);
-    host.edit (parameters::limiterId, 0.0f);
-    CHECK (shows (2.0, -3.0, false, true));
-    session.selectCompareSide (plugkit::ui::CompareSide::A);
-    CHECK (shows (6.0, -3.0, true, true));
-
-    // A Preset, holding other settings, loaded.
-    host.edit (parameters::outputGainId, -1.0f);
-    host.edit (parameters::ceilingId, -6.0f);
-    host.edit (parameters::limiterId, 0.0f);
-    host.edit (parameters::autoGainId, 0.0f);
-    const auto preset = session.presetState();
-    host.edit (parameters::outputGainId, 6.0f);
-    host.edit (parameters::ceilingId, -3.0f);
-    host.edit (parameters::limiterId, 1.0f);
-    host.edit (parameters::autoGainId, 1.0f);
-    CHECK (shows (6.0, -3.0, true, true));
-    REQUIRE (session.loadPreset (preset, "Quiet"));
-    CHECK (shows (6.0, -6.0, false, false));
-    CHECK (host.outputPopover().isOpen());
-}
-
-namespace
-{
-
-constexpr float off = -std::numeric_limits<float>::infinity();
-const juce::String parallelMark = "||";
-
-// A press on slider's track at x, a drag by dx and the release; clicks 2 for a double-click's second press.
-void press (plugkit::ui::PopoverSlider& slider, float x, float dx = 0.0f, int clicks = 1)
-{
-    const juce::Point<float> from { x, 7.0f }, to { x + dx, 7.0f };
-    const juce::ModifierKeys left (juce::ModifierKeys::leftButtonModifier);
-    slider.mouseDown (harness::mouseEvent (slider, from, left, from, clicks));
-    if (dx != 0.0f)
-        slider.mouseDrag (harness::mouseEvent (slider, to, left, from, clicks));
-    slider.mouseUp (harness::mouseEvent (slider, to, {}, from, clicks));
-}
-
-} // namespace
-
-TEST_CASE ("The output popover holds Dry then Wet as level sliders under the gain and pan ring and over the toggle row, in both views")
-{
-    host::EditorHost host;
-    const bool compact = GENERATE (false, true);
-    CAPTURE (compact);
-    if (compact)
-        host::EditorHost::click (host.expandedView().viewSwitch());
-    host.edit (parameters::dryId, -12.0f);
-    auto& popover = host.openOutputPopover();
-    const auto inPopover = [&popover] (juce::Component& c) { return popover.getLocalArea (&c, c.getLocalBounds()); };
-
-    auto& dry = host.showing<plugkit::ui::PopoverSlider> ("Dry");
-    auto& wet = host.showing<plugkit::ui::PopoverSlider> ("Wet");
-    for (auto* slider : { &dry, &wet })
-    {
-        CAPTURE (slider->getTitle());
-        CHECK (slider->getFill() == plugkit::ui::PopoverSlider::Fill::fromLeft);
-        CHECK (slider->getHeight() == plugkit::ui::PopoverSlider::height);
-        CHECK (slider->getTooltip().startsWith (slider->getTitle() + ": "));
-    }
-    const auto d = inPopover (dry), w = inPopover (wet);
-    auto* ring = popover.outputPanRing();
-    REQUIRE (ring != nullptr);
-    CHECK (ring->isShowing());
-    const auto pan = inPopover (*ring);
-    const auto gain = inPopover (host.showing<juce::Component> ("Output Gain"));
-    const auto a = inPopover (host.showing<plugkit::ui::OutputToggle> ("Auto Gain"));
-    // Pan wraps Gain. The two level sliders span the space below both knobs.
-    CHECK (pan == gain);
-    CHECK (d.getWidth() > pan.getWidth());
-    CHECK (d.getCentreX() == popover.getCardBounds().getCentreX());
-    CHECK (w.getX() == d.getX());
-    CHECK (w.getWidth() == d.getWidth());
-    CHECK (pan.getBottom() < d.getY());
-    CHECK (d.getBottom() < w.getY());
-    CHECK (w.getBottom() < a.getY());
-    CHECK (popover.getCardBounds().contains (d.getUnion (w)));
-}
-
-TEST_CASE ("The Dry and Wet sliders set their levels across the full travel, Off at the left end and +12 dB at the right, each gesture one undo step, a double-click their defaults")
-{
-    host::EditorHost host;
-    host.edit (parameters::dryId, -12.0f);
-    host.openOutputPopover();
-    host.edit (parameters::dryId, off);
-    auto& history = host.processor.session().editHistory();
-    for (const auto& [title, id, defaultDb] : { std::tuple { "Dry", parameters::dryId, off }, std::tuple { "Wet", parameters::wetId, 0.0f } })
-    {
-        CAPTURE (title);
-        auto& slider = host.showing<plugkit::ui::PopoverSlider> (title);
-        const float width = static_cast<float> (slider.getWidth());
-        int steps = history.undoSteps();
-
-        press (slider, width);
-        CHECK (host.value (id) == 12.0f);
-        CHECK (history.undoSteps() == ++steps);
-        press (slider, 0.0f);
-        CHECK (std::isinf (host.value (id)));
-        CHECK (host.value (id) < 0.0f);
-        CHECK (history.undoSteps() == ++steps);
-        // Halfway along the travel, even in dB from -52 dB: -20 dB, the parameter's own mapping. A press and a drag
-        // are one gesture.
-        press (slider, 0.0f, width / 2.0f);
-        CHECK_THAT (host.value (id), Catch::Matchers::WithinAbs (-20.0f, 1.0e-3));
-        CHECK (history.undoSteps() == ++steps);
-        CHECK (slider.readoutNow() == plugkit::ui::PopoverSlider::Readout { title, {}, minus + "20.0 dB" });
-
-        // A double-click: its second press sets the default, one more undo step.
-        press (slider, width / 4.0f);
-        press (slider, width / 4.0f, 0.0f, 2);
-        CHECK (host.value (id) == defaultDb);
-        CHECK (history.undoSteps() == steps + 2);
-        history.undo();
-        CHECK (host.value (id) != defaultDb);
-    }
-}
-
-TEST_CASE ("The Dry and Wet sliders read Off at the bottom, else their level signed to 0.1 dB, and a screen reader reads them by title and value")
-{
-    host::EditorHost host;
-    host.edit (parameters::dryId, -12.0f);
-    host.openOutputPopover();
-    host.edit (parameters::dryId, off);
-    auto& dry = host.showing<plugkit::ui::PopoverSlider> ("Dry");
-    auto& wet = host.showing<plugkit::ui::PopoverSlider> ("Wet");
-    using Readout = plugkit::ui::PopoverSlider::Readout;
-    host.edit (parameters::dryId, off);
-    host.edit (parameters::wetId, -6.04f);
-    REQUIRE (host.settleUntil ([&] { return dry.readoutNow() == Readout { "Dry", {}, "Off" }; }));
-    CHECK (wet.readoutNow() == Readout { "Wet", {}, minus + "6.0 dB" });
-    host.edit (parameters::wetId, 3.5f);
-    CHECK (host.settleUntil ([&] { return wet.readoutNow() == Readout { "Wet", {}, "+3.5 dB" }; }));
-    host.edit (parameters::wetId, 0.0f);
-    CHECK (host.settleUntil ([&] { return wet.readoutNow() == Readout { "Wet", {}, "0.0 dB" }; }));
-
-    const auto spoken = [] (plugkit::ui::PopoverSlider& slider) {
-        auto* handler = slider.getAccessibilityHandler();
-        REQUIRE (handler != nullptr);
-        CHECK (handler->getRole() == juce::AccessibilityRole::slider);
-        REQUIRE (handler->getValueInterface() != nullptr);
-        return handler->getValueInterface()->getCurrentValueAsString();
-    };
-    CHECK (spoken (dry) == "Off");
-    CHECK (spoken (wet).contains ("dB"));
-    // What it reads, typed back, sets it.
-    REQUIRE (wet.commitTypedText ("-3 dB"));
-    CHECK_THAT (host.value (parameters::wetId), Catch::Matchers::WithinAbs (-3.0f, 1.0e-4));
-    REQUIRE (dry.commitTypedText ("Off"));
-    CHECK (std::isinf (host.value (parameters::dryId)));
-}
-
-TEST_CASE ("While open, the Dry and Wet sliders follow Host Automation, undo, A/B Compare and Presets")
-{
-    host::EditorHost host;
-    auto& session = host.processor.session();
-    host.edit (parameters::dryId, -12.0f);
-    host.openOutputPopover();
-    host.edit (parameters::dryId, off);
-    auto& dry = host.showing<plugkit::ui::PopoverSlider> ("Dry");
-    auto& wet = host.showing<plugkit::ui::PopoverSlider> ("Wet");
-    const auto shows = [&] (const juce::String& dryText, const juce::String& wetText) {
-        return host.settleUntil ([&] { return dry.readoutNow().right == dryText && wet.readoutNow().right == wetText; });
-    };
-    CHECK (shows ("Off", "0.0 dB"));
-
-    host.set (parameters::dryId, -12.0f);
-    host.set (parameters::wetId, -3.0f);
-    CHECK (shows (minus + "12.0 dB", minus + "3.0 dB"));
-
-    host.edit (parameters::dryId, 6.0f);
-    CHECK (shows ("+6.0 dB", minus + "3.0 dB"));
-    session.editHistory().undo();
-    CHECK (shows (minus + "12.0 dB", minus + "3.0 dB"));
-
-    session.copyToOther();
-    session.selectCompareSide (plugkit::ui::CompareSide::B);
-    host.edit (parameters::dryId, off);
-    CHECK (shows ("Off", minus + "3.0 dB"));
-    session.selectCompareSide (plugkit::ui::CompareSide::A);
-    CHECK (shows (minus + "12.0 dB", minus + "3.0 dB"));
-
-    host.edit (parameters::dryId, -24.0f);
-    host.edit (parameters::wetId, off);
-    const auto preset = session.presetState();
-    host.edit (parameters::dryId, off);
-    host.edit (parameters::wetId, 0.0f);
-    CHECK (shows ("Off", "0.0 dB"));
-    REQUIRE (session.loadPreset (preset, "Parallel"));
-    CHECK (shows (minus + "24.0 dB", "Off"));
-}
-
-TEST_CASE ("The Output readout shows the parallel mark exactly while Dry is not Off, and says parallel to a screen reader, in both views")
-{
-    host::EditorHost host;
-    const bool compact = GENERATE (false, true);
-    CAPTURE (compact);
-    if (compact)
-        host::EditorHost::click (host.expandedView().viewSwitch());
-    auto& readout = host.outputReadout();
-    host.edit (parameters::compFollowId, 0.0f);
-    host.edit (parameters::autoGainId, 0.0f);
-    host.edit (parameters::outputGainId, -1.8f);
-    host.edit (parameters::dryId, off);
-    REQUIRE (host.settleUntil ([&] { return readout.getButtonText() == minus + "1.8 dB"; }));
-    CHECK (readout.getDescription().isEmpty());
-
-    // Dry at its lowest level above Off, and up.
-    for (const float dry : { -51.9f, 0.0f, 12.0f })
-    {
-        CAPTURE (dry);
-        host.edit (parameters::dryId, dry);
-        CHECK (host.settleUntil ([&] { return readout.getButtonText() == parallelMark + " " + minus + "1.8 dB"; }));
-        CHECK (readout.getDescription() == "Parallel compression on: Dry is mixed in");
-        auto* handler = readout.getAccessibilityHandler();
-        REQUIRE (handler != nullptr);
-        CHECK (handler->getDescription().contains ("Parallel"));
-        // Wide enough for the mark.
-        CHECK (readout.getWidth() >= readout.getIdealWidth());
-    }
-    host.edit (parameters::dryId, off);
-    CHECK (host.settleUntil ([&] { return readout.getButtonText() == minus + "1.8 dB"; }));
-    CHECK (readout.getDescription().isEmpty());
 }
 
 namespace
@@ -659,30 +303,62 @@ TEST_CASE ("The Auto Gain dot sits just right of the Output readout, centred dow
     CHECK_FALSE (dot.isAccessible());
 }
 
-TEST_CASE ("While the Output readout reports Auto Gain separately its description says by how much, after the parallel mark's, in both views")
+TEST_CASE ("The output popover's controls set their host parameters, each edit one undo step")
 {
     host::EditorHost host;
-    const bool compact = GENERATE (false, true);
-    CAPTURE (compact);
-    if (compact)
-        host::EditorHost::click (host.expandedView().viewSwitch());
-    auto& readout = host.outputReadout();
-    dynLabDefaults (host);
-    host.edit (parameters::thresholdId, -30.0f);
-    host.edit (parameters::outputGainId, 1.0f);
-    host.edit (parameters::dryId, off);
-    REQUIRE (host.settleUntil ([&] { return readout.getButtonText() == "+1.0 dB"; }));
-    CHECK (readout.getDescription().isEmpty());
+    host.openOutputPopover();
+    auto& history = host.processor.session().editHistory();
+    int steps = history.undoSteps();
+    host::EditorHost::drag (host.knob ("Output Gain"), 20.0f);
+    CHECK (host.value (parameters::outputGainId) > 0.0f);
+    CHECK (history.undoSteps() == ++steps);
+    host::EditorHost::drag (host.knob ("Mix"), -20.0f);
+    CHECK (host.value (parameters::mixId) < 100.0f);
+    CHECK (history.undoSteps() == ++steps);
+    host::EditorHost::click (host.showing<plugkit::ui::OutputToggle> ("Auto Gain"));
+    CHECK (host.value (parameters::autoGainId) == 1.0f);
+    CHECK (history.undoSteps() == ++steps);
+    for (int i = 0; i < 3; ++i)
+        history.undo();
+    CHECK (host.value (parameters::outputGainId) == 0.0f);
+    CHECK (host.value (parameters::mixId) == 100.0f);
+    CHECK (host.value (parameters::autoGainId) == 0.0f);
+}
 
-    host.edit (parameters::autoGainId, 1.0f);
-    CHECK (host.settleUntil ([&] { return readout.getDescription() == "Auto Gain: +7.9 dB"; }));
-    auto* handler = readout.getAccessibilityHandler();
-    REQUIRE (handler != nullptr);
-    CHECK (handler->getDescription().contains ("Auto Gain: +7.9 dB"));
 
-    host.edit (parameters::dryId, 0.0f);
-    CHECK (host.settleUntil ([&] { return readout.getDescription() == "Parallel compression on: Dry is mixed in. Auto Gain: +7.9 dB"; }));
-
+TEST_CASE ("The open Output tray follows automation, undo, A/B and preset changes in both layouts")
+{
+    host::EditorHost host;
+    host.showView (GENERATE (false, true));
+    auto& session = host.processor.session();
+    host.openOutputPopover();
+    auto& outputGain = host.knob ("Output Gain");
+    auto& mix = host.knob ("Mix");
+    auto& autoGain = host.showing<plugkit::ui::OutputToggle> ("Auto Gain");
+    const auto shows = [&] (double gain, double blend, bool autoGainOn) {
+        return host.settleUntil ([&] {
+            return std::abs (outputGain.getValue() - gain) < 1.0e-3 && std::abs (mix.getValue() - blend) < 1.0e-3
+                   && autoGain.getToggleState() == autoGainOn;
+        });
+    };
+    host.set (parameters::outputGainId, 6.0f);
+    host.set (parameters::mixId, 70.0f);
+    host.set (parameters::autoGainId, 1.0f);
+    CHECK (shows (6.0, 70.0, true));
+    host.edit (parameters::outputGainId, -4.0f);
+    CHECK (shows (-4.0, 70.0, true));
+    session.editHistory().undo();
+    CHECK (shows (6.0, 70.0, true));
+    session.copyToOther();
+    session.selectCompareSide (plugkit::ui::CompareSide::B);
+    host.edit (parameters::outputGainId, 2.0f);
+    host.edit (parameters::mixId, 35.0f);
     host.edit (parameters::autoGainId, 0.0f);
-    CHECK (host.settleUntil ([&] { return readout.getDescription() == "Parallel compression on: Dry is mixed in"; }));
+    CHECK (shows (2.0, 35.0, false));
+    const auto preset = session.presetState();
+    session.selectCompareSide (plugkit::ui::CompareSide::A);
+    CHECK (shows (6.0, 70.0, true));
+    REQUIRE (session.loadPreset (preset, "Parallel"));
+    CHECK (shows (6.0, 35.0, false));
+    CHECK (host.outputPopover().isOpen());
 }

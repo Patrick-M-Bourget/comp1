@@ -17,7 +17,7 @@ class AutoThreshold
 public:
     void configure (const Settings& s, double rate, bool snap)
     {
-        const bool on = s.autoThreshold && ! s.compFollow;
+        const bool on = s.autoThreshold;
         const bool restart = snap || enabled != on;
         if (restart)
             threshold = s.thresholdDb;
@@ -52,7 +52,7 @@ public:
         peak = floor;
         cursor = (cursor + 1) % peaks.size();
         count = std::min (count + 1, peaks.size());
-        if (count < 20 || curve.inverseRatio >= 1 || curve.rangeDb <= 0)
+        if (count < 20 || curve.inverseRatio >= 1)
             return false;
 
         // Upper quintile of 1–3 active seconds. A single peak cannot establish

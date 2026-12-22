@@ -134,13 +134,11 @@ TEST_CASE ("The Timing Response inset draws the response at the settings held, w
     REQUIRE (juce::MessageManager::getInstance()->isThisTheMessageThread());
     CHECK (inset.drawn()->workedOn != messageThread);
 
-    // Every setting that shapes it, Comp Follow's Threshold among them: a Style turns Comp Follow on.
-    REQUIRE (host.processor.chooseStyle (comp1::Style::FET));
+    host.edit (parameters::characterId, 2.0f);
     host.edit (parameters::attackId, 2.0f);
     host.edit (parameters::releaseId, 300.0f);
     host.edit (parameters::holdId, 15.0f);
     host.edit (parameters::autoReleaseId, 1.0f);
-    REQUIRE (host.processor.heldSettings().compFollow);
     REQUIRE (host.drawsWhatIsHeld());
     const auto& drawn = *inset.drawn();
     CHECK (drawn.workedOn != messageThread);
@@ -202,7 +200,7 @@ TEST_CASE ("The Timing Response inset draws its curves straight between samples,
     TimingHost host;
     auto& inset = host.inset();
     // FET's fastest Attack, whose rise lasts a few samples at 48 kHz.
-    REQUIRE (host.processor.chooseStyle (comp1::Style::FET));
+    host.edit (parameters::characterId, 2.0f);
     host.edit (parameters::attackId, 0.05f);
     REQUIRE (host.drawsWhatIsHeld());
     for (const auto half : { TimingHandle::attack, TimingHandle::release })
@@ -273,7 +271,7 @@ TEST_CASE ("A Timing Response inset handle's readout card sits beside it, inside
 {
     TimingHost host;
     auto& inset = host.inset();
-    REQUIRE (host.processor.chooseStyle (comp1::Style::FET));
+    host.edit (parameters::characterId, 2.0f);
     const auto inside = inset.getLocalBounds().toFloat();
     // Each handle at the start, the middle and the end of its range, so at the top, the middle and the bottom of its
     // curve and at either side.
@@ -534,13 +532,13 @@ TEST_CASE ("The Timing Response inset draws Auto Release's recovery as a band fr
             CHECK (juce::exactlyEqual (v.y, values[i]));
         }
     };
-    for (const auto style : { comp1::Style::Clean, comp1::Style::VCA, comp1::Style::FET, comp1::Style::Opto })
+    for (const auto style : { comp1::Character::Clean, comp1::Character::VCA, comp1::Character::FET, comp1::Character::Opto })
         for (const bool autoRelease : { false, true })
         {
-            REQUIRE (host.processor.chooseStyle (style));
+            host.edit (parameters::characterId, static_cast<float> (style));
             host.edit (parameters::autoReleaseId, autoRelease ? 1.0f : 0.0f);
             host.edit (parameters::holdId, 25.0f);
-            const bool opto = style == comp1::Style::Opto;
+            const bool opto = style == comp1::Character::Opto;
             CAPTURE (static_cast<int> (style), autoRelease);
             REQUIRE (host.drawsWhatIsHeld());
             host.settle();

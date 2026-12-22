@@ -36,7 +36,7 @@ bool isControl (juce::Component& c)
 }
 
 // The showing controls titled title: the shown view's, the header's, the footer's and its popovers' while open. A footer
-// readout reads a setting, titled by it ("Saturation"), but isn't its control, so it is left out.
+// readout reads a setting, titled by it ("Processing Mode"), but isn't its control, so it is left out.
 std::vector<juce::Component*> controlsTitled (host::EditorHost& host, const juce::String& title)
 {
     return host.findAll<juce::Component> ([&title] (juce::Component& c) {
@@ -61,37 +61,16 @@ void selectFor (host::EditorHost& host, const juce::String& name)
             name.startsWith ("Detection Free") ? Band::freeBand : name.startsWith ("Detection Low") ? Band::lowPass : Band::highPass);
 }
 
-void openGate (host::EditorHost& host)
-{
-    auto& tab = host.expandedView().gateTab();
-    REQUIRE (tab.isShowing());
-    tab.setOpen (true);
-    host.settleAnimations();
-    REQUIRE (host.showing<staple::ThresholdFader> ("Gate Threshold").isShowing());
-}
-
-// Every control can be: the output popover, the stereo popover and the Processing Mode popover open (so Output Gain,
-// Auto Gain, the Limiter and Ceiling; Stereo Placement and Stereo Link; and Lookahead and Oversampling show),
-// Spectrum selected (so Knee, Hold, Range, Saturation Position, the rest of the Gate and the
-// Detection controls show), Comp Follow off (so Threshold and Ratio are set directly), High Quality (so Lookahead and
-// Oversampling are), on a stereo track (so Stereo Placement and Stereo Link are). The Expanded View's Saturation and
-// Drive are the Character section's.
 void everythingAvailable (host::EditorHost& host)
 {
-    host.edit (parameters::saturationId, 1.0f);
+    host.edit (parameters::colourEnabledId, 1.0f);
     host.edit (parameters::detectionHighPassOnId, 1.0f);
     host.edit (parameters::detectionBandOnId, 1.0f);
     host.edit (parameters::detectionLowPassOnId, 1.0f);
     openDetection (host);
-    host.edit (parameters::gateId, 1.0f);
-    openGate (host);
-    host.edit (parameters::limiterId, 1.0f);
-    host.edit (parameters::dryId, -6.0f);
     host.openOutputPopover();
-    host.openStereoPopover();
     host.openProcessingModePopover();
     host.edit (parameters::processingModeId, 1.0f);
-    host.edit (parameters::compFollowId, 0.0f);
     REQUIRE (host.settleUntil ([&] { return host.showing<plugkit::ui::OutputToggle> ("Auto Gain").isEnabled() && host.knob ("Lookahead").isEnabled(); }));
 }
 
@@ -119,7 +98,7 @@ void changeByMouse (juce::Component& control, juce::RangedAudioParameter& parame
         const auto area = top->getLocalArea (ring, ring->getLocalBounds());
         staple::Knob* under = nullptr;
         std::function<void (juce::Component&)> visit = [&] (juce::Component& c) {
-            if (auto* k = dynamic_cast<staple::Knob*> (&c); k != nullptr && top->getLocalArea (k, k->getLocalBounds()) == area)
+            if (auto* k = dynamic_cast<staple::Knob*> (&c); k != nullptr && k->isShowing() && top->getLocalArea (k, k->getLocalBounds()) == area)
                 under = k;
             for (auto* child : c.getChildren())
                 visit (*child);
@@ -168,19 +147,8 @@ void changeByMouse (juce::Component& control, juce::RangedAudioParameter& parame
         box->setSelectedItemIndex (box->getSelectedItemIndex() == 0 ? 1 : 0, juce::sendNotificationSync);
 }
 
-// Changes it by the keys: an arrow for a knob, a slider or a choice, Space for a button. The Style chip, which has no steps (each
-// would write a Style's defaults), instead opens its menu on Return, where a pick is the mouse's: false then, once the
-// menu has opened, and closed again.
 bool changeByKeys (host::EditorHost& host, juce::Component& control, juce::RangedAudioParameter& parameter)
 {
-    if (dynamic_cast<staple::ChoiceChip*> (&control) != nullptr && control.getTitle() == "Style")
-    {
-        pressIn (host, control, juce::KeyPress (juce::KeyPress::returnKey));
-        REQUIRE (host.settleUntil ([] { return harness::openMenu() != nullptr; }));
-        juce::PopupMenu::dismissAllActiveMenus();
-        REQUIRE (host.settleUntil ([] { return harness::openMenu() == nullptr; }));
-        return false;
-    }
     if (dynamic_cast<juce::Slider*> (&control) != nullptr || dynamic_cast<juce::ComboBox*> (&control) != nullptr
         || dynamic_cast<staple::ChoiceChip*> (&control) != nullptr || dynamic_cast<plugkit::ui::FooterReadout*> (&control) != nullptr)
     {
@@ -293,10 +261,8 @@ TEST_CASE ("Each direct host control changes its parameter by mouse and keys")
             host.settle();
         }
         selectFor (host, name);
-        // Comp Mode operates two parameters. The Level line and the wheel share Threshold.
-        if (name == "Comp Follow" || name == "Threshold") continue;
-        if (name == "Comp") { host.processor.followComp(); host.settle(); }
-        const auto controls = controlsTitled (host, name == "Range" ? "Max GR" : name);
+        if (parameter.getParameterID() == parameters::colourEnabledId) continue; // Shared face tested below.
+        const auto controls = controlsTitled (host, name);
         REQUIRE (controls.size() == 1);
         auto& control = *controls.front();
         REQUIRE (control.isShowing());
@@ -310,7 +276,7 @@ TEST_CASE ("Each direct host control changes its parameter by mouse and keys")
         const float byMouse = parameter.getValue();
         if (changeByKeys (host, control, parameter))
             CHECK_FALSE (juce::exactlyEqual (parameter.getValue(), byMouse));
-        // Back where it was for the next, so Comp Follow and Processing Mode leave the rest available.
+        // Back where it was for the next, so Processing Mode leave the rest available.
         host.edit (parameter.getParameterID(), parameter.convertFrom0to1 (before));
         everythingAvailable (host);
     }
@@ -337,13 +303,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     CHECK (names.count ("Detection") == 0);
     CHECK (names.count ("Detection Source") == 1);
     CHECK (names.count ("Detection Audition") == 1);
-    // The opener changes its accessible name when the card opens.
-    REQUIRE (names.count ("Show Gate") == 1);
-    CHECK (names.at ("Show Gate").front()->getTitle() == "Show Gate");
-    names.erase ("Show Gate");
-    // Open, its controls too, Detection Audition among them.
     openDetection (host);
-    openGate (host);
     for (auto band : { Band::highPass, Band::freeBand, Band::lowPass })
     {
         host.expandedView().display().spectrumDisplay().selectBand (band);
@@ -358,16 +318,12 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
         names[name] = components;
     host::EditorHost::click (display.viewSwitch().segment (0));
     host.settleAnimations();
-    // And the output popover's, the Saturation popover's, the stereo popover's and the Processing Mode popover's.
-    host.edit (parameters::limiterId, 1.0f);
-    host.edit (parameters::dryId, -6.0f);
+    // And the output popover's and the Processing Mode popover's.
     host.footer().inputReadout().onClick();
     host.settle();
     for (const auto& [name, components] : accessibleNames (*host.editor))
         names[name] = components;
     host.openOutputPopover();
-    host.openSaturationPopover();
-    host.openStereoPopover();
     host.openProcessingModePopover();
     for (const auto& [name, components] : accessibleNames (*host.editor))
         names[name] = components;
@@ -394,7 +350,6 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Auto Release");
     expected.push_back ("Auto Threshold");
     expected.push_back ("Bass");
-    expected.push_back ("Ceiling");
     if (channels == juce::AudioChannelSet::stereo())
     {
         expected.push_back ("Clip Light Left");
@@ -404,13 +359,13 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
         expected.push_back ("Clip Light");
     expected.push_back ("Close Preset browser");
     expected.push_back ("Colour");
-    expected.push_back ("Comp");
+    expected.push_back ("Threshold");
     expected.push_back ("Learn Threshold");
-    expected.push_back ("Comp Control");
     expected.push_back ("Input");
     expected.push_back ("Input Gain");
     expected.push_back ("Input Pan");
     expected.push_back ("Mix");
+    expected.push_back ("Mix Bus");
     expected.push_back ("Detector Level");
     expected.push_back ("Copy A to B");
     expected.push_back ("Curve");
@@ -430,33 +385,19 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Detection Low-Pass Frequency");
     expected.push_back ("Detection Low-Pass Slope");
     expected.push_back ("Detection Source");
-    expected.push_back ("Drive");
     expected.push_back ("Drums");
-    expected.push_back ("Dry");
     expected.push_back ("Factory");
     expected.push_back ("Gain Reduction");
-    expected.push_back ("Gate");
-    expected.push_back ("Gate Attack");
-    expected.push_back ("Gate Hold");
-    expected.push_back ("Gate Position");
-    expected.push_back ("Gate Range");
-    expected.push_back ("Gate Release");
-    expected.push_back ("Gate Threshold");
-    expected.push_back ("Gate controls");
     expected.push_back ("Global Bypass");
     expected.push_back ("Guitar");
-    expected.push_back ("Hide Gate");
     expected.push_back ("Hide help");
     expected.push_back ("Hold");
     expected.push_back ("Keys");
     expected.push_back ("Knee");
     expected.push_back ("Level");
     expected.push_back ("Level and Gain Reduction Graph");
-    expected.push_back ("Limiter");
     expected.push_back (juce::String (juce::CharPointer_UTF8 ("Load Preset File" "\xe2\x80\xa6")));
     expected.push_back ("Lookahead");
-    expected.push_back ("Master");
-    expected.push_back ("Mix Bus");
     expected.push_back ("Next Preset");
     expected.push_back ("Output");
     expected.push_back ("Output Gain");
@@ -467,20 +408,16 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Presets");
     expected.push_back ("Previous Preset");
     expected.push_back ("Processing Mode");
-    expected.push_back ("Max GR");
     expected.push_back ("Ratio");
     expected.push_back ("Redo");
     expected.push_back ("Release");
-    expected.push_back ("Saturation");
-    expected.push_back ("Saturation Position");
     expected.push_back (juce::String (juce::CharPointer_UTF8 ("Save as" "\xe2\x80\xa6")));
     expected.push_back ("Search Presets");
     expected.push_back ("Show User Presets Folder");
     expected.push_back ("Detector");
-    expected.push_back ("Stereo");
-    expected.push_back ("Stereo Link");
-    expected.push_back ("Stereo Placement");
-    expected.push_back ("Style");
+    if (channels == juce::AudioChannelSet::stereo())
+        expected.push_back ("Stereo Placement");
+    expected.push_back ("Character");
     expected.push_back ("Switch to Compact view");
     expected.push_back ("Threshold Line");
     expected.push_back ("Timing Response inset");
@@ -490,12 +427,11 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("User");
     expected.push_back ("Utility");
     expected.push_back ("Vocals");
-    expected.push_back ("Wet");
     std::sort (expected.begin(), expected.end());
     CHECK (listed == expected);
 }
 
-TEST_CASE ("Multi-function knobs: Release carries Hold on its ring with Auto Release at its upper right, Drive carries Colour, Ratio carries Knee on the main row, and Gate Release carries Gate Hold; each ring is its own control, read as its parameter")
+TEST_CASE ("Release carries Hold and Auto Release, Ratio carries Knee and Colour has its own independent face power")
 {
     host::EditorHost host;
     auto& main = host.expandedView().mainPanel();
@@ -520,37 +456,32 @@ TEST_CASE ("Multi-function knobs: Release carries Hold on its ring with Auto Rel
     REQUIRE (host.settleUntil ([&] { return (host.value (parameters::autoReleaseId) >= 0.5f) != autoBefore; }));
     CHECK (autoRelease.getToggleState() != autoBefore);
 
-    CHECK (main.colourRing().getTitle() == "Colour");
+    CHECK (main.colourKnob().getTitle() == "Colour");
     host.edit (parameters::colourId, 40.0f);
-    REQUIRE (host.settleUntil ([&] { return std::abs (main.colourRing().getValue() - 40.0) < 0.5; }));
+    REQUIRE (host.settleUntil ([&] { return std::abs (main.colourKnob().getValue() - 40.0) < 0.5; }));
 
-    openGate (host);
-    // In the Gate section, Gate Hold next after Gate Release, over it.
-    for (const auto& [knobTitle, ringTitle] : { std::pair { "Gate Release", "Gate Hold" } })
-    {
-        CAPTURE (ringTitle);
-        const auto knobs = host.findAll<staple::Knob> ([&] (staple::Knob& k) { return k.getTitle() == knobTitle; });
-        const auto rings = host.findAll<staple::ParameterRing> ([&] (staple::ParameterRing& r) { return r.getTitle() == ringTitle; });
-        REQUIRE (knobs.size() == 1);
-        REQUIRE (rings.size() == 1);
-        CHECK (rings.front()->getBounds() == knobs.front()->getBounds());
-        CHECK (rings.front()->getExplicitFocusOrder() == knobs.front()->getExplicitFocusOrder() + 1);
-    }
-    // Knee on Ratio's ring in the Compressor's panel, its one knob, next after Ratio in Tab's order.
+    auto& face = main.colourKnob();
+    REQUIRE (face.hasPowerToggle());
+    CHECK (face.isPowerOn());
+    pressIn (host, face, juce::KeyPress (juce::KeyPress::spaceKey));
+    REQUIRE (host.settleUntil ([&] { return ! face.isPowerOn(); }));
+    CHECK (host.value (parameters::colourEnabledId) == 0.0f);
+    CHECK_THAT (host.value (parameters::colourId), Catch::Matchers::WithinAbs (40.0f, 0.001));
+    pressIn (host, face, juce::KeyPress (juce::KeyPress::returnKey));
+    REQUIRE (host.settleUntil ([&] { return face.isPowerOn(); }));
+    CHECK (host.value (parameters::colourEnabledId) == 1.0f);
     auto& ratio = host.knob ("Ratio");
     auto& knee = main.kneeRing();
     CHECK (knee.getTitle() == "Knee");
-    CHECK (main.rangeRing().getBounds() == main.compControl().knob().getBounds());
     CHECK (knee.getBounds() == ratio.getBounds());
     CHECK (knee.getExplicitFocusOrder() == ratio.getExplicitFocusOrder() + 1);
     host.edit (parameters::kneeId, 12.0f);
     REQUIRE (host.settleUntil ([&] { return std::abs (knee.getValue() - 12.0) < 0.05; }));
 
-    // Hold, Gate Range, Colour and Knee have no knobs of their own any more.
-    CHECK (host.findAll<staple::Knob> ([] (staple::Knob& k) { return k.isShowing() && (k.getTitle() == "Hold" || k.getTitle() == "Gate Range" || k.getTitle() == "Colour" || k.getTitle() == "Knee"); }).empty());
+    CHECK (host.findAll<staple::Knob> ([] (staple::Knob& k) { return k.isShowing() && (k.getTitle() == "Hold" || k.getTitle() == "Knee"); }).empty());
 }
 
-TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Ratio as 4:1 and infinity:1, Ceiling in dBFS")
+TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Ratio as 4:1 and infinity:1")
 {
     host::EditorHost host;
     everythingAvailable (host);
@@ -569,9 +500,6 @@ TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Rat
     REQUIRE (host.settleUntil ([&] { return spoken ("Ratio") == "4:1"; }));
     host.edit (parameters::ratioId, std::numeric_limits<float>::infinity());
     REQUIRE (host.settleUntil ([&] { return spoken ("Ratio") == juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x9e:1")); }));
-    host.edit (parameters::ceilingId, -3.0f);
-    // In the shared output popover, Ceiling reads as its parameter's text, as plugkit's knobs do across the suite.
-    REQUIRE (host.settleUntil ([&] { return spoken ("Ceiling") == juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x92" "3.00 dBFS")); }));
 
     // What it reads, typed back, sets it.
     auto& ratio = host.knob ("Ratio");
@@ -579,13 +507,9 @@ TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Rat
     CHECK_THAT (host.value (parameters::ratioId), Catch::Matchers::WithinRel (2.5f, 1.0e-5f));
     REQUIRE (ratio.commitTypedText (juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x9e:1"))));
     CHECK (std::isinf (host.value (parameters::ratioId)));
-    REQUIRE (host.knob ("Ceiling").commitTypedText (juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x92" "6.00 dBFS"))));
-    CHECK_THAT (host.value (parameters::ceilingId), Catch::Matchers::WithinAbs (-6.0f, 1.0e-4));
-    REQUIRE (host.knob ("Ceiling").commitTypedText ("-9 dBFS"));
-    CHECK_THAT (host.value (parameters::ceilingId), Catch::Matchers::WithinAbs (-9.0f, 1.0e-4));
 }
 
-TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, the Output Meter, the main panel with the gate, detector and footer, reaching every enabled control once with a focus ring; Shift+Tab walks it back")
+TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, the Output Meter, the main panel with detector and footer, reaching every enabled control once with a focus ring; Shift+Tab walks it back")
 {
     host::EditorHost host;
     everythingAvailable (host);
@@ -622,21 +546,12 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
         CHECK (std::count (walked.begin(), walked.end(), control) == 1);
     }
     // In order: the header's first, then these.
-    // Timing comes before Comp. The Gate card owns a separate sequence from its opener.
-    juce::StringArray order { "Presets", "Global Bypass", "Level", "Curve", "Detector", open ? "Detection Audition" : "Threshold Line", "Output Meter",
-                              "Attack", "Auto Release", "Release", "Hold", "Auto Threshold", "Learn Threshold", "Comp", "Max GR",
-                              "Ratio", "Knee", "Saturation", "Drive", "Colour", "Gate controls", "Hide Gate" };
-    int lastGate = -1;
-    for (const auto* title : { "Gate Threshold", "Gate Position", "Gate", "Gate Range", "Gate Attack", "Gate Release", "Gate Hold" })
-    {
-        CAPTURE (title);
-        const int at = titles.indexOf (title);
-        CHECK (at > lastGate);
-        lastGate = std::max (lastGate, at);
-    }
+    juce::StringArray order { "Presets", "Global Bypass", "Level", "Curve", "Detector", "Detection Source", "Detection Audition", "Stereo Placement", "Character" };
+    if (! open) order.add ("Threshold Line");
+    order.addArray (juce::StringArray { "Output Meter", "Attack", "Auto Release", "Release", "Hold", "Auto Threshold", "Learn Threshold", "Threshold", "Ratio", "Knee", "Colour" });
     CHECK (titles.contains ("Detection High-Pass") == open);
     CHECK (titles.contains ("Detection High-Pass Frequency") == open);
-    order.addArray (juce::StringArray { "Input", "Style", "Comp Control", "Detection Source", "Saturation Position", "Processing Mode", "Stereo", "Output", "Switch to Compact view",
+    order.addArray (juce::StringArray { "Input", "Processing Mode", "Output", "Switch to Compact view",
                                         "UI Scale", "Hide help" });
     int last = -1;
     for (const auto& title : order)
@@ -671,7 +586,6 @@ TEST_CASE ("A disabled control is skipped by Tab")
         REQUIRE (host.press (juce::KeyPress (juce::KeyPress::tabKey)));
         auto* focused = juce::Component::getCurrentlyFocusedComponent();
         REQUIRE (focused != nullptr);
-        CHECK (focused->getTitle() != "Drive");
         CHECK (focused->getTitle() != "Lookahead");
         CHECK (focused->getTitle() != "Oversampling");
         if (focused->getTitle() == "UI Scale")
@@ -717,7 +631,7 @@ TEST_CASE ("Space and Return toggle a toggle, and up and down step a choice, one
     everythingAvailable (host);
     auto& history = host.processor.session().editHistory();
 
-    const juce::String toggle = GENERATE (as<juce::String> {}, "Gate", "Auto Release", "Saturation", "Auto Gain", "Limiter", "Detection High-Pass", "Detection Free Band");
+    const juce::String toggle = GENERATE (as<juce::String> {}, "Auto Release", "Auto Gain", "Detection High-Pass", "Detection Free Band");
     CAPTURE (toggle);
     selectFor (host, toggle);
     auto& button = dynamic_cast<juce::Button&> (*controlsTitled (host, toggle).front());
@@ -731,14 +645,13 @@ TEST_CASE ("Space and Return toggle a toggle, and up and down step a choice, one
     CHECK (history.undoSteps() == steps + 2);
 
     // Processing Mode last: its step back up is Zero Latency, where Oversampling is disabled.
-    for (const juce::String choice : { "Gate Position", "Saturation Position", "Detection Source", "Detection Free Band Shape", "Stereo Placement", "Oversampling", "Processing Mode" })
+    for (const juce::String choice : { "Character", "Detection Source", "Detection Free Band Shape", "Stereo Placement", "Oversampling", "Processing Mode" })
     {
         CAPTURE (choice);
         selectFor (host, choice);
-        auto& id = choice == "Gate Position"             ? parameters::gatePositionId
+        auto& id = choice == "Character"             ? parameters::characterId
                    : choice == "Detection Free Band Shape" ? parameters::detectionBandShapeId
                    : choice == "Stereo Placement"        ? parameters::stereoPlacementId
-                   : choice == "Saturation Position"     ? parameters::saturationPositionId
                    : choice == "Detection Source"        ? parameters::detectionSourceId
                    : choice == "Processing Mode"         ? parameters::processingModeId
                                                          : parameters::oversamplingId;
@@ -819,22 +732,15 @@ void showCompactView (host::EditorHost& host)
     REQUIRE (host.settleUntil ([&] { return host.expandedView().shownView() == comp1::View::compact && ! host.processingModeReadout().isNotApplied(); }));
 }
 
-// The host parameters with a control in the Compact View in Clean, the default Style: its Compact Slots' four and Comp,
-// the footer's, then the output popover's, then the Processing Mode popover's.
-const std::set<juce::String> compactParameters { "Attack",    "Knee",      "Release",         "Auto Release", "Auto Threshold", "Comp", "Global Bypass",
-                                                 "Style",     "Output Gain", "Mix", "Auto Gain",       "Limiter",      "Ceiling", "Dry",
-                                                 "Wet",       "Processing Mode", "Lookahead", "Oversampling", "Output Pan",
-                                                 "Pan Mode",  "Phase Invert" };
+const std::set<juce::String> compactParameters { "Ratio", "Knee", "Release", "Hold", "Auto Release", "Auto Threshold", "Threshold", "Global Bypass",
+    "Character", "Stereo Placement", "Detection Source", "Output Gain", "Mix", "Auto Gain", "Processing Mode", "Lookahead", "Oversampling", "Output Pan", "Pan Mode", "Phase Invert" };
 
 } // namespace
 
-TEST_CASE ("In the Compact View in Clean, its Compact Slots' four, Comp, the footer's two, the output popover's nine and the Processing Mode popover's three each have exactly one showing control, titled with its name, that changes it by mouse and by keys; no other host parameter has one")
+TEST_CASE ("Compact offers direct control of dynamics, character, stereo placement, detection source and shared popovers")
 {
     host::EditorHost host;
     showCompactView (host);
-    host.edit (parameters::compFollowId, 0.0f);
-    host.edit (parameters::limiterId, 1.0f);
-    host.edit (parameters::dryId, -6.0f);
     host.openOutputPopover();
     host.openProcessingModePopover();
     std::set<juce::String> found;
@@ -843,7 +749,6 @@ TEST_CASE ("In the Compact View in Clean, its Compact Slots' four, Comp, the foo
         auto& parameter = dynamic_cast<juce::RangedAudioParameter&> (*each);
         const auto name = parameter.getName (100);
         CAPTURE (name);
-        if (name == "Comp") { host.processor.followComp(); host.settle(); }
         const auto controls = controlsTitled (host, name);
         if (! compactParameters.contains (name))
         {
@@ -863,10 +768,9 @@ TEST_CASE ("In the Compact View in Clean, its Compact Slots' four, Comp, the foo
         const float byMouse = parameter.getValue();
         if (changeByKeys (host, control, parameter))
             CHECK_FALSE (juce::exactlyEqual (parameter.getValue(), byMouse));
-        // Back where it was for the next, in High Quality with Comp Follow off.
+        // Back where it was for the next, in High Quality.
         host.edit (parameter.getParameterID(), parameter.convertFrom0to1 (before));
         host.edit (parameters::processingModeId, 1.0f);
-        host.edit (parameters::compFollowId, 0.0f);
         REQUIRE (host.settleUntil ([&] {
             return host.showing<juce::Component> ("Oversampling").isEnabled() && host.showing<plugkit::ui::OutputToggle> ("Auto Gain").isEnabled();
         }));
@@ -891,15 +795,12 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
     presets.onClick();
     host.settleAnimations();
     auto names = accessibleNames (*host.editor);
-    // And the output popover's, the Saturation popover's and the Processing Mode popover's.
-    host.edit (parameters::limiterId, 1.0f);
-    host.edit (parameters::dryId, -6.0f);
+    // And the output popover's, and the Processing Mode popover's.
     host.footer().inputReadout().onClick();
     host.settle();
     for (const auto& [name, components] : accessibleNames (*host.editor))
         names[name] = components;
     host.openOutputPopover();
-    host.openSaturationPopover();
     host.openProcessingModePopover();
     for (const auto& [name, components] : accessibleNames (*host.editor))
         names[name] = components;
@@ -919,19 +820,15 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
     }
     // The shared output meter exposes a clip light per channel.
     std::vector<juce::String> expected { "A/B Compare",
-                                               "Attack",
                                                "Auto Gain",
                                                "Auto Release",
                                                "Auto Threshold",
                                                "Bass",
-                                               "Ceiling",
                                                "Close Preset browser",
-                                               "Comp",
-                                               "Comp Control",
+                                               "Character", "Detection Source", "Detection Audition", "Ratio", "Hold", "Threshold",
+
                                                "Copy A to B",
-                                               "Drive",
                                                "Drums",
-                                               "Dry",
                                                "Factory",
                                                "Gain Reduction",
                                                "Global Bypass",
@@ -944,10 +841,8 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "Knee",
                                                "Learn Threshold",
                                                "Level and Gain Reduction Graph",
-                                               "Limiter",
                                                juce::String (juce::CharPointer_UTF8 ("Load Preset File" "\xe2\x80\xa6")),
                                                "Lookahead",
-                                               "Master",
                                                "Mix",
                                                "Mix Bus",
                                                "Next Preset",
@@ -962,13 +857,9 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "Processing Mode",
                                                "Redo",
                                                "Release",
-                                               "Saturation",
-                                               "Saturation Position",
                                                juce::String (juce::CharPointer_UTF8 ("Save as" "\xe2\x80\xa6")),
                                                "Search Presets",
                                                "Show User Presets Folder",
-                                               "Stereo",
-                                               "Style",
                                                "Switch to Full view",
                                                "Threshold Line",
                                                "UI Scale",
@@ -976,7 +867,9 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "User",
                                                "Utility",
                                                "Vocals",
-                                               "Wet" };
+    };
+    if (channels == juce::AudioChannelSet::stereo()) expected.push_back ("Stereo Placement");
+    std::sort (expected.begin(), expected.end());
     const auto beforeClose = std::find (expected.begin(), expected.end(), "Close Preset browser");
     if (channels == juce::AudioChannelSet::stereo())
         expected.insert (beforeClose, { "Clip Light Left", "Clip Light Right" });
@@ -985,7 +878,7 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
     CHECK (listed == expected);
 }
 
-TEST_CASE ("Tab walks the Compact View: the header, the Compact Slots and Comp, and the footer, reaching every enabled control once with a focus ring; Shift+Tab walks it back")
+TEST_CASE ("Tab walks the Compact View: the header, the compact controls, and the footer, reaching every enabled control once with a focus ring; Shift+Tab walks it back")
 {
     host::EditorHost host;
     showCompactView (host);
@@ -1016,10 +909,9 @@ TEST_CASE ("Tab walks the Compact View: the header, the Compact Slots and Comp, 
         CHECK (std::count (walked.begin(), walked.end(), control) == 1);
     }
     CHECK_FALSE (titles.contains ("Gain Reduction"));
-    // In order: the header's first, then these, the body's seven (Clean's) one after another.
-    const juce::StringArray order { "Presets", "Global Bypass", "Input", "Threshold Line", "Output Meter",
-                                    "Knee", "Attack", "Comp", "Auto Threshold", "Learn Threshold", "Release",      "Auto Release",
-                                    "Input", "Style", "Comp Control", "Processing Mode", "Stereo", "Saturation", "Output",
+    const juce::StringArray order { "Presets", "Global Bypass", "Input", "Detection Source", "Detection Audition", "Stereo Placement", "Character", "Threshold Line", "Output Meter",
+                                    "Ratio", "Knee", "Auto Threshold", "Learn Threshold", "Threshold", "Auto Release", "Release", "Hold",
+                                    "Input", "Processing Mode", "Output",
                                     "Switch to Full view", "UI Scale", "Hide help" };
     int last = -1;
     for (const auto& title : order)
@@ -1029,7 +921,6 @@ TEST_CASE ("Tab walks the Compact View: the header, the Compact Slots and Comp, 
         CHECK (at > last);
         last = std::max (last, at);
     }
-    CHECK (titles.indexOf ("Style") == titles.indexOf ("Knee") + 8);
 
     // Shift+Tab, backwards.
     std::vector<juce::Component*> back;
@@ -1047,7 +938,6 @@ TEST_CASE ("The Expanded View's knob readouts write values as eq1 does: dB to a 
     const auto readout = [&host] (const juce::String& id, double plain) { return comp1::controls::readoutValue (host.parameter (id), plain); };
     const juce::String minus { juce::CharPointer_UTF8 ("\xe2\x88\x92") };
     CHECK (readout (parameters::thresholdId, -18.0) == minus + "18.0 dB");
-    CHECK (readout (parameters::driveId, 6.0) == "+6.0 dB");
     CHECK (readout (parameters::attackId, 10.0) == "10.0 ms");
     CHECK (readout (parameters::releaseId, 250.0) == "250 ms");
     CHECK (readout (parameters::releaseId, 1200.0) == "1.20 s");
@@ -1075,5 +965,24 @@ TEST_CASE ("Comp1 uses the refined main controls and independent hairline rings"
         CHECK (hero->knob().getGlyph().has_value());
     }
     CHECK (panel.holdRing().getStyle() == staple::ParameterRing::Style::hairline);
-    CHECK (panel.colourRing().getStyle() == staple::ParameterRing::Style::hairline);
+    CHECK (panel.kneeRing().getStyle() == staple::ParameterRing::Style::hairline);
+}
+
+TEST_CASE ("Adjusting Ratio keeps Auto tracking on the dial and curve. Grabbing Threshold takes over")
+{
+    host::EditorHost host;
+    host.processor.setDisplayTab (comp1::DisplayTab::curve);
+    auto& inset = host.expandedView().display().transferCurveInset();
+    REQUIRE (host.settleUntil ([&] { return inset.isShowing(); }));
+    host.processor.setAutoThreshold (true);
+    const auto before = host.value (parameters::ratioId);
+    host::EditorHost::drag (host.knob ("Ratio"), 20.0f);
+    REQUIRE (host.value (parameters::ratioId) > before);
+    CHECK (host.processor.autoThresholdOn());
+    const auto dial = host.value (parameters::ratioId);
+    REQUIRE (pressIn (host, inset, juce::KeyPress (juce::KeyPress::upKey)));
+    CHECK (host.value (parameters::ratioId) > dial);
+    CHECK (host.processor.autoThresholdOn());
+    REQUIRE (pressIn (host, inset, juce::KeyPress (juce::KeyPress::leftKey)));
+    CHECK_FALSE (host.processor.autoThresholdOn());
 }

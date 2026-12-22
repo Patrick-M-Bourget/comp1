@@ -13,19 +13,18 @@ using namespace comp1;
 namespace
 {
 
-// High Quality's latency at one sample rate and its three parts, in host samples.
+// High Quality's latency at one sample rate and its two parts, in host samples.
 struct Row
 {
     double sampleRate;
-    int highQuality, oversampling, lookahead, limiter;
+    int highQuality, oversampling, lookahead;
 };
 
-// The output of python3 tools/dyn-lab/dynlab.py latency, copied as printed (Zero Latency's column is 0 throughout).
 const std::vector<Row>& table()
 {
     static const std::vector<Row> rows {
-        { 44100, 394, 128, 221, 45 },  { 48000, 416, 128, 240, 48 },     { 88200, 658, 128, 441, 89 },
-        { 96000, 704, 128, 480, 96 },  { 176400, 1187, 128, 882, 177 }, { 192000, 1280, 128, 960, 192 },
+        { 44100, 285, 64, 221 },  { 48000, 304, 64, 240 },     { 88200, 505, 64, 441 },
+        { 96000, 544, 64, 480 },  { 176400, 946, 64, 882 }, { 192000, 1024, 64, 960 },
     };
     return rows;
 }
@@ -40,7 +39,7 @@ TEST_CASE ("The latency table covers every sample rate comp1 supports")
     CHECK (rates == test::sampleRates());
 }
 
-TEST_CASE ("Zero Latency reports 0, and High Quality dyn-lab's fixed latency, at every sample rate")
+TEST_CASE ("Zero Latency reports 0, and High Quality reports the fixed lookahead and Colour delay, at every sample rate")
 {
     const auto& row = GENERATE (from_range (table()));
     CAPTURE (row.sampleRate);
@@ -48,7 +47,6 @@ TEST_CASE ("Zero Latency reports 0, and High Quality dyn-lab's fixed latency, at
     CHECK (latencySamples (ProcessingMode::HighQuality, row.sampleRate) == row.highQuality);
     CHECK (oversamplingReserveSamples == row.oversampling);
     CHECK (lookaheadBudgetSamples (row.sampleRate) == row.lookahead);
-    CHECK (limiterReserveSamples (row.sampleRate) == row.limiter);
 }
 
 TEST_CASE ("The Wet path's delay up to the Dry/Wet sum is the Oversampling reserve and the Lookahead budget")
@@ -87,30 +85,20 @@ TEST_CASE ("The largest Oversampling allowed is dyn-lab's at every sample rate")
     CHECK (rates == test::sampleRates());
 }
 
-TEST_CASE ("Each Oversampling section's delay is half the Oversampling reserve")
+TEST_CASE ("One post-compression Colour section fills the Oversampling reserve")
 {
     // dyn-lab's OVERSAMPLING_SECTION_SAMPLES: the two sections together take the whole reserve.
     CHECK (oversamplingSectionSamples == 64);
-    CHECK (2 * oversamplingSectionSamples == oversamplingReserveSamples);
+    CHECK (oversamplingSectionSamples == oversamplingReserveSamples);
 }
 
 TEST_CASE ("With every stage on, High Quality's impulse comes out at the reported latency, at every sample rate", "[sweep]")
 {
     const double sampleRate = GENERATE (from_range (test::sampleRates()));
-    const auto position = GENERATE (SaturationPosition::Before, SaturationPosition::After);
-    CAPTURE (sampleRate, static_cast<int> (position));
-    // Ratio 1:1, so the compressor leaves the impulse whole; every other stage on and working: the Gate closed on the
-    // silence before it, Saturation driven hard at 8x (or the sample rate's cap), VCA's Colour, Lookahead's whole
-    // budget, the Limiter pulling the impulse, 0.5, down to its Ceiling, and Dry summed with Wet.
-    const Settings settings { .gate = { .on = true, .thresholdDb = -30.0, .rangeDb = 6.0 },
+    const Settings settings {
                               .character = Character::VCA,
                               .ratio = 1.0,
-                              .saturation = true,
-                              .driveDb = 24.0,
-                              .saturationPosition = position,
-                              .dryDb = 0.0,
-                              .limiter = true,
-                              .ceilingDb = -12.0,
+                              .colour = 100.0,
                               .processingMode = ProcessingMode::HighQuality,
                               .lookaheadMs = parameterRanges::lookahead.high,
                               .oversampling = Oversampling::x8 };

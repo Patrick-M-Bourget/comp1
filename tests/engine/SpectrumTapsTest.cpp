@@ -27,11 +27,11 @@ namespace
 
 std::vector<float> delayed (const std::vector<float>& signal, int samples) { return test::delayed ({ signal }, samples).front(); }
 
-// How far the output tap is behind the input tap in mode at 48 kHz: the Before section and the Lookahead budget in
+// How far the output tap is behind the input tap in mode at 48 kHz: the Lookahead budget in
 // High Quality, as the compressor's output is; none in Zero Latency.
 int outputTapDelay (ProcessingMode mode)
 {
-    return mode == ProcessingMode::HighQuality ? oversamplingSectionSamples + lookaheadBudgetSamples (48000.0) : 0;
+    return mode == ProcessingMode::HighQuality ? lookaheadBudgetSamples (48000.0) : 0;
 }
 
 // The compressor taking a known amount off a steady level: Clean, hard knee, Threshold -30 dB and Ratio 4:1, so a
@@ -51,15 +51,13 @@ double tapGapDb (const std::vector<float>& input, const std::vector<float>& outp
 
 } // namespace
 
-TEST_CASE ("The input tap carries the mean of the main input's channels as it arrives, before the Gate and in both Processing Modes")
+TEST_CASE ("The input tap carries the mean of the main input's channels as it arrives, in both Processing Modes")
 {
     const int numChannels = GENERATE (1, 2);
     const auto mode = GENERATE (ProcessingMode::ZeroLatency, ProcessingMode::HighQuality);
     CAPTURE (numChannels, mode);
     const auto input = test::noise (numChannels, 4800, 7);
-    // The Gate closing hard on the noise, and the compressor reducing it: neither reaches the input tap.
     Settings settings = compressing (mode);
-    settings.gate = { .on = true, .thresholdDb = 0.0, .rangeDb = 60.0 };
     CHECK (test::tapOf (Tap::input, settings, input) == test::meanOf (input));
 }
 
@@ -104,7 +102,7 @@ TEST_CASE ("With the compressor idle the output tap is the input tap, delayed as
     }
 }
 
-TEST_CASE ("Auto Gain, Output Gain, Dry, Saturation After, Detection Audition and the Limiter leave the output tap alone")
+TEST_CASE ("Auto Gain, Output Gain, Dry, Colour, Detection Audition leave the output tap alone")
 {
     const auto mode = GENERATE (ProcessingMode::ZeroLatency, ProcessingMode::HighQuality);
     CAPTURE (mode);
@@ -120,45 +118,17 @@ TEST_CASE ("Auto Gain, Output Gain, Dry, Saturation After, Detection Audition an
     };
     with ("Auto Gain", [] (Settings& s) { s.autoGain = true; });
     with ("Output Gain", [] (Settings& s) { s.outputGainDb = 12.0; });
-    with ("Dry", [] (Settings& s) { s.dryDb = 0.0; });
-    with ("Saturation After", [] (Settings& s) {
-        s.saturation = true;
-        s.driveDb = 24.0;
-        s.saturationPosition = SaturationPosition::After;
+    with ("Dry", [] (Settings& s) { s.mix = 0.5; });
+    with ("Colour", [] (Settings& s) {
+        s.colour = 100.0;
     });
     with ("Detection Audition", [] (Settings& s) { s.detectionAudition = true; });
-    with ("Limiter", [] (Settings& s) {
-        s.limiter = true;
-        s.ceilingDb = -20.0;
-    });
     for (const auto& [name, settings] : changes)
     {
         CAPTURE (name);
         // Each changes what the Engine sends on, so the tap is ahead of it.
         REQUIRE (test::played (settings, 48000.0, input) != test::played (plain, 48000.0, input));
         CHECK (test::tapOf (Tap::output, settings, input) == reference);
-    }
-}
-
-TEST_CASE ("The output tap follows the Gate, at either Gate Position, and Saturation Before")
-{
-    // With the compressor idle and nothing after it adding anything, in Zero Latency the Engine's output is the
-    // compressor's: the tap carries its mean.
-    const auto input = test::steadyLevel (2, 24000, steadyInputDb);
-    const Settings idle { .ratio = 1.0 };
-    auto gated = idle;
-    gated.gate = { .on = true, .thresholdDb = 0.0, .rangeDb = 20.0 };
-    auto gatedAtPost = gated;
-    gatedAtPost.gatePosition = GatePosition::Post;
-    auto saturated = idle;
-    saturated.saturation = true;
-    saturated.driveDb = 24.0;
-    saturated.saturationPosition = SaturationPosition::Before;
-    for (const auto& settings : { gated, gatedAtPost, saturated })
-    {
-        const auto output = test::played (settings, 48000.0, input);
-        REQUIRE (output != input);
-        CHECK (test::tapOf (Tap::output, settings, input) == test::meanOf (output));
     }
 }
 

@@ -10,9 +10,7 @@
 #include "plugkit/ui/staple/controls/Knob.h"
 #include "plugkit/ui/staple/controls/SlideOutPanel.h"
 #include "ProcessingModePopover.h"
-#include "SaturationPopover.h"
 #include "SessionHost.h"
-#include "StereoPopover.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -75,7 +73,6 @@ struct EditorHost : harness::OpenEditor<TemporaryPluginProcessor>
 
     staple::Knob& knob (const juce::String& title) { return showing<staple::Knob> (title); }
     plugkit::ui::ThresholdLine& threshold() { return expandedView().display().thresholdLine(); }
-    staple::ChoiceChip& mode() { return footer().compChoice(); }
 
     // The footer both views share, and its Output readout.
     comp1::Footer& footer()
@@ -98,17 +95,6 @@ struct EditorHost : harness::OpenEditor<TemporaryPluginProcessor>
     // Opens the Processing Mode popover as openOutputPopover opens the output popover.
     comp1::ProcessingModePopover& openProcessingModePopover() { return openFooterPopover (processingModeReadout(), processingModePopover()); }
 
-    // The footer's Saturation readout, and the Saturation popover it opens.
-    plugkit::ui::FooterReadout& saturationReadout() { return footer().saturation().readout(); }
-    comp1::SaturationPopover& saturationPopover() { return footer().saturation().popover(); }
-    // Opens the Saturation popover as openOutputPopover opens the output popover.
-    comp1::SaturationPopover& openSaturationPopover() { return openFooterPopover (saturationReadout(), saturationPopover()); }
-
-    // The footer's Stereo readout, and the stereo popover it opens.
-    plugkit::ui::FooterReadout& stereoReadout() { return footer().stereo().readout(); }
-    comp1::StereoPopover& stereoPopover() { return footer().stereo().popover(); }
-    // Opens the stereo popover as openOutputPopover opens the output popover.
-    comp1::StereoPopover& openStereoPopover() { return openFooterPopover (stereoReadout(), stereoPopover()); }
 
     // Opens popover by a click on readout, the footer readout that opens it, as the user opens it, unless it is open,
     // and waits for it to pop in.
@@ -152,7 +138,7 @@ struct EditorHost : harness::OpenEditor<TemporaryPluginProcessor>
     static void drag (staple::ThresholdFader& fader, float pixels)
     {
         const auto mods = juce::ModifierKeys::leftButtonModifier;
-        const juce::Point<float> thumb { fader.getWidth() / 2.0f, fader.thumbCentreY (fader.getValue()) };
+        const juce::Point<float> thumb { static_cast<float> (fader.getWidth()) / 2.0f, fader.thumbCentreY (fader.getValue()) };
         fader.mouseDown (harness::mouseEvent (fader, thumb, mods));
         if (! juce::exactlyEqual (pixels, 0.0f))
             fader.mouseDrag (harness::mouseEvent (fader, thumb.translated (0.0f, -pixels), mods, thumb));

@@ -50,8 +50,7 @@ TEST_CASE ("Oversampling reaches the Engine, and never moves the reported latenc
     comp1::PluginProcessor processor;
     REQUIRE (processor.setBusesLayout (host::layout (juce::AudioChannelSet::stereo(), juce::AudioChannelSet::disabled())));
     host::set (processor, "processing_mode", 1.0f);
-    host::set (processor, "saturation", 1.0f);
-    host::set (processor, "drive", 24.0f);
+    host::set (processor, "colour", 100.0f);
     processor.prepareToPlay (44100.0, 2048);
     const int latency = processor.getLatencySamples();
     const auto play = [&] (float oversampling) {

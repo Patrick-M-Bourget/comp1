@@ -35,7 +35,7 @@ inline auto steady (double levelDb)
 }
 
 // The editor open on a stereo track at sampleRate (48 kHz unless given), with the Sidechain given (none unless given),
-// compressing nothing until told: Comp Follow off.
+// using the default compressor settings.
 struct Playing : EditorHost
 {
     explicit Playing (double sampleRate = 48000.0, const juce::AudioChannelSet& sidechain = juce::AudioChannelSet::disabled())
@@ -46,7 +46,6 @@ struct Playing : EditorHost
         processor.setRateAndBufferSizeDetails (sampleRate, blockSize);
         processor.prepareToPlay (sampleRate, blockSize);
         reopen();
-        edit (comp1::parameters::compFollowId, 0.0f);
     }
 
     double sampleRate() const { return plugkit::ui::sampleRateOrAssumed (processor); }
@@ -100,9 +99,8 @@ struct Playing : EditorHost
 
     comp1::GainReductionMeter& meter() { return expandedView().gainReductionMeter(); }
     comp1::Display& display() { return expandedView().display(); }
-    // The Detection Level as the Expanded View shows it: in Threshold's fader, in the Compressor's panel, opened.
+    // The Detection Level as the Expanded View shows it: on the KEY meter.
     double detectionLevelShown() { return expandedView().detectorMeter().shownDb (0); }
-    staple::LevelRing& ceilingRing() { return expandedView().ceilingRing(); }
 
     static constexpr int blockSize = 512;
 

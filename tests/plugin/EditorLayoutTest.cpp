@@ -24,8 +24,6 @@ struct Areas
     juce::Rectangle<int> curveTab, spectrumTab;
 };
 
-// The showing component named name: the shown view's, as both views have a "Gate" section and a "Gain Reduction"
-// meter.
 juce::Component& named (juce::Component& editor, const juce::String& name)
 {
     auto* found = harness::findChild<juce::Component> (editor, [&name] (juce::Component& c) { return c.getName() == name && c.isShowing(); });
@@ -87,10 +85,7 @@ TEST_CASE ("Detector edits stay in Spectrum without moving the controls or resiz
     auto& editor = host.expandedView();
     auto& main = editor.mainPanel();
     const auto position = [&] (juce::Component& c) { return host.editor->getLocalArea (&c, c.getLocalBounds()); };
-    auto& gate = editor.gateTab();
     const auto before = position (main);
-    const auto gateBefore = position (gate);
-    CHECK_FALSE (gate.isOpen());
     for (bool open : { true, false })
     {
         showDetection (host, open);
@@ -103,7 +98,6 @@ TEST_CASE ("Detector edits stay in Spectrum without moving the controls or resiz
         CHECK (now.display.getHeight() >= comp1::PluginEditor::minimumDisplayHeight);
         CHECK (now.outputMeter.getBottom() + comp1::MeterLabel::lineHeight + 12 == now.sections.getY());
         CHECK (position (main) == before);
-        CHECK (position (gate).getX() == gateBefore.getX());
         CHECK (host.editor->getHeight() == 700);
     }
 }
@@ -149,8 +143,8 @@ TEST_CASE ("At every UI Scale and at the minimum, default and maximum sizes, Lev
     CHECK_FALSE (areas.sections.intersects (areas.gainReduction));
     CHECK_FALSE (areas.sections.intersects (areas.outputMeter));
     CHECK (areas.display.contains (areas.levelTab));
-    CHECK (areas.spectrumTab == areas.levelTab.withTrimmedBottom (slabOf (named (*host.editor, "Sections")).bulgeHeight()));
-    CHECK (areas.curveTab == areas.levelTab);
+    CHECK (areas.spectrumTab == areas.levelTab);
+    CHECK (areas.curveTab == areas.spectrumTab);
     // Even at the minimum with Spectrum selected, the graph keeps room to read.
     CHECK (areas.display.getHeight() >= comp1::PluginEditor::minimumDisplayHeight);
 
@@ -170,7 +164,7 @@ TEST_CASE ("At every UI Scale and at the minimum, default and maximum sizes, Lev
     CHECK (areas.footer.getHeight() == smallest.footer.getHeight());
 }
 
-TEST_CASE ("The full panel fits at minimum and default widths with Manual and Follow, at 100 and 200 percent")
+TEST_CASE ("The full panel fits at minimum and default widths with fixed and auto thresholds, at 100 and 200 percent")
 {
     host::EditorHost host;
     const auto& window = comp1::PluginProcessor::expandedWindow;
@@ -182,30 +176,24 @@ TEST_CASE ("The full panel fits at minimum and default widths with Manual and Fo
     host.editor->setSize (size.x * percent / 100, size.y * percent / 100);
     auto& main = host.expandedView().mainPanel();
     auto& sections = named (*host.editor, "Sections");
-    auto& gate = host.expandedView().gateTab();
     for (bool open : { false, true })
     {
         showDetection (host, open);
-        for (bool follow : { false, true })
+        for (bool automatic : { false, true })
         {
-            CAPTURE (open, follow, percent, size.x);
-            host.edit (comp1::parameters::compFollowId, follow ? 1.0f : 0.0f);
+            CAPTURE (open, automatic, percent, size.x);
+            host.edit (comp1::parameters::autoThresholdId, automatic ? 1.0f : 0.0f);
             host.settle();
             auto inside = sections.getLocalBounds();
-            for (auto* c : std::initializer_list<juce::Component*> { &main, &gate })
-                CHECK (inside.contains (c->getBounds()));
-            auto& attack = main.attackControl().knob();
-            const auto attackFace = sections.getLocalArea (&attack, attack.getLocalBounds());
-            CHECK (gate.getBounds().getCentreX() == attackFace.getCentreX());
-            CHECK (gate.getBottom() <= attackFace.getY());
+            CHECK (inside.contains (main.getBounds()));
             CHECK (main.getY() < slabOf (sections).bulgeHeight());
             const auto y = main.getY() + main.heroRow().faceCentreY();
             int right = 0;
-            for (const auto* name : { "Attack", "Release", "Comp", "Ratio", "Drive" })
+            for (const auto* name : { "Attack", "Release", "Threshold", "Ratio", "Colour" })
             {
                 CAPTURE (name);
                 auto& k = host.showing<staple::Knob> (name);
-                if (juce::String (name) == "Comp")
+                if (juce::String (name) == "Threshold")
                 {
                     CHECK (k.paintFaceContent != nullptr);
                     CHECK (juce::approximatelyEqual (k.getDiameter(), 144.0f));
@@ -213,7 +201,7 @@ TEST_CASE ("The full panel fits at minimum and default widths with Manual and Fo
                 }
                 const auto face = sections.getLocalArea (&k, k.getLocalBounds()).getCentre();
                 const int sideY = main.getBottom() - staple::HeroControl::titleHeight - staple::mainPanel::wheelSideCentreToLabel;
-                CHECK (face.y == (juce::String (name) == "Comp" ? y : sideY));
+                CHECK (face.y == (juce::String (name) == "Threshold" ? y : sideY));
                 CHECK (face.x > right);
                 right = face.x;
                 CHECK (inside.contains (face));
@@ -221,12 +209,9 @@ TEST_CASE ("The full panel fits at minimum and default widths with Manual and Fo
                 REQUIRE (label != nullptr);
                 CHECK (sections.getLocalArea (label, label->getLocalBounds()).getY() == main.getBottom() - staple::HeroControl::titleHeight);
             }
-            const auto original = main.getBounds();
-            gate.setOpen (true);
-            REQUIRE (gate.isOpen());
-            CHECK (host.showing<staple::ThresholdFader> ("Gate Threshold").isShowing());
-            CHECK (main.getBounds() == original);
-            gate.setOpen (false);
+            auto& display = host.expandedView().display();
+            CHECK (display.keySelector().getRight() <= display.characterSelector().getX());
+            CHECK (display.keySelector().getX() >= display.viewSwitch().getRight());
         }
     }
 }
@@ -269,12 +254,11 @@ TEST_CASE ("Each meter is labelled under its bar, GR and OUT, the labels overlap
         CHECK (meter.getY() >= areas.display.getY());
         CHECK (area.getBottom() + 12 == areas.sections.getY());
     }
-    // Only these two: no Gate or Limiter meter, which the display's Gate line and LIMIT light show instead.
     CHECK (harness::findChild<comp1::MeterLabel> (*host.editor, [] (comp1::MeterLabel& l) { return (l.getName() == "GATE" || l.getName() == "LIM") && l.isShowing(); }) == nullptr);
 }
 
 
-TEST_CASE ("At minimum and default widths, the footer preserves Input, Processing Mode and Output with adaptive Stereo and full Compact saturation")
+TEST_CASE ("At minimum and default widths, the footer preserves Input, Processing Mode and Output")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -284,88 +268,14 @@ TEST_CASE ("At minimum and default widths, the footer preserves Input, Processin
         host::EditorHost::click (host.expandedView().viewSwitch());
     REQUIRE (host.expandedView().shownView() == (compact ? comp1::View::compact : comp1::View::expanded));
     host.edit (comp1::parameters::processingModeId, highQuality ? 1.0f : 0.0f);
-    // At their widest readings, "Stereo 100%" and Drive's top.
-    host.edit (comp1::parameters::driveId, 24.0f);
     const auto& window = comp1::PluginProcessor::windowOf (compact ? comp1::View::compact : comp1::View::expanded);
     const int width = GENERATE_COPY (window.minimum.x, window.defaultSize.x);
     CAPTURE (width);
     host.editor->setSize (width, window.minimum.y);
-    auto& stereo = host.stereoReadout();
-    auto& saturation = host.saturationReadout();
-    REQUIRE (host.settleUntil ([&] { return stereo.getButtonText() == "Stereo 100%" && saturation.getButtonText() == "SAT +24 dB"; }));
-    CHECK (window.minimum.x == 1060);
-
-    // Compact has fewer selectors. Full can collapse Stereo to ST to keep both trims fully readable.
     CHECK_FALSE (host.footer().inputReadout().isShrunk());
     CHECK_FALSE (host.outputReadout().isShrunk());
     CHECK_FALSE (host.processingModeReadout().isShrunk());
-    if (compact)
-        CHECK_FALSE (stereo.isShrunk());
-    else if (stereo.isShrunk())
-        CHECK (stereo.getWidth() == stereo.getShrunkWidth());
-    const auto hq = host.inEditor (host.processingModeReadout()), st = host.inEditor (stereo), out = host.inEditor (host.outputReadout());
-    CHECK (st.getX() == hq.getRight() + staple::tokens::footer::gap);
-    CHECK (saturation.isShowing() == compact);
-    if (compact)
-    {
-        CHECK_FALSE (saturation.isShrunk());
-        const auto sat = host.inEditor (saturation);
-        CHECK (sat.getX() == st.getRight() + staple::tokens::footer::gap);
-        CHECK (sat.getRight() + staple::tokens::footer::gap == out.getX());
-    }
-    else
-    {
-        CHECK (st.getRight() + staple::tokens::footer::gap == out.getX());
-    }
-}
-
-TEST_CASE ("Narrowed a pixel at a time, the Compact View's footer shrinks the Stereo readout to ST, then the Saturation readout to SAT, each staying shrunk once shrunk, both showing between the Processing Mode readout and the Output readout, overlapping neither")
-{
-    host::EditorHost host;
-    host::EditorHost::click (host.expandedView().viewSwitch());
-    REQUIRE (host.expandedView().shownView() == comp1::View::compact);
-    // From its widest, where both readouts are at full length.
-    const auto& window = comp1::PluginProcessor::compactWindow;
-    host.editor->setSize (window.maximum.x, window.minimum.y);
-    host.settle();
-    auto& footer = host.footer();
-    auto& stereo = host.stereoReadout();
-    auto& saturation = host.saturationReadout();
-    auto& highQuality = host.processingModeReadout();
-    auto& output = host.outputReadout();
-    // Placed in the footer: the readouts fill their items.
-    const auto in = [&footer] (juce::Component& c) { return footer.getLocalArea (c.getParentComponent(), c.getBounds()); };
-    REQUIRE_FALSE (stereo.isShrunk());
-    REQUIRE_FALSE (saturation.isShrunk());
-    bool stereoShrank = false;
-    int stereoShrankAt = 0, saturationShrankAt = 0;
-    while (! saturation.isShrunk() && footer.getWidth() > 0)
-    {
-        footer.setSize (footer.getWidth() - 1, footer.getHeight());
-        CAPTURE (footer.getWidth());
-        // Saturation never shrinks while Stereo is at full length, and neither grows back as the row narrows.
-        if (saturation.isShrunk())
-        {
-            CHECK (stereoShrank);
-            saturationShrankAt = footer.getWidth();
-        }
-        CHECK ((! stereoShrank || stereo.isShrunk()));
-        if (stereo.isShrunk() && ! stereoShrank)
-            stereoShrankAt = footer.getWidth();
-        stereoShrank = stereo.isShrunk();
-        const auto st = in (stereo), sat = in (saturation);
-        CHECK (st.getX() == in (highQuality).getRight() + staple::tokens::footer::gap);
-        CHECK (sat.getX() == st.getRight() + staple::tokens::footer::gap);
-        CHECK (sat.getRight() + staple::tokens::footer::gap == in (output).getX());
-    }
-    REQUIRE (saturation.isShrunk());
-    // Shrunk, each at its label's width, still showing, and read whole by a screen reader.
-    for (auto* readout : { &stereo, &saturation })
-    {
-        CHECK (readout->isShowing());
-        CHECK (readout->getWidth() == readout->getShrunkWidth());
-    }
-    CHECK (stereo.getButtonText() == "Stereo 100%");
-    CHECK (saturation.getButtonText() == comp1::saturationReadoutText (6.0));
-    CHECK (saturationShrankAt < stereoShrankAt);
+    const auto hq = host.inEditor (host.processingModeReadout()), out = host.inEditor (host.outputReadout());
+    CHECK (hq.getRight() + staple::tokens::footer::gap == out.getX());
+    CHECK (hq.getX() >= host.inEditor (host.footer().inputReadout()).getRight());
 }

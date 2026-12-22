@@ -13,7 +13,6 @@
 // the CPU A/B copies into <ref>'s tree with this directory.
 
 #include "../engine/Measure.h"
-#include "comp1/Style.h"
 
 #include <algorithm>
 #include <chrono>
@@ -51,20 +50,6 @@ void automateThreshold (Settings& settings, double seconds)
     settings.thresholdDb = Settings {}.thresholdDb + 6.0 * std::sin (std::numbers::pi * seconds);
 }
 
-// Comp swept by Host Automation while following, 30% either side of its default, once every 2 s: Threshold and Ratio
-// move along the Comp Curve every block, and Auto Gain's estimate with them.
-void automateComp (Settings& settings, double seconds)
-{
-    settings.comp = Settings {}.comp + 30.0 * std::sin (std::numbers::pi * seconds);
-}
-
-// Comp Follow switched by Host Automation every 300 ms, the glide time, so it is always gliding, on or off, between the
-// stored settings and the Comp Curve (followingFar's).
-void automateCompFollow (Settings& settings, double seconds)
-{
-    settings.compFollow = static_cast<int> (seconds / 0.3) % 2 == 0;
-}
-
 // A ceiling, in percent of real time.
 struct Ceiling
 {
@@ -91,6 +76,7 @@ Settings withCharacter (Character character)
 {
     Settings settings;
     settings.character = character;
+    settings.colour = 100.0;
     return settings;
 }
 
@@ -98,45 +84,6 @@ Settings highQuality()
 {
     Settings settings;
     settings.processingMode = ProcessingMode::HighQuality;
-    return settings;
-}
-
-// Comp Follow on, with Auto Gain on, as choosing a Style leaves it, so its estimate is priced too.
-Settings following()
-{
-    Settings settings;
-    settings.compFollow = true;
-    settings.autoGain = true;
-    return settings;
-}
-
-// Comp at 100%, Clean's Comp Curve at its deepest (-36 dB, 8:1), and the stored Threshold and Ratio compressing nothing:
-// far from the Comp Curve, so Comp Follow's glide moves every setting it mixes.
-Settings followingFar()
-{
-    auto settings = following();
-    settings.comp = 100.0;
-    settings.thresholdDb = 0.0;
-    settings.ratio = 1.0;
-    return settings;
-}
-
-// The Gate on at Gate Position Post, its Gate Threshold the worst case's, so it opens on every compressed loud burst and
-// closes on every quiet one.
-Settings gatedPost()
-{
-    Settings settings;
-    settings.gate.on = true;
-    settings.gate.thresholdDb = test::worstCaseSettings().gate.thresholdDb;
-    settings.gatePosition = GatePosition::Post;
-    return settings;
-}
-
-// The worst case with the Limiter off: what the rest of the Engine costs, and so what the Limiter costs on.
-Settings worstCaseLimiterOff()
-{
-    auto settings = test::worstCaseSettings();
-    settings.limiter = false;
     return settings;
 }
 
@@ -148,21 +95,11 @@ std::vector<Scene> scenes()
         { .name = "Defaults", .settings = {}, .ceiling = Ceiling { 4.0, 7.0 } },
         { .name = "Defaults, Threshold automated", .settings = {}, .automate = automateThreshold, .ceiling = Ceiling { 4.0, 7.0 } },
         { .name = "Worst case", .settings = test::worstCaseSettings(), .ceiling = Ceiling { 17.0, 28.0 }, .quietReference = true },
-        { .name = "Worst case, Limiter off", .settings = worstCaseLimiterOff() },
         { .name = "Clean, Colour 100%", .settings = withCharacter (Character::Clean) },
         { .name = "VCA, Colour 100%", .settings = withCharacter (Character::VCA) },
         { .name = "FET, Colour 100%", .settings = withCharacter (Character::FET) },
         { .name = "Opto, Colour 100%", .settings = withCharacter (Character::Opto) },
-        { .name = "VCA's Style defaults", .settings = styled (Style::VCA) },
-        { .name = "FET's Style defaults", .settings = styled (Style::FET) },
-        { .name = "Opto's Style defaults", .settings = styled (Style::Opto) },
-        { .name = "Vocal's Style defaults", .settings = styled (Style::Vocal) },
-        { .name = "Instrument's Style defaults", .settings = styled (Style::Instrument) },
-        { .name = "Bus's Style defaults", .settings = styled (Style::Bus) },
-        { .name = "Drums' Style defaults", .settings = styled (Style::Drums) },
-        { .name = "Comp Follow on, Comp automated", .settings = following(), .automate = automateComp },
-        { .name = "Comp Follow gliding", .settings = followingFar(), .automate = automateCompFollow },
-        { .name = "Gate at Post", .settings = gatedPost() },
+        { .name = "Auto Threshold", .settings = { .autoThreshold = true } },
         { .name = "High Quality, 2x Oversampling", .settings = highQuality() },
         { .name = "Defaults, 32-sample blocks", .settings = {}, .blockSize = 32 },
         // Timed after 10 s of silence, long enough for every filter and envelope to have rung down below the smallest

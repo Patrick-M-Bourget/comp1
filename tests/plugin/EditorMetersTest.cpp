@@ -1,6 +1,4 @@
-// The Expanded View's Gain Reduction meter and its display's Limit light, the Detection Level in
-// Threshold's fader and the Ceiling ring, which read the editor's level history.
-
+// GR bar, passive Threshold ring and detector levels share the live editor history.
 #include "Measure.h"
 #include "Playing.h"
 #include "plugkit/OutputLevel.h"
@@ -86,43 +84,7 @@ TEST_CASE ("On a steady level above Threshold the Gain Reduction meter reads the
     checkFallsAt20DbPerSecond (host, [&] { return host.meter().shownDb(); }, 0.0);
 }
 
-TEST_CASE ("With the Gate closed on a quiet passage the compressor meter stays at zero")
-{
-    Playing host;
-    host.edit (parameters::gateId, 1.0f);
-    host.edit (parameters::gateThresholdId, -20.0f);
-    host.edit (parameters::gateRangeId, 20.0f);
-    auto& display = host.display();
-    // A steady -50 dB, 30 dB under Gate Threshold, closes the Gate by all of Gate Range. It is under the compressor's
-    // Threshold, and the Limiter is off: only the Gate acts.
-    host.playFor (0.5, steady (-50.0));
-    CHECK (host.meter().shownDb() == 0.0);
-    CHECK_FALSE (display.showsLimitLight());
-}
-
-TEST_CASE ("In Zero Latency the Limit light shows while the Limiter is on, and lights while it takes a level over Ceiling")
-{
-    Playing host;
-    host.edit (parameters::processingModeId, 0.0f);
-    // The compressor at 1:1, so that only the Limiter acts.
-    host.edit (parameters::ratioId, 1.0f);
-    host.edit (parameters::ceilingId, 0.0f);
-    auto& display = host.display();
-    host.playFor (0.3, steady (-6.0));
-    CHECK_FALSE (display.showsLimitLight());
-    host.edit (parameters::limiterId, 1.0f);
-    host.edit (parameters::outputGainId, 6.0f);
-    host.playFor (0.5, steady (-6.0));
-    CHECK (display.showsLimitLight());
-    // With +12 dB it is 6 dB over.
-    host.edit (parameters::outputGainId, 12.0f);
-    CHECK (host.keepPlayingUntil (steady (-6.0), [&] { return display.isLimitLit(); }));
-    // Back under Ceiling, it goes dark once it has been held.
-    host.edit (parameters::outputGainId, -12.0f);
-    CHECK (host.keepPlayingUntil (steady (-6.0), [&] { return ! display.isLimitLit(); }));
-}
-
-TEST_CASE ("The meter shows compression independently of Gate")
+TEST_CASE ("The meter shows compression on a steady tone")
 {
     Playing host;
     host.edit (parameters::thresholdId, -30.0f);
@@ -130,22 +92,10 @@ TEST_CASE ("The meter shows compression independently of Gate")
     host.edit (parameters::kneeId, 0.0f);
     host.playFor (0.5, steady (-6.0));
     CHECK (host.keepPlayingUntil (steady (-6.0), [&] { return std::abs (host.meter().shownDb() - 18.0) <= 0.5; }));
-}
-
-TEST_CASE ("With the Gate and the Limiter off, a level that would have them act lights neither")
-{
-    Playing host;
-    host.edit (parameters::gateThresholdId, -20.0f);
-    host.edit (parameters::gateRangeId, 20.0f);
-    host.edit (parameters::ratioId, 1.0f);
-    host.edit (parameters::ceilingId, 0.0f);
-    // Under Gate Threshold.
-    host.playFor (0.5, steady (-50.0));
-    // 6 dB over Ceiling.
-    host.edit (parameters::outputGainId, 12.0f);
-    host.playFor (0.5, steady (-6.0));
-    CHECK_FALSE (host.display().showsLimitLight());
-    CHECK_FALSE (host.display().isLimitLit());
+    auto& ring = host.expandedView().mainPanel().gainReductionRing();
+    CHECK (host.keepPlayingUntil (steady (-6.0), [&] { return std::abs (ring.shownDb() - 18.0) <= 0.5; }));
+    CHECK (std::abs (ring.filledFrom() - 0.25) < 0.025);
+    CHECK_FALSE (ring.handler().isInteractive());
 }
 
 TEST_CASE ("Silence leaves the meter at zero through Global Bypass")
@@ -167,52 +117,6 @@ TEST_CASE ("KEY shows the Detection Level, and falls at 20 dB/s after")
     checkFallsAt20DbPerSecond (host, [&] { return host.detectionLevelShown(); }, plugkit::levelFloorDb);
 }
 
-TEST_CASE ("The Ceiling ring, in the output popover, fills Ceiling's lane down from its top by the Limiter's Gain Reduction, on Ceiling's scale, and falls at 20 dB/s after")
-{
-    Playing host;
-    host.edit (parameters::limiterId, 1.0f);
-    host.openOutputPopover();
-    CHECK (host.ceilingRing().shownDb() == 0.0);
-    // A steady 0 dB level at 1:1, so the compressor leaves it alone, into the Limiter at -6 dBFS: 6 dB of Gain Reduction.
-    host.edit (parameters::ratioId, 1.0f);
-    host.edit (parameters::ceilingId, -6.0f);
-    host.playFor (0.3, steady (0.0));
-    CHECK (host.keepPlayingUntil (steady (0.0), [&] { return std::abs (host.ceilingRing().shownDb() - 6.0) <= 0.5; }));
-    // Filled from Ceiling's top, 0 dBFS, down to -6 dBFS: the top fifth of its -30 to 0 dBFS sweep.
-    CHECK_THAT (host.ceilingRing().filledFrom(), WithinAbs (0.8, 0.02));
-    checkFallsAt20DbPerSecond (host, [&] { return host.ceilingRing().shownDb(); }, 0.0);
-
-    // Display only: a press on the lane leaves Ceiling where it was, and its tooltip lines are empty.
-    auto& knob = host.knob ("Ceiling");
-    const float ceiling = host.value (parameters::ceilingId);
-    const auto onLane = knob.getFaceCentre().translated (0.0f, -(knob.getFaceRadius() + staple::tokens::knob::ringOffset));
-    REQUIRE (knob.isInRingLane (onLane));
-    CHECK_FALSE (knob.isOnRing (onLane));
-    CHECK_FALSE (knob.hitTest (juce::roundToInt (onLane.x), juce::roundToInt (onLane.y)));
-    const auto mods = juce::ModifierKeys::leftButtonModifier;
-    knob.mouseDown (harness::mouseEvent (knob, onLane, mods));
-    knob.mouseDrag (harness::mouseEvent (knob, onLane.translated (0.0f, -40.0f), mods, onLane));
-    knob.mouseUp (harness::mouseEvent (knob, onLane.translated (0.0f, -40.0f), {}, onLane));
-    CHECK (host.value (parameters::ceilingId) == ceiling);
-    CHECK (host.ceilingRing().ringTitle().isEmpty());
-    CHECK (host.ceilingRing().ringValue().isEmpty());
-}
-
-TEST_CASE ("With the Limiter off the Ceiling ring stays empty and repaints nothing, on a level that would have it act")
-{
-    Playing host;
-    host.edit (parameters::limiterId, 1.0f);
-    host.openOutputPopover();
-    host.edit (parameters::limiterId, 0.0f);
-    host.edit (parameters::ratioId, 1.0f);
-    host.edit (parameters::ceilingId, -6.0f);
-    auto& repaints = harness::countRepaintsOf (host.knob ("Ceiling"));
-    host.playFor (0.5, steady (0.0));
-    CHECK (host.ceilingRing().shownDb() == 0.0);
-    CHECK (repaints.count == 0);
-    host.knob ("Ceiling").setCachedComponentImage (nullptr);
-}
-
 TEST_CASE ("With Detection Source External and no Sidechain, KEY shows no Detection Level")
 {
     Playing host;
@@ -220,4 +124,5 @@ TEST_CASE ("With Detection Source External and no Sidechain, KEY shows no Detect
     host.processor.setDisplayTab (comp1::DisplayTab::spectrum);
     host.playFor (0.3, sine (0.5));
     CHECK (host.detectionLevelShown() == plugkit::levelFloorDb);
+    CHECK (host.display().keySelector().chip().getButtonText() == "No bus");
 }

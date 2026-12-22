@@ -15,35 +15,14 @@ namespace layout = staple::tokens::layout;
 PluginEditor::PluginEditor (PluginProcessor& p)
     : EditorShell (p, p.session(), { "comp1", parameters::globalBypassId }), history (*this, p), displaySlot (p, history),
       outputMeter (p), main (p, history),
-      gate (parameterRanges::threshold.low, parameterRanges::threshold.high, "Gate Attack", "ATK", "Gate Release", "REL"),
       footer (p, history), compactBody (p, history)
 {
     editorTick().add (history);
     sections.setName ("Sections");
     // Behind the sections, painting only.
     sections.addAndMakeVisible (slab);
-    // Tab's order within: the main panel, then Gate.
-    int sectionOrder = 0;
     sections.addAndMakeVisible (main);
-    main.setExplicitFocusOrder (++sectionOrder);
-    sections.addAndMakeVisible (gateMenu);
-    gateMenu.setExplicitFocusOrder (++sectionOrder);
-    content().addChildComponent (gate);
-    auto& enabled = *p.parameterState().getParameter (parameters::gateId);
-    gateMenu.isOn = [&enabled] { return enabled.getValue() > 0.5f; };
-    gateState = std::make_unique<juce::ParameterAttachment> (enabled, [this] (float) { gateMenu.repaint(); });
-    auto parameter = [&p] (const juce::String& id) -> juce::RangedAudioParameter& { return *p.parameterState().getParameter (id); };
-    using Binding = plugkit::ui::WetGateBinding;
-    auto& edits = p.session().editHistory();
-    gateBinding = std::make_unique<Binding> (gate, gatePower,
-        Binding::Parameters { enabled, parameter (parameters::gateThresholdId), parameter (parameters::gateReleaseId),
-                              nullptr, nullptr, &parameter (parameters::gateAttackId) }, edits);
-    gateHold = std::make_unique<staple::ParameterRing> (gate.secondKnob(), parameter (parameters::gateHoldId));
-    gatePosition = std::make_unique<staple::ChoiceChip> (parameter (parameters::gatePositionId), edits, staple::ChoiceChip::Config {});
-    gateBinding->bindDynamics (*gateHold, gateRange, parameter (parameters::gateRangeId), *gatePosition, gatePower);
-    Binding::attachTab (gateMenu, gate, [this] { return displaySlot.getBounds().reduced (layout::gap); });
     history.subscribe (*this);
-    gate.threshold().readLevel = [this] { return gateLevel; };
     content().addChildComponent (inputMeter);
     content().addChildComponent (keyMeter);
     content().addChildComponent (inputLabel);
@@ -112,10 +91,8 @@ void PluginEditor::show (View view)
     displaySlot.setCompact (! expanded);
     sections.setVisible (expanded);
     compactBody.setVisible (! expanded);
-    footer.showPartsFor (view);
     if (! expanded)
     {
-        gateMenu.setOpen (false);
         displaySlot.spectrumDisplay().letGoOfDetectionAudition();
     }
 }
@@ -153,7 +130,6 @@ void LevelHistory::toggleLearn()
     rate = processor.preparedSampleRateHz();
     if (rate <= 0) return finish ("Start playback, then try Learn again.");
     if (original.globalBypass) return finish ("Turn on Comp1 before learning.");
-    if (original.rangeDb <= 0) return finish ("Raise Max GR above zero before learning.");
     if (clean::playedCurveOf (original).inverseRatio >= 1)
         return finish ("Raise Ratio above 1:1 before learning.");
     processor.skipLevels();
@@ -168,7 +144,7 @@ juce::String LevelHistory::learnHelp() const
         return learner.progress() == 0 ? "Play audio through the selected key. Click again to cancel."
                                        : "Listening for three seconds of signal. Click again to cancel.";
     if (result.isNotEmpty()) return result;
-    return "Play a representative phrase. Learn sets a fixed threshold for about 3 dB of reduction and turns off Follow.";
+    return "Play a representative phrase. Learn sets a fixed threshold for about 3 dB of reduction.";
 }
 
 void LevelHistory::tick (double seconds)
@@ -194,7 +170,7 @@ void LevelHistory::observe (std::span<const LevelRecord> records)
         learner.push (record.detectionLevelDb, plugkit::runSamples);
         if (! learner.ready()) continue;
         finish (processor.learnThreshold (learner.levelDb())
-                    ? "Threshold set. Drag the Level line to fine-tune. Select Follow to link threshold and ratio."
+                    ? "Threshold set. Drag the Level line to fine-tune."
                     : "Could not set a useful threshold. Check Key and input level.");
         break;
     }
@@ -203,17 +179,9 @@ void LevelHistory::observe (std::span<const LevelRecord> records)
 void PluginEditor::levelsRead (std::span<const LevelRecord> records)
 {
     history.observe (records);
-    gateLevel = plugkit::levelFloorDb;
-    for (const auto& record : records)
-        gateLevel = std::max (gateLevel, record.inputDb);
 }
 
-PluginEditor::~PluginEditor()
-{
-    gateMenu.setOpen (false);
-    history.unsubscribe (*this);
-    gateMenu.setOpener (nullptr);
-}
+PluginEditor::~PluginEditor() { history.unsubscribe (*this); }
 
 static int curveHeight()
 {
@@ -228,7 +196,7 @@ std::array<std::pair<juce::Component*, MeterLabel*>, 2> PluginEditor::labelledMe
 int PluginEditor::slabHeight()
 {
     // The wheel sits inside the crown. Only the side controls need to clear the shoulders.
-    return 32 + main.idealHeight() + layout::gap;
+    return main.idealHeight() + layout::gap;
 }
 
 int PluginEditor::extraMinimumHeight()
@@ -289,13 +257,6 @@ void PluginEditor::layOutBody (juce::Rectangle<int> area)
     main.setBounds (bounds.getCentreX() - w / 2, y, w, main.idealHeight());
     slab.setBounds (bounds);
     slab.setBulge (static_cast<float> (main.getX() + main.wheelCentreX()), staple::tokens::knob::refined::wheelCompact);
-    const int tabWidth = gateMenu.idealWidth();
-    const auto& attack = main.attackControl().knob();
-    const auto face = sections.getLocalArea (&attack, attack.getLocalBounds());
-    gateMenu.setBounds (face.getCentreX() - tabWidth / 2, bell + 2, tabWidth, staple::SectionTab::idealHeight());
-    if (gate.isCard())
-        gate.showAsCard (gateMenu, displaySlot.getBounds().reduced (layout::gap), &gateMenu);
-
 }
 
 } // namespace comp1

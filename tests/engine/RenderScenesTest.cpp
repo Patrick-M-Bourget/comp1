@@ -4,7 +4,6 @@
 #include "../render/Compare.h"
 #include "../render/RenderScenes.h"
 #include "Measure.h"
-#include "comp1/Style.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -41,15 +40,9 @@ struct Covered
 const std::vector<Covered>& hostParameters()
 {
     static const std::vector<Covered> all {
-        { "gate", [] (const Settings& s) { return s.gate.on; } },
-        { "gate_threshold", [] (const Settings& s) { return s.gate.on && s.gate.thresholdDb != defaults.gate.thresholdDb; } },
-        { "gate_range", [] (const Settings& s) { return s.gate.on && s.gate.rangeDb != defaults.gate.rangeDb; } },
-        { "gate_attack", [] (const Settings& s) { return s.gate.on && s.gate.attackMs != defaults.gate.attackMs; } },
-        { "gate_release", [] (const Settings& s) { return s.gate.on && s.gate.releaseMs != defaults.gate.releaseMs; } },
-        { "gate_hold", [] (const Settings& s) { return s.gate.on && s.gate.holdMs != defaults.gate.holdMs; } },
-        { "gate_position", [] (const Settings& s) { return s.gate.on && s.gatePosition != defaults.gatePosition; } },
-        { "comp", [] (const Settings& s) { return s.compFollow && s.comp != defaults.comp; } },
-        { "comp_follow", [] (const Settings& s) { return s.compFollow != defaults.compFollow; } },
+        { "mix", [] (const Settings& s) { return s.mix != defaults.mix; } },
+        { "auto_threshold", [] (const Settings& s) { return s.autoThreshold; } },
+        { "colour_enabled", [] (const Settings& s) { return ! s.colourEnabled; } },
         { "threshold", [] (const Settings& s) { return s.thresholdDb != defaults.thresholdDb; } },
         { "ratio", [] (const Settings& s) { return s.ratio != defaults.ratio; } },
         { "knee", [] (const Settings& s) { return s.kneeDb != defaults.kneeDb; } },
@@ -57,17 +50,9 @@ const std::vector<Covered>& hostParameters()
         { "release", [] (const Settings& s) { return s.releaseMs != defaults.releaseMs; } },
         { "auto_release", [] (const Settings& s) { return s.autoRelease != defaults.autoRelease; } },
         { "hold", [] (const Settings& s) { return s.holdMs != defaults.holdMs; } },
-        { "range", [] (const Settings& s) { return s.rangeDb != defaults.rangeDb; } },
         { "colour", [] (const Settings& s) { return s.character != Character::Clean && s.colour != defaults.colour; } },
         { "auto_gain", [] (const Settings& s) { return s.autoGain != defaults.autoGain; } },
-        { "saturation", [] (const Settings& s) { return s.saturation != defaults.saturation; } },
-        { "drive", [] (const Settings& s) { return s.saturation && s.driveDb != defaults.driveDb; } },
-        { "saturation_position", [] (const Settings& s) { return s.saturation && s.saturationPosition != defaults.saturationPosition; } },
-        { "dry", [] (const Settings& s) { return s.dryDb != defaults.dryDb; } },
-        { "wet", [] (const Settings& s) { return s.wetDb != defaults.wetDb; } },
         { "output_gain", [] (const Settings& s) { return s.outputGainDb != defaults.outputGainDb; } },
-        { "limiter", [] (const Settings& s) { return s.limiter != defaults.limiter; } },
-        { "ceiling", [] (const Settings& s) { return s.limiter && s.ceilingDb != defaults.ceilingDb; } },
         { "detection_source", [] (const Settings& s) { return s.detectionSource != defaults.detectionSource; } },
         { "detection_high_pass_on", [] (const Settings& s) { return s.detectionEq.highPass.on; } },
         { "detection_high_pass_frequency", [] (const Settings& s) {
@@ -97,7 +82,6 @@ const std::vector<Covered>& hostParameters()
              return s.detectionEq.freeBand.on && s.detectionEq.freeBand.filter.q != defaults.detectionEq.freeBand.filter.q;
          } },
         { "stereo_placement", [] (const Settings& s) { return s.stereoPlacement != defaults.stereoPlacement; } },
-        { "stereo_link", [] (const Settings& s) { return s.stereoPlacement == StereoPlacement::Stereo && s.stereoLink != defaults.stereoLink; } },
         { "processing_mode", [] (const Settings& s) { return s.processingMode != defaults.processingMode; } },
         { "lookahead", [] (const Settings& s) { return s.processingMode == ProcessingMode::HighQuality && s.lookaheadMs != defaults.lookaheadMs; } },
         { "oversampling", [] (const Settings& s) {
@@ -119,18 +103,6 @@ TEST_CASE ("Render scenes play every host parameter off its default, where it is
     }
 }
 
-TEST_CASE ("Render scenes play the Gate at Post in both Processing Modes, and on the Sidechain in High Quality", "[render]")
-{
-    const auto post = [] (const Settings& s) { return s.gate.on && s.gatePosition == GatePosition::Post; };
-    for (const auto mode : { ProcessingMode::ZeroLatency, ProcessingMode::HighQuality })
-        CHECK (someScenePlays ([&] (const Settings& s) { return post (s) && s.processingMode == mode; }));
-    const auto scenes = test::renderScenes();
-    CHECK (std::any_of (scenes.begin(), scenes.end(), [&post] (const test::RenderScene& scene) {
-        return scene.sidechain && post (scene.settings) && scene.settings.detectionSource == DetectionSource::External
-               && scene.settings.processingMode == ProcessingMode::HighQuality;
-    }));
-}
-
 TEST_CASE ("Render scenes play every Character, each at a Colour off its default too, and every Stereo Placement", "[render]")
 {
     for (const auto& character : test::characters())
@@ -141,46 +113,6 @@ TEST_CASE ("Render scenes play every Character, each at a Colour off its default
         CHECK (someScenePlays ([placement] (const Settings& s) { return s.stereoPlacement == placement; }));
     // Colour tracking Threshold: Colour on at a low Threshold, where it would be inaudible were it not.
     CHECK (someScenePlays ([] (const Settings& s) { return (s.character == Character::VCA || s.character == Character::FET) && s.colour > 0.0 && s.thresholdDb <= -40.0; }));
-}
-
-TEST_CASE ("Render scenes play every Style's defaults but Clean's, which are a default Settings', a change from Clean's Style to FET's, and one to Vocal's", "[render]")
-{
-    const auto scenes = test::renderScenes();
-    const auto some = [&scenes] (const std::function<bool (const test::RenderScene&)>& wanted) {
-        return std::any_of (scenes.begin(), scenes.end(), wanted);
-    };
-    for (const auto style : test::everyStyle())
-    {
-        if (style == Style::Clean)
-            continue;
-        CAPTURE (static_cast<int> (style));
-        CHECK (some ([style] (const test::RenderScene& s) { return ! s.change && s.settings == styled (style); }));
-    }
-    CHECK (some ([] (const test::RenderScene& s) { return s.settings == styled (Style::Clean) && s.change == styled (Style::FET); }));
-    // Vocal's switches on the Gate, Auto Release and the Limiter mid-signal.
-    CHECK (some ([] (const test::RenderScene& s) { return s.settings == styled (Style::Clean) && s.change == styled (Style::Vocal); }));
-}
-
-TEST_CASE ("Render scenes play each Style following its Comp Curve off its default Comp, Comp Follow switched on and off far from the Comp Curve, and Comp moving while following", "[render]")
-{
-    const auto scenes = test::renderScenes();
-    const auto some = [&scenes] (const std::function<bool (const test::RenderScene&)>& wanted) {
-        return std::any_of (scenes.begin(), scenes.end(), wanted);
-    };
-    for (const auto style : test::everyStyle())
-    {
-        CAPTURE (static_cast<int> (style));
-        CHECK (some ([style] (const test::RenderScene& s) {
-            auto atDefault = s.settings;
-            atDefault.comp = describe (style).defaults->comp;
-            return ! s.change && s.settings.compFollow && s.settings.comp != atDefault.comp && atDefault == styled (style);
-        }));
-    }
-    // Far: the stored settings compress nothing, and the Comp Curve at its deepest.
-    const auto far = [] (const Settings& s) { return s.ratio == 1.0 && s.comp == 100.0; };
-    CHECK (some ([&far] (const test::RenderScene& s) { return s.change && far (s.settings) && ! s.settings.compFollow && s.change->compFollow && far (*s.change); }));
-    CHECK (some ([&far] (const test::RenderScene& s) { return s.change && far (s.settings) && s.settings.compFollow && ! s.change->compFollow && far (*s.change); }));
-    CHECK (some ([] (const test::RenderScene& s) { return s.change && s.settings.compFollow && s.change->compFollow && s.change->comp != s.settings.comp; }));
 }
 
 TEST_CASE ("Render scenes play the Sidechain, Threshold gliding, Auto Gain and Global Bypass switched on, and the worst case", "[render]")
@@ -219,24 +151,6 @@ TEST_CASE ("A render scene renders the same samples twice, and not silence", "[r
         REQUIRE (first.size() == static_cast<std::size_t> (test::renderSeconds * 44100.0) * test::renderChannels);
         CHECK (*std::max_element (first.begin(), first.end()) > 0.1f);
         CHECK (test::render (scene, 44100.0) == first);
-    }
-}
-
-TEST_CASE ("The worst case's Limiter limits and its Gate closes, on the bursts", "[render]")
-{
-    for (const double sampleRate : { 48000.0, 96000.0 })
-    {
-        CAPTURE (sampleRate);
-        const auto records = test::levelHistory (test::worstCaseSettings(), sampleRate, test::bursts (2, static_cast<int> (sampleRate), sampleRate));
-        const auto most = [&records] (double LevelRecord::* field) {
-            double m = 0.0;
-            for (const auto& record : records)
-                m = std::max (m, record.*field);
-            return m;
-        };
-        CHECK (most (&LevelRecord::limiterGainReductionDb) > 6.0);
-        CHECK (most (&LevelRecord::gainReductionDb) > 6.0);
-        CHECK (most (&LevelRecord::gateGainReductionDb) > 1.0);
     }
 }
 

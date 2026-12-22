@@ -29,7 +29,7 @@ struct Response
 {
     std::string command; // the dyn-lab command that printed rates
     Settings settings;
-    double gainReductionDb; // the Gain Reduction 20 dB over Threshold: (1 - 1/Ratio) 20 dB, capped at Range
+    double gainReductionDb; // the Gain Reduction 20 dB over Threshold: (1 - 1/Ratio) 20 dB
     std::vector<Rate> rates;
     double seconds = 1.0; // how long each level of the step up plays, and twice that of the step down
     bool subMillisecond = false; // whether Attack's 90% comes in under 1 ms
@@ -61,10 +61,6 @@ const std::vector<Response>& responses()
             { 96000, { 0.5000, 1.1562, 50.0104, 115.1354, 20.0000 } },
             { 176400, { 0.5045, 1.1565, 50.0057, 115.1304, 20.0000 } },
             { 192000, { 0.5000, 1.1562, 50.0052, 115.1302, 20.0000 } } } },
-        { "python3 tools/dyn-lab/dynlab.py step --range 6 --hold 20 --rates 48000",
-          { .holdMs = 20.0, .rangeDb = 6.0 },
-          6.0,
-          { { 48000, { 10.0208, 23.0417, 100.0208, 230.2708, 20.0000 } } } },
         // VCA, on the lab's steady test signal for it (test::steadyLevelOffsetDb). Colour is 0%, so the output's gain is the
         // compressor's alone.
         { "python3 tools/dyn-lab/dynlab.py step --character vca",
@@ -95,19 +91,19 @@ const std::vector<Response>& responses()
             { 48000, { 0.1458, 0.3125, 50.0000, 115.1458, 20.0000 } },
             { 96000, { 0.1354, 0.3021, 50.0104, 115.1354, 20.0000 } } },
           0.5 },
-        { "python3 tools/dyn-lab/dynlab.py step --character fet --ratio 20",
+        { "cd tools/dyn-lab && python3 -c 'import dynlab as d; d.report_step(d.Settings(character=\"fet\", range=d.inf, ratio=20))'",
           { .character = Character::FET, .ratio = 20.0, .colour = 0.0 },
           19.0,
-          { { 44100, { 2.6077, 5.8730, 100.0227, 230.2721, 0.0000 } },
-            { 48000, { 2.6250, 5.8750, 100.0208, 230.2708, 0.0000 } },
-            { 96000, { 2.6146, 5.8646, 100.0104, 230.2604, 0.0000 } } },
+          { { 44100, { 2.5170, 5.7596, 100.0227, 230.2721, 0.0000 } },
+            { 48000, { 2.5000, 5.7708, 100.0208, 230.2708, 0.0000 } },
+            { 96000, { 2.5104, 5.7604, 100.0104, 230.2604, 0.0000 } } },
           0.5 },
-        { "python3 tools/dyn-lab/dynlab.py step --character fet --ratio inf",
+        { "cd tools/dyn-lab && python3 -c 'import dynlab as d; d.report_step(d.Settings(character=\"fet\", range=d.inf, ratio=d.inf))'",
           { .character = Character::FET, .ratio = parameterRanges::inf, .colour = 0.0 },
           20.0,
-          { { 44100, { 2.6757, 5.9410, 100.0227, 230.2721, 0.0000 } },
-            { 48000, { 2.6667, 5.9375, 100.0208, 230.2708, 0.0000 } },
-            { 96000, { 2.6667, 5.9271, 100.0104, 230.2604, 0.0000 } } },
+          { { 44100, { 2.5170, 5.7596, 100.0227, 230.2721, 0.0000 } },
+            { 48000, { 2.5208, 5.7708, 100.0208, 230.2708, 0.0000 } },
+            { 96000, { 2.5104, 5.7604, 100.0104, 230.2604, 0.0000 } } },
           0.5 },
         // FET's sub-millisecond attack, at its reference Attack (FET_REFERENCE_ATTACK_MS), at every rate: its 90% within
         // a sample or two, far under 1 ms.
@@ -157,12 +153,12 @@ const std::vector<Response>& responses()
           5.0,
           1.0,
           3.0 },
-        { "python3 tools/dyn-lab/dynlab.py step --character opto --over 30",
+        { "cd tools/dyn-lab && python3 -c 'import dynlab as d; d.report_step(d.Settings(character=\"opto\", range=d.inf), over=30)'",
           { .character = Character::Opto, .colour = 0.0 },
           22.5,
-          { { 44100, { 2.0635, 7.4150, 297.1655, 2120.0454, 0.0000 } },
-            { 48000, { 2.0625, 7.4167, 297.1667, 2120.0417, 0.0000 } },
-            { 96000, { 2.0625, 7.4167, 297.1562, 2120.0208, 0.0000 } } },
+          { { 44100, { 1.8821, 7.2336, 297.1655, 2120.0454, 0.0000 } },
+            { 48000, { 1.8750, 7.2292, 297.1667, 2120.0417, 0.0000 } },
+            { 96000, { 1.8750, 7.2292, 297.1562, 2120.0208, 0.0000 } } },
           0.5,
           false,
           30.0,

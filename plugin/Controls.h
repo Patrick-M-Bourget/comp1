@@ -35,7 +35,7 @@ juce::String spokenValue (const juce::RangedAudioParameter& parameter, double pl
 double valueFromText (const juce::RangedAudioParameter& parameter, const juce::String& text);
 
 // Sets knob up to show parameter: its range, its text, and its default for a double-click, as JUCE's
-// SliderParameterAttachment does, for a knob the editor writes the parameter from itself (CompFollowAttachment).
+// SliderParameterAttachment does, for a knob the editor writes the parameter from itself (LiveThresholdAttachment).
 void showRangeOf (juce::Slider& knob, const juce::RangedAudioParameter& parameter);
 
 // Titles knob (a knob, or a fader such as the Compressor panel's Threshold) with parameter's name, and has it read, show
@@ -65,7 +65,7 @@ void setUpKnob (staple::Knob& knob, juce::Label& label, const juce::String& text
 class ControlSection : public Section, private plugkit::ui::EditorTick::Client
 {
 public:
-    // A knob and its label: the label is the knob's name within its section ("Range" in the Gate's).
+    // A knob and its label: the label is the knob's name within its section.
     struct KnobControl
     {
         KnobControl (juce::RangedAudioParameter& parameter, float diameter, const juce::String& labelText);
@@ -98,7 +98,7 @@ public:
     const std::vector<std::unique_ptr<KnobControl>>& knobControls() const { return knobs; }
     // What a knob's words say in the readout look, at the plain value given: its value as its Knob Readout shows it and a
     // screen reader reads it (controls::readoutValue), and whether its name is lit (while the knob is enabled). A section
-    // that says more overrides it (the Gate's Threshold reads "Off" while the Gate is).
+    // that says more overrides it.
     struct KnobWords
     {
         juce::String value;

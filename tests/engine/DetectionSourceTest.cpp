@@ -64,7 +64,7 @@ TEST_CASE ("With External and a stereo Sidechain, each main channel is compresse
     const auto sidechainSamples = steadySidechain ({ 0.0, -6.0 }, sampleRate);
     // Unlinked, so each channel takes its own.
     auto settings = external();
-    settings.stereoLink = 0.0;
+    settings.stereoPlacement = StereoPlacement::DualMono;
     const auto gains = gainsDb (settings, sampleRate, 2, &sidechainSamples);
     CHECK (gains[0] == Catch::Approx (-18.0).margin (0.1));
     CHECK (gains[1] == Catch::Approx (-12.0).margin (0.1));

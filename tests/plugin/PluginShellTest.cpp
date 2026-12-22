@@ -99,14 +99,12 @@ TEST_CASE ("The compressor's controls are host parameters, with dyn-lab's ranges
     juce::ScopedJuceInitialiser_GUI juce;
     comp1::PluginProcessor processor;
     const auto expected = GENERATE (values<Expected> ({
-        { "comp", "Comp", "%", 0.0f, 100.0f, 50.0f, 37.5f, "37.5" },
         { "threshold", "Threshold", "dB", -60.0f, 0.0f, -18.0f, -24.5f, "-24.50" },
         { "ratio", "Ratio", ":1", 1.0f, infinity, 4.0f, 2.5f, "2.50" },
         { "knee", "Knee", "dB", 0.0f, 72.0f, 6.0f, 12.0f, "12.00" },
         { "attack", "Attack", "ms", 0.005f, 250.0f, 10.0f, 0.5f, "0.500" },
         { "release", "Release", "ms", 5.0f, 5000.0f, 100.0f, 1234.5f, "1234.5" },
         { "hold", "Hold", "ms", 0.0f, 500.0f, 0.0f, 20.0f, "20.0" },
-        { "range", "Range", "dB", 0.0f, 60.0f, 60.0f, 6.0f, "6.00" },
     }));
     CAPTURE (expected.id);
     auto& parameter = host::parameter (processor, expected.id);
@@ -271,17 +269,6 @@ TEST_CASE ("Auto Gain is an on/off host parameter, off by default")
     CHECK (autoGain.getNumSteps() == 2);
     CHECK (autoGain.getDefaultValue() == 0.0f);
     CHECK (autoGain.isAutomatable());
-}
-
-TEST_CASE ("Comp Follow is an on/off host parameter, off by default")
-{
-    juce::ScopedJuceInitialiser_GUI juce;
-    comp1::PluginProcessor processor;
-    auto& compFollow = host::parameter (processor, "comp_follow");
-    CHECK (compFollow.getName (100) == "Comp Follow");
-    CHECK (compFollow.getNumSteps() == 2);
-    CHECK (compFollow.getDefaultValue() == 0.0f);
-    CHECK (compFollow.isAutomatable());
 }
 
 TEST_CASE ("The Output section's parameters are plugkit's, eq1's: Output Gain in dB, -inf to +36, 0 dB at its centre, then Output Pan, Pan Mode and Phase Invert")

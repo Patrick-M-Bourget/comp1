@@ -1,6 +1,6 @@
 # comp1
 
-Real-time compressor plugin (VST3/AU/AAX/CLAP), the sibling of eq1, modeled on FabFilter Pro-C 3 with compact and expanded views, built with JUCE 9. The spec is issue #1. Use the vocabulary in `GLOSSARY.md`; respect the decisions in `docs/adr/`, and plugkit's own `docs/adr/` at the `PLUGKIT_TAG` that `plugkit.conf` pins.
+Comp1 is a JUCE 9 real-time compressor (VST3/AU/AAX/CLAP). Use the vocabulary in `GLOSSARY.md`. Start with ADR 0014 for the current design and consult PlugKit at the revision pinned in `plugkit.conf`.
 Follow `CODING_STANDARDS.md`: plugkit's shared standards, then comp1's own rules.
 Checks run through plugkit's `scripts/check.sh` at the `PLUGKIT_TAG` that `plugkit.conf` pins, from comp1's root: comp1 has no copy. CI runs the same stages (`.github/workflows/ci.yml`).
 
@@ -24,11 +24,10 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 
 **Keep this section current:** a PR that changes what it describes (views, parameters, plugkit pieces used, build steps) updates it in the same PR. A weekly check opens a small PR for any drift. README.md's "Layout" has the folder-by-folder detail.
 
-- **Views and layout:** Expanded View (`MainPanel.*`, `Display.*`: Spectrum display with Detection EQ handles, Transfer Curve inset with Knee marks, Timing Response inset; heroes in `HeroComp.*`; the Compressor slide-out in `CompressorPanel.*`; advanced sections in `Section*.*`) and Compact View (`CompactView.*`, the suite's compact row, 960x520, ADR 0011/0012). Footer popovers: Output, Processing Mode, Saturation, Stereo.
-- **Parameters and IDs:** IDs in `plugin/Parameters.h` (`inline const juce::String <name>Id`), declared through plugkit's `ParameterTable` in `plugin/Parameters.cpp`; Engine ranges in `engine/include/comp1/Settings.h`, which `check.sh docs` matches against `tools/dyn-lab/dynlab.py` (`LAB_RANGES` in `plugkit.conf`). Comp Follow is a host parameter (ADR 0004). Never change an ID, range or default unless the issue says so: sessions, presets and automation depend on them.
-- **plugkit pieces used:** TapRing and MeanTap (the level history and Spectrum taps, `engine/src/LevelTaps.h`), PresetLibrary::bundledFactoryPresets, HeroControl, HeroRow, ParameterRing (Release+Hold, Drive+Colour, Gate Threshold+Range, Ratio+Knee via `SlideOutPanel::Knobs::oneWithRing`), SlideOutPanel, ControlSlab, LabelledKnob, SegmentedSwitch, TransferCurveGraph, ThresholdLine, LevelHistory, OutputPopover, ViewSwitch, ParameterTable, dynamics kit, OversampledSection, DryWet. Look a piece up in plugkit's `docs/COMPONENTS.md` (UI, with opt-in flags and snippets) or README.md "Every header" at the pinned commit (`.deps/plugkit-src/`).
+- **Views and layout** — `MainPanel.*` serves Full (Attack, Release, Threshold, Ratio, Colour) and Compact (`CompactView.*`, Ratio, Threshold, Release). `Display.*` owns the graph tabs, Key, audition and Character. Both views use the shared footer for Input, Processing Mode, Stereo, Output, View and Scale. See ADR 0014.
+- **Parameters and IDs** — `plugin/Parameters.h` defines the IDs. `plugin/Parameters.cpp` builds the host layout and reads the engine settings. The docs check compares `LAB_RANGES` in `plugkit.conf` with the ranges in `engine/include/comp1/Settings.h` and `tools/dyn-lab/dynlab.py`. Older experiments in the lab do not define the current parameter set. Test changes against the version 3 factory presets, automation, session recall and the live Gallery.
+- **PlugKit controls** — HeroControl, HeroRow, ParameterRing (Release/Hold and Ratio/Knee), PowerToggle, TransferCurveGraph, ThresholdLine, LevelHistory, OutputPopover, ViewSwitch and ParameterTable. The Gallery embeds the production editor and uses its processor. Keep the linked studies and guides in step with the plugin.
 - **plugkit pin:** `PLUGKIT_TAG=` in `plugkit.conf`, a tag or a full 40-char sha on plugkit's `main`, never a branch. A bump is this repo's own PR; check plugkit's commits between the old and new pin for renamed APIs or saved-state changes.
-- **Tracking issue:** none open (comp1#302 done). Search open issues for "tracking"; the rest are `needs-triage` or release items. Pat wants more compressor UI design later. Workflow (take the first unticked item, comment when starting, tick after merge): plugkit's `docs/HANDOFF.md`.
 
 ## Building on Linux (the container)
 
@@ -53,4 +52,4 @@ env -u DISPLAY COMP1_SCREENS=/tmp/comp1-shots ./build/tests/comp1_plugin_tests "
 - Values on screen come from plugkit's `ValueText`; host parameter text must read back as itself (`ParameterTable`'s `textRoundTripFailures`).
 - `check.sh docs` fails on code citing a closed ticket or one the PR closes, and on a non-ASCII `TEST_CASE` title.
 - GitHub rejects review requests to Pat (PRs are authored under Pat's account); set Pat as assignee instead.
-- UI rules (Pat): eq1 is the reference look; pair a centre value with a ring value where it fits; toggles like Sync or Auto are icons above their knob; main panel shows the most impactful controls, rarely changed ones go in the footer or Advanced; extend plugkit components with opt-in setters rather than change what works.
+- Use existing PlugKit controls, graph conventions and the shared header and footer. Keep Full and Compact on one row each. Obtain approval before adding a UI component or variant.

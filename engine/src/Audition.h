@@ -8,8 +8,7 @@
 // places a part on its own (placedSample): the Mid on both channels, the Side on the left and, inverted, the right. A
 // change of Placement fades from the old part to the new over the glide time; one asked for during the fade starts
 // once it is over. In High Quality it is delayed as the Wet path is up to here (comp1/Latency.h's
-// wetPathLatencySamples) less the Oversampling section ahead of the detection stage, which has delayed the detection
-// signal already, so it keeps the reported latency and fades against the Wet path in time.
+// wetPathLatencySamples).
 
 #include "Crossfade.h"
 #include "DelayLine.h"
@@ -48,7 +47,7 @@ public:
         pointers.assign (channels, nullptr);
         for (std::size_t ch = 0; ch < channels; ++ch)
             pointers[ch] = storage[ch].data();
-        delay.prepare (numChannels, wetPathLatencySamples (ProcessingMode::HighQuality, sampleRate) - oversamplingSectionSamples);
+        delay.prepare (numChannels, wetPathLatencySamples (ProcessingMode::HighQuality, sampleRate));
     }
 
     // With snap, it is held or let go at once instead of fading.
@@ -68,8 +67,7 @@ public:
         }
     }
 
-    // detection is the piece of the detection signal of the samples now coming in (in High Quality, as the Oversampling
-    // section ahead of the detection stage has delayed them), audio the Wet path's piece, which High Quality has
+    // The wet path in High Quality has already been
     // delayed by wetPathLatencySamples. The detection signal, mapped to the output's channels, feeds
     // the delay in both Processing Modes, so a switch to High Quality starts from the latest of it.
     void process (const DetectionSignal& detection, AudioBlock audio, bool highQuality)

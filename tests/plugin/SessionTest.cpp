@@ -24,41 +24,6 @@ using Host = host::SessionHost;
 using host::presetSettingIds;
 } // namespace
 
-TEST_CASE ("A version 1 session restores on side A, with B a copy and no Loaded Preset, and reports its latency")
-{
-    // As main saved it before A/B Compare: the parameters' state and version 1, nothing else.
-    Host source;
-    host::set (*source.processor, "ratio", infinity);
-    host::set (*source.processor, "threshold", -27.0f);
-    host::set (*source.processor, "processing_mode", highQuality);
-    auto xml = host::savedXml (*source.processor);
-    REQUIRE (xml != nullptr);
-    xml->deleteAllChildElementsWithTagName (plugkit::ui::ABCompare::stateType.toString());
-    for (const auto* property : { "editorWidth", "editorHeight", "uiScalePercent" })
-        xml->removeAttribute (property);
-    xml->setAttribute ("version", 1);
-
-    Host host;
-    host.processor->prepareToPlay (96000.0, 512);
-    host::restore (*host.processor, *xml);
-    CHECK (host.session.compareSide() == CompareSide::A);
-    CHECK (host.session.loadedPresetName().isEmpty());
-    for (const auto& id : presetSettingIds (*host.processor))
-    {
-        CAPTURE (id);
-        CHECK (host.value (id) == source.value (id));
-    }
-    CHECK (host.processor->getLatencySamples() == comp1::latencySamples (comp1::ProcessingMode::HighQuality, 96000.0));
-
-    host.session.selectCompareSide (CompareSide::B);
-    CHECK (host.session.loadedPresetName().isEmpty());
-    for (const auto& id : presetSettingIds (*host.processor))
-    {
-        CAPTURE (id);
-        CHECK (host.value (id) == source.value (id));
-    }
-}
-
 TEST_CASE ("A Preset holds every host parameter as plain values, Processing Mode included, and nothing of the window")
 {
     Host host;
@@ -69,7 +34,7 @@ TEST_CASE ("A Preset holds every host parameter as plain values, Processing Mode
     const auto preset = host.session.presetState();
     CHECK (preset.hasType ("comp1"));
     CHECK (static_cast<int> (preset.getProperty ("version")) == comp1::PluginProcessor::stateVersion);
-    CHECK (comp1::PluginProcessor::stateVersion == 2);
+    CHECK (comp1::PluginProcessor::stateVersion == 3);
     for (const auto* property : { "editorWidth", "editorHeight", "uiScalePercent" })
         CHECK_FALSE (preset.hasProperty (property));
     CHECK_FALSE (preset.getChildWithName (plugkit::ui::ABCompare::stateType).isValid());
@@ -85,14 +50,12 @@ TEST_CASE ("A Preset holds every host parameter as plain values, Processing Mode
 
 namespace
 {
-// The later stages' settings, each away from its default as plain values: the Gate's, the Limiter's, Colour,
-// Oversampling (8x), Dry and Wet.
+// Each value differs from its default, including the bypassed Colour amount.
 const std::vector<std::pair<juce::String, float>>& laterStageEdits()
 {
     static const std::vector<std::pair<juce::String, float>> edits {
-        { "gate", 1.0f },        { "gate_threshold", -25.0f }, { "gate_range", 30.0f }, { "gate_attack", 5.0f },
-        { "gate_release", 250.0f }, { "gate_hold", 50.0f },     { "limiter", 1.0f },     { "ceiling", -3.0f },
-        { "colour", 40.0f },     { "oversampling", 3.0f },     { "dry", -6.0f },        { "wet", -3.0f },
+        { "character", 2.0f }, { "colour_enabled", 0.0f }, { "colour", 40.0f },
+        { "oversampling", 3.0f }, { "mix", 65.0f },
     };
     return edits;
 }
@@ -110,7 +73,7 @@ void editLaterStages (const Host& host)
 }
 } // namespace
 
-TEST_CASE ("A Preset loads back the Gate, the Limiter, Colour, Oversampling, Dry and Wet")
+TEST_CASE ("A Preset loads back the Character, Colour bypass, Oversampling and Mix")
 {
     Host maker;
     editLaterStages (maker);
@@ -129,7 +92,7 @@ TEST_CASE ("A Preset loads back the Gate, the Limiter, Colour, Oversampling, Dry
     CHECK_FALSE (host.session.isLoadedPresetModified());
 }
 
-TEST_CASE ("Each A/B side keeps its own Gate, Limiter, Colour, Oversampling, Dry and Wet, through save and reload")
+TEST_CASE ("Each A/B side keeps its own Character, Colour bypass, Oversampling and Mix, through save and reload")
 {
     Host saved;
     const Host defaults;

@@ -3,7 +3,6 @@
 
 #include "Playing.h"
 #include "TransferCurveInset.h"
-#include "comp1/Style.h"
 #include "plugkit/ui/UiScaleMenu.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -370,79 +369,6 @@ TEST_CASE ("A Transfer Curve inset handle lights while hovered, shows its direct
     }
 }
 
-TEST_CASE ("Grabbing a Transfer Curve inset handle while Comp Follow is on turns it off at the followed values, then the edit, Auto Gain left as it is, as one undo step, and undo follows again")
-{
-    InsetHost host;
-    // Opto at Comp 80%, the stored Threshold and Ratio moved well off the Comp Curve by Host Automation, and Auto Gain
-    // off.
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Opto));
-    host.edit (parameters::compId, 80.0f);
-    host.set (parameters::thresholdId, -6.0f);
-    host.set (parameters::ratioId, 1.5f);
-    host.set (parameters::autoGainId, 0.0f);
-    host.settle();
-    const auto before = allValues (host);
-    auto& thresholdParameter = host.parameter (parameters::thresholdId);
-    auto& ratioParameter = host.parameter (parameters::ratioId);
-    const float followedThreshold = thresholdParameter.convertTo0to1 (static_cast<float> (host.processor.followedThresholdDb()));
-    const float followedRatio = ratioParameter.convertTo0to1 (static_cast<float> (host.processor.followedRatio()));
-    auto& history = host.processor.session().editHistory();
-    const int steps = history.undoSteps();
-    const double dbPerPixel = 60.0 / host.inset().graph().getWidth();
-
-    const auto how = GENERATE (as<juce::String> {}, "press", "Threshold drag", "Ratio drag", "key");
-    CAPTURE (how);
-    host::GestureRecorder recorder;
-    host.processor.addListener (&recorder);
-    if (how == "press")
-        dragHandle (host.inset(), InsetHandle::threshold, {});
-    else if (how == "Threshold drag")
-        dragHandle (host.inset(), InsetHandle::threshold, { 20.0f, 20.0f });
-    else if (how == "Ratio drag")
-        dragHandle (host.inset(), InsetHandle::ratio, { 20.0f, 20.0f });
-    else
-    {
-        host.inset().grabKeyboardFocus();
-        CHECK (host.press (juce::KeyPress (juce::KeyPress::rightKey)));
-    }
-    host.processor.removeListener (&recorder);
-
-    CHECK (host.value (parameters::compFollowId) == 0.0f);
-    CHECK (host.value (parameters::autoGainId) == 0.0f);
-    // The edit carried on from the followed values.
-    if (how == "press")
-    {
-        CHECK_THAT (thresholdParameter.getValue(), WithinAbs (followedThreshold, 1.0e-6));
-        CHECK_THAT (ratioParameter.getValue(), WithinAbs (followedRatio, 1.0e-6));
-    }
-    else if (how == "Threshold drag")
-    {
-        CHECK_THAT (host.value (parameters::thresholdId), WithinAbs (host.processor.followedThresholdDb() + 20.0 * dbPerPixel, 1.0e-3));
-        CHECK_THAT (ratioParameter.getValue(), WithinAbs (followedRatio, 1.0e-6));
-    }
-    else if (how == "Ratio drag")
-    {
-        CHECK_THAT (thresholdParameter.getValue(), WithinAbs (followedThreshold, 1.0e-6));
-        CHECK_THAT (ratioParameter.getValue(), WithinAbs (followedRatio + 0.1f, 1.0e-5));
-    }
-    else
-    {
-        CHECK_THAT (thresholdParameter.getValue(), WithinAbs (followedThreshold + 0.01f, 1.0e-5));
-        CHECK_THAT (ratioParameter.getValue(), WithinAbs (followedRatio, 1.0e-6));
-    }
-    CHECK (history.undoSteps() == steps + 1);
-    REQUIRE_FALSE (recorder.changes.empty());
-    for (const auto& [index, inGesture] : recorder.changes)
-    {
-        CAPTURE (index);
-        CHECK (inGesture);
-    }
-
-    history.undo();
-    CHECK (allValues (host) == before);
-    CHECK (host.value (parameters::compFollowId) == 1.0f);
-}
-
 TEST_CASE ("Arrows on the focused Transfer Curve inset step Threshold and Ratio by 1% of their travel, 0.2% with Shift, a held key one undo step")
 {
     InsetHost host;
@@ -522,13 +448,16 @@ TEST_CASE ("The Transfer Curve inset is a slider titled Transfer Curve inset, re
     CAPTURE (titles.joinIntoString (", "));
     const int tabs = titles.indexOf ("Detector");
     REQUIRE (tabs >= 0);
-    CHECK (titles[tabs + 1] == "Detection Audition");
-    CHECK (titles[tabs + 2] == "Transfer Curve inset");
-    CHECK (titles[tabs + 3] == "Timing Response inset");
-    CHECK (titles[tabs + 4] == "Output Meter");
+    CHECK (titles[tabs + 1] == "Detection Source");
+    CHECK (titles[tabs + 2] == "Detection Audition");
+    CHECK (titles[tabs + 3] == "Stereo Placement");
+    CHECK (titles[tabs + 4] == "Character");
+    CHECK (titles[tabs + 5] == "Transfer Curve inset");
+    CHECK (titles[tabs + 6] == "Timing Response inset");
+    CHECK (titles[tabs + 7] == "Output Meter");
 }
 
-TEST_CASE ("The Transfer Curve inset and its handles follow Comp, a Style, A/B and a restored session on the tick, and with no audio and no edits ask for no repaint")
+TEST_CASE ("The Transfer Curve inset and its handles follow Threshold, Character, A/B and a restored session on the tick, and with no audio and no edits ask for no repaint")
 {
     InsetHost host;
     auto& graph = host.inset().graph();
@@ -542,10 +471,10 @@ TEST_CASE ("The Transfer Curve inset and its handles follow Comp, a Style, A/B a
         checkHandlesOnCurve (host.inset());
         return settled;
     };
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Opto));
+    host.edit (parameters::characterId, 3.0f);
     CHECK (drawsWhatPlays());
     const double optoThreshold = graph.curve().thresholdDb;
-    host.set (parameters::compId, 90.0f);
+    host.set (parameters::thresholdId, -32.0f);
     CHECK (drawsWhatPlays());
     CHECK (graph.curve().thresholdDb < optoThreshold);
     const auto onA = graph.curve();
@@ -553,7 +482,7 @@ TEST_CASE ("The Transfer Curve inset and its handles follow Comp, a Style, A/B a
     auto& session = host.processor.session();
     session.copyToOther();
     session.selectCompareSide (plugkit::ui::CompareSide::B);
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Vocal));
+    host.edit (parameters::kneeId, 12.0f);
     CHECK (drawsWhatPlays());
     CHECK_FALSE ((juce::exactlyEqual (graph.curve().kneeDb, onA.kneeDb) && juce::exactlyEqual (graph.curve().thresholdDb, onA.thresholdDb)));
     session.selectCompareSide (plugkit::ui::CompareSide::A);
@@ -562,7 +491,7 @@ TEST_CASE ("The Transfer Curve inset and its handles follow Comp, a Style, A/B a
 
     // A restored session, as a Preset load restores its settings.
     const auto saved = host::saved (host.processor);
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Clean));
+    host.edit (parameters::thresholdId, -10.0f);
     CHECK (drawsWhatPlays());
     host::restore (host.processor, saved);
     CHECK (drawsWhatPlays());
@@ -940,20 +869,19 @@ TEST_CASE ("While Alt is held over the Transfer Curve inset's Threshold handle, 
     handle.mouseExit (harness::mouseEvent (handle, centreOf (inset, InsetHandle::threshold) + juce::Point<float> { 30.0f, 0.0f }));
 }
 
-TEST_CASE ("Alt-dragging the Transfer Curve inset's Threshold handle while Comp Follow is on sets Knee and leaves Comp Follow on, and the curve played and drawn takes the new Knee")
+TEST_CASE ("Alt-dragging the Threshold handle edits Knee and leaves Auto Threshold on")
 {
     InsetHost host;
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Opto));
-    host.edit (parameters::compId, 80.0f);
+    host.processor.setAutoThreshold (true);
     host.settle();
-    REQUIRE (host.value (parameters::compFollowId) == 1.0f);
+    REQUIRE (host.value (parameters::autoThresholdId) == 1.0f);
     const auto followed = host.processor.playedCurve();
     const float knee = kneeTravel (host);
     auto& history = host.processor.session().editHistory();
     const int steps = history.undoSteps();
 
     dragHandle (host.inset(), InsetHandle::threshold, { 0.0f, -40.0f }, alt);
-    CHECK (host.value (parameters::compFollowId) == 1.0f);
+    CHECK (host.value (parameters::autoThresholdId) == 1.0f);
     CHECK_THAT (kneeTravel (host), WithinAbs (knee + 0.2f, 1.0e-5));
     const auto played = host.processor.playedCurve();
     CHECK (juce::exactlyEqual (played.thresholdDb, followed.thresholdDb));
@@ -996,7 +924,6 @@ TEST_CASE ("A modifier key pressed over a Transfer Curve inset handle still reac
 TEST_CASE ("A soft knee shows two Knee marks on the Transfer Curve inset's curve, at Threshold less and plus half the Knee; a hard knee shows none")
 {
     InsetHost host;
-    host.edit (parameters::compFollowId, 0.0f);
     host.edit (parameters::thresholdId, -30.0f);
     host.edit (parameters::ratioId, 4.0f);
     host.edit (parameters::kneeId, 0.0f);
@@ -1025,7 +952,6 @@ TEST_CASE ("A soft knee shows two Knee marks on the Transfer Curve inset's curve
 TEST_CASE ("Dragging a Knee mark across sets Knee about Threshold, which stays: away from it widens, each end at the input axis's scale, toward it narrows to a hard knee; each drag one undo step inside gestures")
 {
     InsetHost host;
-    host.edit (parameters::compFollowId, 0.0f);
     host.edit (parameters::thresholdId, -30.0f);
     host.edit (parameters::ratioId, 4.0f);
     host.edit (parameters::kneeId, 12.0f);

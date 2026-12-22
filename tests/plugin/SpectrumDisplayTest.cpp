@@ -26,8 +26,6 @@ struct SpectrumHost : host::Playing
 {
     SpectrumHost()
     {
-        REQUIRE (processor.chooseStyle (comp1::Style::Clean));
-        edit (parameters::compFollowId, 0.0f);
         edit (parameters::thresholdId, -30.0f);
         edit (parameters::ratioId, 4.0f);
         edit (parameters::kneeId, 0.0f);

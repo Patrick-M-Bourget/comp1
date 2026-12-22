@@ -24,20 +24,13 @@ enum class Tap
 
 // The levels of one completed run of the Engine's 16-sample grid, each in dB, the floor (plugkit::levelFloorDb) for
 // silence. The level history holds one per run. Each level is the run's as its stage meets it: in High Quality, the
-// Input Level is of the input as it arrives, and the others are of audio the stages before them have delayed. There
-// are three Gain Reductions, each 0 or more, and exactly 0 with none: the compressor's, as the gain it applies, without
-// Auto Gain or Output Gain; the Gate's, as the one gain it puts on every channel, its on/off share included; and the
-// Limiter's, as the one gain it puts on every channel after its on/off crossfade, on the Processing Mode path playing,
-// without Zero Latency's safety clip. The Detection Level is what the detector compares with Threshold, in dB where a
-// full-scale sine reads 0.
+// Input Level is current, while output reflects the reported processing latency.
 struct LevelRecord
 {
     double inputDb = plugkit::levelFloorDb;          // the Input Level's sample peak, the louder channel's
     double outputDb = plugkit::levelFloorDb;         // the Output Level's sample peak, the louder channel's
     double gainReductionDb = 0.0;                    // the compressor's most Gain Reduction, the larger channel's
     double detectionLevelDb = plugkit::levelFloorDb; // the loudest Detection Level, the louder channel's
-    double gateGainReductionDb = 0.0;                // the Gate's most Gain Reduction
-    double limiterGainReductionDb = 0.0;             // the Limiter's most Gain Reduction
 };
 
 // The DSP Engine: plain C++, with no JUCE. prepare() may allocate; setSettings() and process() never allocate,
@@ -72,21 +65,8 @@ public:
     // Processes main in place. sidechain may be null when nothing is connected. Blocks may be of any size, changing
     // from call to call. The output doesn't depend on how the host cuts the audio into blocks, sample for sample: the
     // Engine moves on a grid of 16-sample runs that starts at prepare() and carries across calls. While Detection
-    // Audition isn't held, with no Gain Reduction (Ratio 1:1, Range 0 dB, or a level below the Knee), Auto Gain off,
-    // Saturation off (or the level below its knee: full scale at Drive 0 dB, between samples too when Oversampling
-    // rebuilds them) and 0 dB Output Gain, the output is the input times the Dry and Wet levels summed: bit for bit the
-    // input at Wet 0 dB and Dry Off, or at Dry 0 dB and Wet Off, and twice it at both 0 dB. A non-finite input sample
-    // plays as silence, on both paths.
-    //
-    // The Gate comes first, on the main input before the Dry/Wet split, so it lowers the Dry and the Wet path alike: it
-    // listens to the Detection Source after the Detection EQ, never to its own output, and puts one gain on every
-    // channel. With External and no Sidechain connected it is open. Off, or open, it changes nothing, bit for bit.
-    //
-    // The Dry path is the gated input, split off before the Wet path touches it, delayed to meet the Wet path at the
-    // Dry/Wet sum, and summed at its level with the Wet path, after Auto Gain, which is the Wet path's alone, and
-    // before Output Gain.
-    //
-    // The Sidechain is heard only by the detector and the Gate, with Detection Source External: each main channel
+    // Audition isn't held, the dry input and processed path are blended by Mix, after time alignment.
+    // With External selected each main channel
     // detects from the Sidechain channel of its own index, a mono Sidechain is detected from by every main channel,
     // and a mono main detects from the louder of a stereo Sidechain's two channels at each sample. A Sidechain contributes its first
     // two channels. A null one, one with no channels, or one with fewer samples than main counts as none connected,
@@ -130,12 +110,8 @@ public:
     // The input tap carries the main input as process() receives it, before any stage: non-finite samples silenced, as
     // they play, and not delayed in either Processing Mode.
     //
-    // The output tap carries the Wet path directly after the compressor: after the Gate (at either Gate Position),
-    // Saturation Before and the compressor, before Colour, Saturation After, Auto Gain, the Dry/Wet sum, Detection
-    // Audition, Output Gain and the Limiter. In High Quality it is delayed by the Before section and the Lookahead budget (comp1/Latency.h), as the
-    // compressor's output is. With no Gain Reduction, the Gate open and Saturation Before not heard, it is the input
-    // tap delayed so, bit for bit in Zero Latency. A Processing Mode switch's fade adds none to either tap, as only one
-    // path plays at a time.
+    // The output tap follows compression, before Colour, Auto Gain and Mix. In High Quality
+    // its delay is the lookahead budget.
     int read (Tap tap, float* destination, int maxSamples);
     void skip (Tap tap);
     int capacity (Tap tap) const;

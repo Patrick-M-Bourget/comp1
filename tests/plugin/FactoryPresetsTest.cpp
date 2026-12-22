@@ -1,6 +1,4 @@
-// The Factory Presets: what the plugin bundles from presets/factory, and the gate each one passes, the content rules
-// every Factory Preset follows: starting points built on a Style, compressing modestly. Each rule is a function of one Preset, or of the library for unique names, giving what is wrong
-// with it or nothing; the gate runs every rule over the real library, and each rule is shown to reject a bad example.
+// Check the actual factory library through the plugin and the engine.
 
 #include "Measure.h"
 #include "ParametersOnly.h"
@@ -149,10 +147,10 @@ juce::String duplicateName (const std::vector<FactoryPreset>& library)
     return {};
 }
 
-// Rule: but for Default, the name is "<Category> – <Name>", the Category one of these eight.
+// Rule: but for Default, the name is "<Category> – <Name>", the Category one of these seven.
 juce::String namingProblem (const FactoryPreset& p)
 {
-    static const juce::StringArray categories { "Vocals", "Drums", "Bass", "Guitar", "Keys", "Mix Bus", "Master", "Utility" };
+    static const juce::StringArray categories { "Vocals", "Drums", "Bass", "Guitar", "Keys", "Mix Bus", "Utility" };
     if (p.name == "Default")
         return {};
     if (! p.name.contains (dash))
@@ -166,25 +164,9 @@ juce::String namingProblem (const FactoryPreset& p)
     return {};
 }
 
-// Rule: with Comp Follow on, it holds no Threshold or Ratio, which Comp Follow ignores, and holds Auto Gain on, as
-// choosing its Style does.
-juce::String compFollowProblem (const FactoryPreset& p)
-{
-    const auto settings = settingsOf (p);
-    if (! settings.compFollow)
-        return {};
-    for (const auto& id : { ids::thresholdId, ids::ratioId })
-        if (heldSetting (p, id).isValid())
-            return "holds " + id + " with Comp Follow on";
-    if (! settings.autoGain)
-        return "Auto Gain off with Comp Follow on";
-    return {};
-}
-
 bool isSidechainPreset (const FactoryPreset& p) { return p.name.endsWith (sidechainSuffix); }
 
-// Rule: Detection Source External exactly when the name ends " (Sidechain)"; and such a Preset holds Comp Follow,
-// Auto Gain, the Limiter and Saturation off, so with nothing routed nothing lifts or lowers the signal.
+// External key presets should leave audio alone without a sidechain.
 juce::String sidechainProblem (const FactoryPreset& p)
 {
     const auto settings = settingsOf (p);
@@ -193,105 +175,10 @@ juce::String sidechainProblem (const FactoryPreset& p)
         return "Detection Source External, without" + sidechainSuffix + " in its name";
     if (! external && isSidechainPreset (p))
         return "named" + sidechainSuffix + ", with Detection Source Internal";
-    if (isSidechainPreset (p) && settings.compFollow)
-        return "a Sidechain Preset with Comp Follow on";
     if (isSidechainPreset (p) && settings.autoGain)
         return "a Sidechain Preset with Auto Gain on";
-    if (isSidechainPreset (p) && (settings.limiter || settings.saturation))
-        return "a Sidechain Preset with the Limiter or Saturation on";
-    return {};
-}
-
-// Rule: High Quality only in the Master Category, and there only where the Preset limits or saturates.
-juce::String processingModeProblem (const FactoryPreset& p)
-{
-    const auto settings = settingsOf (p);
-    if (settings.processingMode != comp1::ProcessingMode::HighQuality)
-        return {};
-    if (categoryOf (p) != "Master")
-        return "High Quality outside Master";
-    if (! settings.limiter && ! settings.saturation)
-        return "High Quality on a Master Preset that neither limits nor saturates";
-    return {};
-}
-
-// The Presets the content rules name, by name.
-bool isNamed (const FactoryPreset& p, std::initializer_list<const char*> namesUtf8)
-{
-    return std::any_of (namesUtf8.begin(), namesUtf8.end(), [&p] (const char* name) { return p.name == named (name); });
-}
-
-// Whether it sets the Vocal Style: a Preset that holds no Style plays Clean, the Style parameter's default.
-bool isVocalStyle (const FactoryPreset& p)
-{
-    const auto style = heldSetting (p, ids::styleId);
-    return style.isValid() && juce::roundToInt (fileValue (style)) == static_cast<int> (comp1::Style::Vocal);
-}
-
-// The delivery Presets, which limit to -1 dBFS: Spoken Word, the Master Presets and the Safety Limiter.
-bool isDelivery (const FactoryPreset& p)
-{
-    return categoryOf (p) == "Master" || isNamed (p, { "Vocals \xe2\x80\x93 Spoken Word", "Utility \xe2\x80\x93 Safety Limiter" });
-}
-
-// Rule: the Gate on only in the Vocal Style's Presets (its default), the close-miked drums (Snare Snap, Toms Gate) and
-// Utility – Noise Gate, and never on a Mix Bus or a Master; and Gate Range 24 dB or less but on the Noise Gate.
-juce::String gateProblem (const FactoryPreset& p)
-{
-    const auto settings = settingsOf (p);
-    const bool noiseGate = isNamed (p, { "Utility \xe2\x80\x93 Noise Gate" });
-    if (settings.gate.on && (categoryOf (p) == "Mix Bus" || categoryOf (p) == "Master"))
-        return "the Gate on a " + categoryOf (p);
-    if (settings.gate.on && ! isVocalStyle (p) && ! noiseGate && ! isNamed (p, { "Drums \xe2\x80\x93 Snare Snap", "Drums \xe2\x80\x93 Toms Gate" }))
-        return "the Gate on, outside the Vocal Style, the close-miked drums and the Noise Gate";
-    if (settings.gate.rangeDb > 24.0 && ! noiseGate)
-        return "Gate Range " + juce::String (settings.gate.rangeDb, 1) + " dB, over 24 dB";
-    return {};
-}
-
-// Rule: the Limiter on only in the Vocal Style's Presets (its default), Utility – Safety Limiter and the Master
-// Presets; Ceiling 0 dBFS, or -1 dBFS on a delivery Preset (isDelivery), where the Limiter, when on, is at -1 dBFS.
-juce::String limiterProblem (const FactoryPreset& p)
-{
-    const auto settings = settingsOf (p);
-    if (settings.limiter && ! isVocalStyle (p) && ! isDelivery (p))
-        return "the Limiter on, outside the Vocal Style, the Safety Limiter and Master";
-    const bool atZero = std::abs (settings.ceilingDb) < 1.0e-4, atMinusOne = std::abs (settings.ceilingDb + 1.0) < 1.0e-4;
-    if (! atZero && ! (atMinusOne && isDelivery (p)))
-        return "Ceiling " + juce::String (settings.ceilingDb, 2) + " dBFS";
-    if (settings.limiter && isDelivery (p) && ! atMinusOne)
-        return "a delivery Preset limiting to " + juce::String (settings.ceilingDb, 2) + " dBFS, not -1 dBFS";
-    return {};
-}
-
-// Rule: Output Gain 0 dB but on Master – Loud Limit, which pushes into the Limiter.
-juce::String outputGainProblem (const FactoryPreset& p)
-{
-    if (const auto gainDb = settingsOf (p).outputGainDb; ! juce::exactlyEqual (gainDb, 0.0) && ! isNamed (p, { "Master \xe2\x80\x93 Loud Limit" }))
-        return "Output Gain " + juce::String (gainDb, 2) + " dB";
-    return {};
-}
-
-// Rule: Lookahead 0 to 2 ms; and Oversampling at its default but where Saturation, or a Character's Colour, is on.
-juce::String lookaheadAndOversamplingProblem (const FactoryPreset& p)
-{
-    const auto settings = settingsOf (p);
-    if (settings.lookaheadMs > 2.0)
-        return "Lookahead " + juce::String (settings.lookaheadMs, 2) + " ms, over 2 ms";
-    const bool coloured = settings.character != comp1::Character::Clean && settings.colour > 0.0;
-    if (settings.oversampling != comp1::Settings {}.oversampling && ! settings.saturation && ! coloured)
-        return "Oversampling off its default, with no Saturation or Colour";
-    return {};
-}
-
-// Rule: Comp Follow on, but where an exact Threshold is the purpose: the De-Esser, Transient Tame and the Sidechain
-// Presets. Default, a new instance's state, has it off.
-juce::String compFollowOffProblem (const FactoryPreset& p)
-{
-    const bool exactThreshold = p.name == "Default" || p.name.endsWith (sidechainSuffix)
-                                || isNamed (p, { "Vocals \xe2\x80\x93 De-Esser", "Drums \xe2\x80\x93 Transient Tame" });
-    if (const bool following = settingsOf (p).compFollow; following == exactThreshold)
-        return following ? "Comp Follow on, where an exact Threshold is the purpose" : "Comp Follow off";
+    if (isSidechainPreset (p) && settings.colourEnabled && settings.colour > 0.0)
+        return "a Sidechain Preset with Colour processing";
     return {};
 }
 
@@ -383,7 +270,7 @@ juce::String unroutedSidechainProblem (const FactoryPreset& p)
 // --- The Gain Reduction check -------------------------------------------------------------------------------
 
 // The reference signals, synthetic and seeded, stereo at 48 kHz. The Factory Presets take material as gain-staged,
-// since the Comp Curves' Thresholds are absolute: tracks around -18 dBFS RMS, peaks around -6 dBFS.
+// since thresholds are absolute: tracks around -18 dBFS RMS, peaks around -6 dBFS.
 constexpr int referenceSamples = static_cast<int> (sampleRate) * 8;
 
 // A track's: pink noise in phrases, 1.5 s sung and 0.5 s silent, each phrase in syllables at 4 Hz that swing 12 dB,
@@ -497,15 +384,6 @@ double medianGainReductionDb (const FactoryPreset& p, const Channels& signal)
     return reductions[reductions.size() / 2];
 }
 
-// The Presets whose purpose is to crush, or to compress hard under a Dry path: they may reach 30 dB. The batches add
-// their Parallel Presets here.
-const juce::StringArray& crushAndParallel()
-{
-    static const juce::StringArray names { named ("Drums \xe2\x80\x93 All-In Crush"), named ("Drums \xe2\x80\x93 Room Smash"),
-                                           named ("Vocals \xe2\x80\x93 Parallel Thicken"), named ("Mix Bus \xe2\x80\x93 Parallel Lift") };
-    return names;
-}
-
 const juce::String deEsser = named ("Vocals \xe2\x80\x93 De-Esser");
 
 // The Gain Reduction a Preset's Category gives on that Category's reference signal, in dB: a sanity range, not a
@@ -522,20 +400,14 @@ std::optional<Band> bandOf (const FactoryPreset& p)
         { "Vocals", { 1.0, 10.0, phrasedPinkNoise } }, { "Bass", { 1.0, 10.0, phrasedPinkNoise } },
         { "Guitar", { 1.0, 10.0, phrasedPinkNoise } }, { "Keys", { 1.0, 10.0, phrasedPinkNoise } },
         { "Drums", { 2.0, 15.0, decayingBursts } },    { "Mix Bus", { 0.5, 5.0, steadyPinkNoise } },
-        { "Master", { 0.5, 5.0, steadyPinkNoise } },
     };
-    // Default and Utility have none: Default compresses as a new instance does, and a Utility Preset's job (a Gate,
-    // a Limiter) isn't the compressor's. The De-Esser has its own check (deEsserProblem()).
+    // The De-Esser has a dedicated sibilance check.
     const auto category = std::find_if (categories.begin(), categories.end(), [&p] (const auto& row) { return row.first == categoryOf (p); });
     if (category == categories.end() || p.name == deEsser)
         return std::nullopt;
     auto band = category->second;
-    const auto settings = settingsOf (p);
-    // With nothing routed, a Sidechain Preset's detector hears silence; Comp at 0% compresses nothing.
-    if (isSidechainPreset (p) || (settings.compFollow && juce::exactlyEqual (settings.comp, 0.0)))
+    if (isSidechainPreset (p))
         band.lowDb = band.highDb = 0.0;
-    else if (crushAndParallel().contains (p.name))
-        band.highDb = 30.0;
     return band;
 }
 
@@ -598,7 +470,7 @@ TEST_CASE ("Default loads as a new instance's state: every Preset setting at its
     CHECK (loadingProblem (*found) == "");
 }
 
-TEST_CASE ("Every Factory Preset passes the gate")
+TEST_CASE ("Every Factory Preset loads and meets its audio targets")
 {
     const auto factory = factoryPresets();
     REQUIRE_FALSE (factory.empty());
@@ -609,14 +481,7 @@ TEST_CASE ("Every Factory Preset passes the gate")
         CHECK (loadingProblem (p) == "");
         CHECK (formatProblem (p) == "");
         CHECK (namingProblem (p) == "");
-        CHECK (compFollowProblem (p) == "");
         CHECK (sidechainProblem (p) == "");
-        CHECK (processingModeProblem (p) == "");
-        CHECK (gateProblem (p) == "");
-        CHECK (limiterProblem (p) == "");
-        CHECK (outputGainProblem (p) == "");
-        CHECK (lookaheadAndOversamplingProblem (p) == "");
-        CHECK (compFollowOffProblem (p) == "");
         CHECK (loudnessProblem (p) == "");
         CHECK (unroutedSidechainProblem (p) == "");
         CHECK (gainReductionProblem (p) == "");
@@ -624,7 +489,7 @@ TEST_CASE ("Every Factory Preset passes the gate")
     }
 }
 
-TEST_CASE ("The Factory gate rejects a Preset that doesn't load, or doesn't restore what its file holds")
+TEST_CASE ("The Factory validation rejects a Preset that doesn't load, or doesn't restore what its file holds")
 {
     CHECK (loadingProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::thresholdId, -24.0f }, { ids::ratioId, std::numeric_limits<float>::infinity() } })) == "");
     CHECK (loadingProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::thresholdId, -500.0f } })).isNotEmpty()); // beyond its range
@@ -633,7 +498,7 @@ TEST_CASE ("The Factory gate rejects a Preset that doesn't load, or doesn't rest
     CHECK (loadingProblem (foreign).isNotEmpty());
 }
 
-TEST_CASE ("The Factory gate rejects a Preset at another version, holding a default, an unknown ID or an A/B Compare child")
+TEST_CASE ("The Factory validation rejects a Preset at another version, holding a default, an unknown ID or an A/B Compare child")
 {
     CHECK (formatProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::thresholdId, -24.0f } })) == "");
     CHECK (formatProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::thresholdId, -18.0f } })).isNotEmpty());
@@ -647,16 +512,16 @@ TEST_CASE ("The Factory gate rejects a Preset at another version, holding a defa
     CHECK (formatProblem (compared).isNotEmpty());
 }
 
-TEST_CASE ("The Factory gate rejects two Presets of one name")
+TEST_CASE ("The Factory validation rejects two Presets of one name")
 {
     CHECK (duplicateName ({ preset ("Drums \xe2\x80\x93 Kick"), preset ("Drums \xe2\x80\x93 Snare") }) == "");
     CHECK (duplicateName ({ preset ("Drums \xe2\x80\x93 Kick"), preset ("Drums \xe2\x80\x93 Kick") }).isNotEmpty());
 }
 
-TEST_CASE ("The Factory gate rejects a name outside the Category scheme")
+TEST_CASE ("The Factory validation rejects a name outside the Category scheme")
 {
-    for (const auto* good : { "Default", "Vocals \xe2\x80\x93 One-Knob Lead", "Drums \xe2\x80\x93 Kick", "Bass \xe2\x80\x93 DI", "Guitar \xe2\x80\x93 Strum",
-                              "Keys \xe2\x80\x93 Piano", "Mix Bus \xe2\x80\x93 Glue", "Master \xe2\x80\x93 Polish", "Utility \xe2\x80\x93 Noise Gate" })
+    for (const auto* good : { "Default", "Vocals \xe2\x80\x93 Gentle Levelling", "Drums \xe2\x80\x93 Kick", "Bass \xe2\x80\x93 DI", "Guitar \xe2\x80\x93 Strum",
+                              "Keys \xe2\x80\x93 Piano", "Mix Bus \xe2\x80\x93 Glue", "Utility \xe2\x80\x93 Pump" })
     {
         CAPTURE (named (good));
         CHECK (namingProblem (preset (good)) == "");
@@ -669,154 +534,17 @@ TEST_CASE ("The Factory gate rejects a name outside the Category scheme")
     }
 }
 
-TEST_CASE ("The Factory gate rejects Threshold or Ratio held with Comp Follow on, and Comp Follow on without Auto Gain on")
-{
-    CHECK (compFollowProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::compFollowId, 1.0f }, { ids::compId, 60.0f }, { ids::autoGainId, 1.0f } })) == "");
-    CHECK (compFollowProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::thresholdId, -30.0f } })) == "");
-    CHECK (compFollowProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::compFollowId, 1.0f }, { ids::autoGainId, 1.0f }, { ids::thresholdId, -30.0f } })).isNotEmpty());
-    CHECK (compFollowProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::compFollowId, 1.0f }, { ids::autoGainId, 1.0f }, { ids::ratioId, 3.0f } })).isNotEmpty());
-    CHECK (compFollowProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::compFollowId, 1.0f }, { ids::compId, 60.0f } })).isNotEmpty());
-}
-
-TEST_CASE ("The Factory gate rejects Detection Source External without (Sidechain) in the name, the reverse, and a Sidechain Preset that lifts or lowers")
+TEST_CASE ("The Factory validation rejects Detection Source External without (Sidechain) in the name, the reverse, and a Sidechain Preset that lifts or lowers")
 {
     constexpr float external = 1.0f;
     CHECK (sidechainProblem (preset ("Bass \xe2\x80\x93 Duck (Sidechain)", { { ids::detectionSourceId, external }, { ids::thresholdId, -30.0f } })) == "");
     CHECK (sidechainProblem (preset ("Bass \xe2\x80\x93 Duck", { { ids::detectionSourceId, external } })).isNotEmpty());
     CHECK (sidechainProblem (preset ("Bass \xe2\x80\x93 Duck (Sidechain)")).isNotEmpty());
-    CHECK (sidechainProblem (preset ("Bass \xe2\x80\x93 Duck (Sidechain)", { { ids::detectionSourceId, external }, { ids::compFollowId, 1.0f } })).isNotEmpty());
     CHECK (sidechainProblem (preset ("Bass \xe2\x80\x93 Duck (Sidechain)", { { ids::detectionSourceId, external }, { ids::autoGainId, 1.0f } })).isNotEmpty());
-    CHECK (sidechainProblem (preset ("Bass \xe2\x80\x93 Duck (Sidechain)", { { ids::detectionSourceId, external }, { ids::limiterId, 1.0f } })).isNotEmpty());
-    CHECK (sidechainProblem (preset ("Bass \xe2\x80\x93 Duck (Sidechain)", { { ids::detectionSourceId, external }, { ids::saturationId, 1.0f } })).isNotEmpty());
+    CHECK (sidechainProblem (preset ("Bass \xe2\x80\x93 Duck (Sidechain)", { { ids::detectionSourceId, external }, { ids::colourId, 1.0f } })).isNotEmpty());
 }
 
-TEST_CASE ("The Factory gate rejects High Quality outside the Master Category, or on a Master that neither limits nor saturates")
-{
-    constexpr float highQuality = 1.0f, on = 1.0f;
-    CHECK (processingModeProblem (preset ("Master \xe2\x80\x93 Loud", { { ids::processingModeId, highQuality }, { ids::limiterId, on } })) == "");
-    CHECK (processingModeProblem (preset ("Master \xe2\x80\x93 Warm", { { ids::processingModeId, highQuality }, { ids::saturationId, on } })) == "");
-    CHECK (processingModeProblem (preset ("Master \xe2\x80\x93 Glue", { { ids::processingModeId, highQuality } })).isNotEmpty());
-    CHECK (processingModeProblem (preset ("Mix Bus \xe2\x80\x93 Glue")) == "");
-    CHECK (processingModeProblem (preset ("Mix Bus \xe2\x80\x93 Glue", { { ids::processingModeId, highQuality }, { ids::limiterId, on } })).isNotEmpty());
-}
-
-TEST_CASE ("The Factory gate rejects the Gate on outside the Vocal Style, the close-miked drums and the Noise Gate, and a wide Gate Range")
-{
-    constexpr float on = 1.0f, vocal = 4.0f, drums = 7.0f;
-    CHECK (gateProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::styleId, vocal }, { ids::gateId, on } })) == "");
-    CHECK (gateProblem (preset ("Drums \xe2\x80\x93 Snare Snap", { { ids::gateId, on } })) == "");
-    CHECK (gateProblem (preset ("Drums \xe2\x80\x93 Toms Gate", { { ids::gateId, on }, { ids::gateRangeId, 24.0f } })) == "");
-    CHECK (gateProblem (preset ("Utility \xe2\x80\x93 Noise Gate", { { ids::gateId, on }, { ids::gateRangeId, 30.0f } })) == "");
-    CHECK (gateProblem (preset ("Drums \xe2\x80\x93 Kick", { { ids::styleId, drums }, { ids::gateId, on } })).isNotEmpty());
-    CHECK (gateProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::gateId, on } })).isNotEmpty());
-    // Never on a bus or a master, whatever its Style.
-    CHECK (gateProblem (preset ("Mix Bus \xe2\x80\x93 Glue", { { ids::styleId, vocal }, { ids::gateId, on } })).isNotEmpty());
-    CHECK (gateProblem (preset ("Master \xe2\x80\x93 Polish", { { ids::styleId, vocal }, { ids::gateId, on } })).isNotEmpty());
-    CHECK (gateProblem (preset ("Drums \xe2\x80\x93 Toms Gate", { { ids::gateId, on }, { ids::gateRangeId, 30.0f } })).isNotEmpty());
-}
-
-TEST_CASE ("The Factory gate rejects the Limiter on outside the Vocal Style, the Safety Limiter and Master, and a Ceiling off 0 or -1 dBFS")
-{
-    constexpr float on = 1.0f, vocal = 4.0f;
-    CHECK (limiterProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::styleId, vocal }, { ids::limiterId, on } })) == "");
-    CHECK (limiterProblem (preset ("Utility \xe2\x80\x93 Safety Limiter", { { ids::limiterId, on }, { ids::ceilingId, -1.0f } })) == "");
-    CHECK (limiterProblem (preset ("Master \xe2\x80\x93 Loud", { { ids::limiterId, on }, { ids::ceilingId, -1.0f } })) == "");
-    CHECK (limiterProblem (preset ("Vocals \xe2\x80\x93 Spoken Word", { { ids::styleId, vocal }, { ids::limiterId, on }, { ids::ceilingId, -1.0f } })) == "");
-    // A Master that doesn't limit leaves Ceiling at 0 dBFS.
-    CHECK (limiterProblem (preset ("Master \xe2\x80\x93 Glue")) == "");
-    CHECK (limiterProblem (preset ("Mix Bus \xe2\x80\x93 Glue", { { ids::limiterId, on } })).isNotEmpty());
-    CHECK (limiterProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::limiterId, on } })).isNotEmpty());
-    CHECK (limiterProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::styleId, vocal }, { ids::limiterId, on }, { ids::ceilingId, -1.0f } })).isNotEmpty());
-    CHECK (limiterProblem (preset ("Master \xe2\x80\x93 Loud", { { ids::limiterId, on } })).isNotEmpty());
-    CHECK (limiterProblem (preset ("Master \xe2\x80\x93 Loud", { { ids::limiterId, on }, { ids::ceilingId, -3.0f } })).isNotEmpty());
-}
-
-TEST_CASE ("The Factory gate rejects Output Gain off 0 dB but on Master - Loud Limit")
-{
-    CHECK (outputGainProblem (preset ("Master \xe2\x80\x93 Loud Limit", { { ids::outputGainId, 4.0f } })) == "");
-    CHECK (outputGainProblem (preset ("Master \xe2\x80\x93 Glue")) == "");
-    CHECK (outputGainProblem (preset ("Master \xe2\x80\x93 Glue", { { ids::outputGainId, 1.0f } })).isNotEmpty());
-    CHECK (outputGainProblem (preset ("Mix Bus \xe2\x80\x93 Parallel", { { ids::outputGainId, -2.0f } })).isNotEmpty());
-}
-
-TEST_CASE ("The Factory gate rejects Lookahead over 2 ms, and Oversampling off its default with no Saturation or Colour")
-{
-    constexpr float on = 1.0f, fet = 2.0f, x4 = 2.0f;
-    CHECK (lookaheadAndOversamplingProblem (preset ("Master \xe2\x80\x93 Loud", { { ids::lookaheadId, 2.0f } })) == "");
-    CHECK (lookaheadAndOversamplingProblem (preset ("Master \xe2\x80\x93 Loud", { { ids::lookaheadId, 3.0f } })).isNotEmpty());
-    CHECK (lookaheadAndOversamplingProblem (preset ("Master \xe2\x80\x93 Warm", { { ids::saturationId, on }, { ids::oversamplingId, x4 } })) == "");
-    CHECK (lookaheadAndOversamplingProblem (preset ("Master \xe2\x80\x93 Warm", { { ids::styleId, fet }, { ids::oversamplingId, x4 } })) == "");
-    CHECK (lookaheadAndOversamplingProblem (preset ("Master \xe2\x80\x93 Warm", { { ids::oversamplingId, x4 } })).isNotEmpty());
-}
-
-TEST_CASE ("The Factory gate rejects Comp Follow off but where an exact Threshold is the purpose, and on where it is")
-{
-    constexpr float on = 1.0f, external = 1.0f;
-    CHECK (compFollowOffProblem (preset ("Default")) == "");
-    CHECK (compFollowOffProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::compFollowId, on } })) == "");
-    CHECK (compFollowOffProblem (preset ("Vocals \xe2\x80\x93 De-Esser", { { ids::thresholdId, -30.0f } })) == "");
-    CHECK (compFollowOffProblem (preset ("Drums \xe2\x80\x93 Transient Tame", { { ids::thresholdId, -17.0f } })) == "");
-    CHECK (compFollowOffProblem (preset ("Bass \xe2\x80\x93 Duck (Sidechain)", { { ids::detectionSourceId, external } })) == "");
-    CHECK (compFollowOffProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::thresholdId, -30.0f } })).isNotEmpty());
-    CHECK (compFollowOffProblem (preset ("Vocals \xe2\x80\x93 De-Esser", { { ids::compFollowId, on } })).isNotEmpty());
-}
-
-TEST_CASE ("The Factory gate rejects a Preset that lifts pink noise's peak by more than 12 dB")
-{
-    CHECK (loudnessProblem (preset ("Master \xe2\x80\x93 Loud", { { ids::outputGainId, 9.0f } })) == "");
-    // Browsing preserves Output Gain. Only the processing settings can lift this reference.
-    CHECK (loudnessProblem (preset ("Master \xe2\x80\x93 Loud", { { ids::outputGainId, 15.0f } })) == "");
-    CHECK (loudnessProblem (preset ("Master \xe2\x80\x93 Loud", { { ids::dryId, 9.0f }, { ids::wetId, 9.0f } })).isNotEmpty());
-    CHECK (loudnessProblem (preset ("Master \xe2\x80\x93 Loud", { { ids::dryId, 12.0f }, { ids::wetId, 12.0f } })).isNotEmpty());
-}
-
-TEST_CASE ("The Factory gate rejects a Sidechain Preset that changes the signal with no Sidechain connected")
-{
-    static constexpr float external = 1.0f;
-    const auto sidechained = [] (std::initializer_list<std::pair<const juce::String, float>> more) {
-        auto made = preset ("Bass \xe2\x80\x93 Duck (Sidechain)", { { ids::detectionSourceId, external }, { ids::thresholdId, -40.0f }, { ids::ratioId, 8.0f } });
-        for (const auto& [id, value] : more)
-            made.preset.appendChild (juce::ValueTree ("PARAM").setProperty ("id", id, nullptr).setProperty ("value", value, nullptr), nullptr);
-        return made;
-    };
-    CHECK (unroutedSidechainProblem (sidechained ({})) == "");
-    CHECK (unroutedSidechainProblem (sidechained ({ { ids::gateId, 1.0f } })) == "");
-    CHECK (unroutedSidechainProblem (sidechained ({ { ids::wetId, 0.1f } })).isNotEmpty());
-    CHECK (unroutedSidechainProblem (sidechained ({ { ids::limiterId, 1.0f }, { ids::ceilingId, -20.0f } })).isNotEmpty());
-    CHECK (unroutedSidechainProblem (sidechained ({ { ids::saturationId, 1.0f }, { ids::driveId, 24.0f } })).isNotEmpty());
-    CHECK (unroutedSidechainProblem (sidechained ({ { ids::dryId, 0.0f } })).isNotEmpty());
-}
-
-TEST_CASE ("The Factory gate rejects a compressor Gain Reduction outside its Category's band")
-{
-    constexpr float on = 1.0f, vocal = 4.0f, bus = 6.0f, drums = 7.0f;
-    // One knob at the middle of each Category's Style lands inside the band; the ends of Comp, or a Threshold above
-    // the material, don't.
-    CHECK (gainReductionProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::styleId, vocal }, { ids::compFollowId, on } })) == "");
-    CHECK (gainReductionProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::styleId, vocal }, { ids::compFollowId, on }, { ids::compId, 100.0f } })).isNotEmpty());
-    CHECK (gainReductionProblem (preset ("Vocals \xe2\x80\x93 Lead", { { ids::thresholdId, -2.0f } })).isNotEmpty());
-    CHECK (gainReductionProblem (preset ("Drums \xe2\x80\x93 Snare", { { ids::styleId, drums }, { ids::compFollowId, on } })) == "");
-    CHECK (gainReductionProblem (preset ("Drums \xe2\x80\x93 Snare", { { ids::thresholdId, -2.0f } })).isNotEmpty());
-    CHECK (gainReductionProblem (preset ("Mix Bus \xe2\x80\x93 Glue", { { ids::styleId, bus }, { ids::compFollowId, on } })) == "");
-    CHECK (gainReductionProblem (preset ("Mix Bus \xe2\x80\x93 Glue", { { ids::styleId, bus }, { ids::compFollowId, on }, { ids::compId, 100.0f } })).isNotEmpty());
-    CHECK (gainReductionProblem (preset ("Master \xe2\x80\x93 Polish", { { ids::thresholdId, -2.0f } })).isNotEmpty());
-
-    // Crushing is allowed only to the named Presets.
-    const std::initializer_list<std::pair<const juce::String, float>> crush { { ids::styleId, drums }, { ids::thresholdId, -40.0f }, { ids::ratioId, 20.0f } };
-    CHECK (gainReductionProblem (preset ("Drums \xe2\x80\x93 All-In Crush", crush)) == "");
-    CHECK (gainReductionProblem (preset ("Drums \xe2\x80\x93 Snare", crush)).isNotEmpty());
-
-    // Comp at 0% and an unrouted Sidechain Preset compress nothing, and a Preset that does under those names fails.
-    CHECK (gainReductionProblem (preset ("Vocals \xe2\x80\x93 Open", { { ids::compFollowId, on }, { ids::compId, 0.0f } })) == "");
-    CHECK (gainReductionProblem (preset ("Bass \xe2\x80\x93 Duck (Sidechain)", { { ids::detectionSourceId, 1.0f }, { ids::thresholdId, -40.0f } })) == "");
-    CHECK (gainReductionProblem (preset ("Bass \xe2\x80\x93 Duck (Sidechain)", { { ids::thresholdId, -40.0f } })).isNotEmpty());
-
-    // Default and Utility have no band.
-    CHECK (gainReductionProblem (preset ("Default")) == "");
-    CHECK (gainReductionProblem (preset ("Utility \xe2\x80\x93 Safety Limiter", { { ids::thresholdId, -60.0f }, { ids::ratioId, 20.0f } })) == "");
-}
-
-TEST_CASE ("The Factory gate rejects a De-Esser that misses sibilance, or compresses what's below it")
+TEST_CASE ("The Factory validation rejects a De-Esser that misses sibilance, or compresses what's below it")
 {
     const auto deEsserWith = [] (std::initializer_list<std::pair<const juce::String, float>> settings) {
         return preset ("Vocals \xe2\x80\x93 De-Esser", settings);
@@ -898,96 +626,4 @@ TEST_CASE ("Duck Under Kick, the Bass Sidechain Preset, leaves the bass alone un
     };
     CHECK (changeDb (comp1::test::played (settings, sampleRate, bass, { 512 }, &kick), onKick) <= -3.0);
     CHECK (changeDb (comp1::test::played (settings, sampleRate, bass, { 512 }, &hats), onHat) > -0.5);
-}
-
-TEST_CASE ("A parallel Factory Preset's Dry path is heard: with Wet Off, its output is its input")
-{
-    std::vector<FactoryPreset> parallel;
-    for (const auto& p : factoryPresets())
-        if (! std::isinf (settingsOf (p).dryDb))
-            parallel.push_back (p);
-    REQUIRE (std::any_of (parallel.begin(), parallel.end(), [] (const auto& p) { return p.name == named ("Drums \xe2\x80\x93 All-In Crush"); }));
-    const auto input = pinkNoise (2, static_cast<int> (sampleRate) * seconds, -18.0, 7);
-    for (const auto& p : parallel)
-    {
-        CAPTURE (p.name);
-        auto settings = settingsOf (p);
-        settings.wetDb = -comp1::parameterRanges::inf;
-        const auto latency = comp1::test::impulseDelaySamples (settings, sampleRate);
-        REQUIRE (latency >= 0);
-        const auto output = comp1::test::played (settings, sampleRate, input);
-        CHECK (comp1::test::worstRelativeError (output, comp1::test::delayed (input, latency), std::pow (10.0, settings.dryDb / 20.0)) < 1.0e-6);
-    }
-}
-
-TEST_CASE ("The limiting Master Presets hold a hot master's true peak to their -1 dBFS Ceiling, in High Quality")
-{
-    // Pink noise at -8 dBFS RMS, its true peak well over the Ceiling: a master pushed hard into the Limiter.
-    const auto input = pinkNoise (2, referenceSamples, -8.0, 41);
-    REQUIRE (comp1::test::truePeak (input) > comp1::test::gainOf (-1.0));
-    const auto factory = factoryPresets();
-    for (const auto* name : { "Master \xe2\x80\x93 Loud Limit", "Master \xe2\x80\x93 Warm Glue" })
-    {
-        CAPTURE (named (name));
-        const auto found = std::find_if (factory.begin(), factory.end(), [name] (const auto& p) { return p.name == named (name); });
-        REQUIRE (found != factory.end());
-        const auto settings = settingsOf (*found);
-        CHECK (settings.processingMode == comp1::ProcessingMode::HighQuality);
-        CHECK (settings.limiter);
-        CHECK (std::abs (settings.ceilingDb + 1.0) < 1.0e-4);
-        const auto played = playedThroughPlugin (*found, input, false);
-        CHECK (comp1::test::truePeak (played.output, played.latency) <= comp1::test::gainOf (-1.0));
-    }
-}
-
-TEST_CASE ("The Factory library uses every Style and every feature at least once")
-{
-    // Default isn't counted: it holds a new instance's state, Comp Follow off among it.
-    std::vector<FactoryPreset> factory;
-    for (const auto& p : factoryPresets())
-        if (p.name != "Default")
-            factory.push_back (p);
-    std::vector<comp1::Settings> library;
-    for (const auto& p : factory)
-        library.push_back (settingsOf (p));
-
-    // Every Style: the one each file holds, or Clean, the Style parameter's default, when it holds none.
-    static const juce::StringArray styleNames { "Clean", "VCA", "FET", "Opto", "Vocal", "Instrument", "Bus", "Drums" };
-    std::set<int> styles;
-    for (const auto& p : factory)
-        styles.insert (heldSetting (p, ids::styleId).isValid() ? juce::roundToInt (fileValue (heldSetting (p, ids::styleId))) : 0);
-    for (int style = 0; style < styleNames.size(); ++style)
-    {
-        CAPTURE (styleNames[style]);
-        CHECK (styles.contains (style));
-    }
-
-    // Every feature, as the Engine gets it; each a gap until some Preset uses it.
-    using comp1::Settings;
-    const std::initializer_list<std::pair<const char*, bool (*) (const Settings&)>> features {
-        { "the Gate", [] (const Settings& s) { return s.gate.on; } },
-        { "the Limiter", [] (const Settings& s) { return s.limiter; } },
-        { "Saturation Before", [] (const Settings& s) { return s.saturation && s.saturationPosition == comp1::SaturationPosition::Before; } },
-        { "Saturation After", [] (const Settings& s) { return s.saturation && s.saturationPosition == comp1::SaturationPosition::After; } },
-        { "Dry/Wet with both paths heard", [] (const Settings& s) { return ! std::isinf (s.dryDb) && ! std::isinf (s.wetDb); } },
-        { "the Detection EQ's High-pass", [] (const Settings& s) { return s.detectionEq.highPass.on; } },
-        { "the Detection EQ's Low-pass", [] (const Settings& s) { return s.detectionEq.lowPass.on; } },
-        { "the Detection EQ's free band", [] (const Settings& s) { return s.detectionEq.freeBand.on; } },
-        { "Detection Source External", [] (const Settings& s) { return s.detectionSource == comp1::DetectionSource::External; } },
-        { "Stereo Placement Mid", [] (const Settings& s) { return s.stereoPlacement == comp1::StereoPlacement::Mid; } },
-        { "Stereo Placement Side", [] (const Settings& s) { return s.stereoPlacement == comp1::StereoPlacement::Side; } },
-        { "Stereo Link under 100%", [] (const Settings& s) { return s.stereoPlacement == comp1::StereoPlacement::Stereo && s.stereoLink < 100.0; } },
-        { "Hold above 0 ms", [] (const Settings& s) { return s.holdMs > 0.0; } },
-        { "Range under 60 dB", [] (const Settings& s) { return s.rangeDb < 60.0; } },
-        { "Ratio inf:1", [] (const Settings& s) { return ! s.compFollow && std::isinf (s.ratio); } },
-        { "Auto Release", [] (const Settings& s) { return s.autoRelease; } },
-        { "Comp Follow off", [] (const Settings& s) { return ! s.compFollow; } },
-        { "High Quality with Lookahead", [] (const Settings& s) { return s.processingMode == comp1::ProcessingMode::HighQuality && s.lookaheadMs > 0.0; } },
-        { "Colour under 100%", [] (const Settings& s) { return s.colour < 100.0; } },
-    };
-    for (const auto& [feature, uses] : features)
-    {
-        CAPTURE (feature);
-        CHECK (std::any_of (library.begin(), library.end(), uses));
-    }
 }

@@ -1,13 +1,9 @@
 #include "Parameters.h"
 
-#include "comp1/Style.h"
 #include "plugkit/ui/ParameterTable.h"
-#include "plugkit/ui/ValueText.h"
-#include "plugkit/ui/staple/controls/ParseValue.h"
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <map>
 #include <stdexcept>
 
@@ -21,56 +17,6 @@ namespace table = plugkit::ui::parameterTable;
 using table::fixedText;
 using table::linear;
 using table::logarithmic;
-
-// A level in dB down to Off, Dry's and Wet's: the travel is even in dB from levelTravelFloorDb at its bottom to the
-// range's top, and its bottom is Off (-inf), reached exactly, so a host's 0 is Off. At the floor, a path summed with
-// the other at unity moves the level by under 0.03 dB. The floor makes the span 64 dB, a power of two, so 0 dB, the
-// default Wet, and every quarter dB sit at travel a float holds exactly, and pass through it unrounded. The maths
-// runs in double, as plugkit's logarithmic travel does.
-constexpr double levelTravelFloorDb = -52.0;
-juce::NormalisableRange<float> levelRange (ParameterRange range)
-{
-    const double span = range.high - levelTravelFloorDb;
-    return { static_cast<float> (range.low),
-             static_cast<float> (range.high),
-             [span] (float, float, float normalised) {
-                 return normalised <= 0.0f ? -std::numeric_limits<float>::infinity()
-                                           : static_cast<float> (levelTravelFloorDb + span * double { normalised });
-             },
-             [span] (float, float, float value) {
-                 if (value <= levelTravelFloorDb)
-                     return 0.0f;
-                 return static_cast<float> (std::min (1.0, (double { value } - levelTravelFloorDb) / span));
-             },
-             [] (float, float, float value) { return value <= levelTravelFloorDb ? -std::numeric_limits<float>::infinity() : value; } };
-}
-
-// Ceiling's text with ValueText's minus sign (U+2212), as every value in the suite is written: "−3.00", in dBFS.
-// Typed text reads either minus sign, with or without the unit.
-juce::AudioParameterFloatAttributes ceilingText()
-{
-    return juce::AudioParameterFloatAttributes()
-        .withLabel ("dBFS")
-        .withStringFromValueFunction ([] (float value, int) { return plugkit::ui::valueText::signedDb (value, { .decimals = 2, .unit = false, .plus = false }); })
-        .withValueFromStringFunction ([] (const juce::String& text) {
-            const auto parsed = staple::parseValue (text, "dBFS");
-            return parsed.has_value() ? static_cast<float> (*parsed) : text.getFloatValue();
-        });
-}
-
-// A level's text: Off at -inf, which "Off" and "-inf" read as too; dB elsewhere.
-juce::AudioParameterFloatAttributes levelText()
-{
-    return juce::AudioParameterFloatAttributes()
-        .withLabel ("dB")
-        .withStringFromValueFunction ([] (float value, int) { return std::isinf (value) ? juce::String ("Off") : juce::String (value, 2); })
-        .withValueFromStringFunction ([] (const juce::String& text) {
-            const auto trimmed = text.trim();
-            if (trimmed.equalsIgnoreCase ("off") || trimmed.equalsIgnoreCase ("-inf"))
-                return -std::numeric_limits<float>::infinity();
-            return trimmed.getFloatValue();
-        });
-}
 
 // The choice index of the free band's Shape that designs as shape.
 int freeBandShapeIndex (plugkit::Shape shape)
@@ -94,7 +40,7 @@ juce::RangedAudioParameter& parameterOf (juce::AudioProcessorValueTreeState& par
 juce::String helpOf (const juce::String& id)
 {
     static const std::map<juce::String, juce::String> lines {
-        { styleId, "Loads a starting setup including timing, Gate and Limiter. Undo restores yours." },
+        { characterId, "Choose a compressor response while keeping your settings." },
         { detectionSourceId, "What the detector listens to: the track itself, or a sidechain from your DAW." },
         { detectionHighPassOnId, "Use Low Cut to keep bass from triggering compression." },
         { detectionHighPassFrequencyId, "Raise Low Cut to reduce how strongly bass triggers compression." },
@@ -107,18 +53,8 @@ juce::String helpOf (const juce::String& id)
         { detectionBandFrequencyId, "Where the detector's band sits." },
         { detectionBandGainId, "Boost to make it react more to that range; cut to make it react less." },
         { detectionBandQId, "How narrow the detector's band is; higher is narrower." },
-        { stereoPlacementId, "What it compresses: both sides, only the Mid (the centre), or only the Side." },
-        { stereoLinkId, "How much the two sides share one detector; up holds the stereo image, down lets each side move alone." },
-        { gateId, "Turns the Gate on or off: it turns down the quiet parts between notes." },
-        { gateThresholdId, "Sound below this is turned down; turn up to gate more." },
-        { gateRangeId, "Limit how far the gate turns down quiet sounds." },
-        { gateAttackId, "How fast the Gate opens; longer softens the start of notes." },
-        { gateReleaseId, "How fast the Gate closes; longer lets tails ring." },
-        { gateHoldId, "How long the Gate stays open before it starts closing." },
-        { gatePositionId, "Whether the Gate comes before (Pre) or after (Post) the compressor." },
-        { compId, "In Threshold, drag down for more compression. In Follow, drag up to increase the style amount." },
+        { stereoPlacementId, "Stereo shares gain reduction. Dual Mono compresses each channel independently. Mid or Side compresses just that part of the signal." },
         { autoThresholdId, "Track the detector level continuously. Turn off to keep the current threshold." },
-        { compFollowId, "Follow links Threshold and Ratio. Edit either separately to keep the other setting." },
         { thresholdId, "The level where it starts to squeeze; drag down to compress more of the signal." },
         { ratioId, juce::String::fromUTF8 ("How hard it squeezes above Threshold; higher is firmer, \xe2\x88\x9e:1 limits.") },
         { kneeId, "Increase the knee for a gentler transition around the threshold." },
@@ -126,11 +62,8 @@ juce::String helpOf (const juce::String& id)
         { releaseId, "How fast it lets go; longer is smoother, shorter is punchier." },
         { autoReleaseId, "Auto adapts recovery to the music. Release sets the base time." },
         { holdId, "Keep gain reduction steady for this long before release begins." },
-        { rangeId, "Limit the maximum gain reduction in dB. Zero prevents compression." },
-        { colourId, "Set how much distortion the selected style adds during compression." },
-        { saturationId, "Switch saturation on to adjust Drive. Colour works independently." },
-        { driveId, "How hard it saturates; up adds more distortion." },
-        { saturationPositionId, "Pre adds saturation before compression. Post adds it after compression." },
+        { colourEnabledId, "Bypass Colour without changing its amount." },
+        { colourId, "Add harmonics after compression. Turn up for more colour without changing the detector." },
         { processingModeId, "Zero Latency, or High Quality with Lookahead and Oversampling, which add latency." },
         { lookaheadId, "How early it sees peaks coming, so it catches them cleanly; adds latency." },
         { oversamplingId, "Runs the distortion at a higher rate for less aliasing; higher costs more CPU." },
@@ -152,7 +85,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     // Each default is Settings' own, so the host's defaults and the Engine's are one.
     const Settings defaults;
     const auto& eq = defaults.detectionEq;
-    const auto& gate = defaults.gate;
     namespace ranges = parameterRanges;
     using table::Bool;
     using table::Choice;
@@ -165,11 +97,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     };
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
     table::addTo (layout, {
-        // Style: its choices are Style's, in its frozen order (ADR 0003), which sessions save by index. It sets the
-        // Character the Engine plays (SettingsReader); choosing one through the Plugin Shell writes its defaults too
-        // (PluginProcessor::chooseStyle). Hosts can't automate it: a Style arriving without its defaults would play a
-        // Character at another Style's settings, and writing them would change many parameters during playback (ADR 0002).
-        Choice { styleId, "Style", { "Clean", "VCA", "FET", "Opto", "Vocal", "Instrument", "Bus", "Drums" }, static_cast<int> (Style::Clean), false },
+        Choice { characterId, "Character", { "Clean", "VCA", "FET", "Opto" }, static_cast<int> (defaults.character) },
         // Its choices are DetectionSource's, in its order, which sessions save by index.
         Choice { detectionSourceId, "Detection Source", { "Internal", "External" }, static_cast<int> (defaults.detectionSource) },
         // The Detection EQ: the high-pass, the low-pass and the free band, each with its own on/off. The free band's
@@ -185,23 +113,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         frequency (detectionBandFrequencyId, "Detection Free Band Frequency", eq.freeBand.filter.frequency),
         Float { detectionBandGainId, "Detection Free Band Gain", linear (ranges::detectionGain), eq.freeBand.filter.gain, fixedText (2, "dB") },
         Float { detectionBandQId, "Detection Free Band Q", logarithmic (ranges::detectionQ), eq.freeBand.filter.q, fixedText (3, {}) },
-        // Its choices are StereoPlacement's, in its order, which sessions save by index: comp1 offers Stereo, Mid and Side.
-        Choice { stereoPlacementId, "Stereo Placement", { "Stereo", "Mid", "Side" }, static_cast<int> (defaults.stereoPlacement) },
-        Float { stereoLinkId, "Stereo Link", linear (ranges::stereoLink), defaults.stereoLink, fixedText (1, "%") },
-        // The Gate: its ranges and travel are the compressor's controls of the same names'. Gate Position's choices are
-        // GatePosition's, stored in sessions by index, so their order never changes (ADR 0003).
-        Bool { gateId, "Gate", gate.on },
-        Float { gateThresholdId, "Gate Threshold", linear (ranges::threshold), gate.thresholdDb, fixedText (2, "dB") },
-        Float { gateRangeId, "Gate Range", linear (ranges::range), gate.rangeDb, fixedText (2, "dB") },
-        Float { gateAttackId, "Gate Attack", logarithmic (ranges::attack), gate.attackMs, fixedText (3, "ms") },
-        Float { gateReleaseId, "Gate Release", logarithmic (ranges::release), gate.releaseMs, fixedText (1, "ms") },
-        Float { gateHoldId, "Gate Hold", table::skewed (ranges::hold, 50.0), gate.holdMs, fixedText (1, "ms") },
-        Choice { gatePositionId, "Gate Position", { "Pre", "Post" }, static_cast<int> (defaults.gatePosition) },
-        // Comp and Comp Follow first (ADR 0004): while Comp Follow is on, Comp sets Threshold and Ratio along the Style's
-        // Comp Curve, and the stored Threshold and Ratio below it are ignored. Both are automatable, so a session
-        // that switches Comp Follow mid-song plays back the same way every time.
-        Float { compId, "Comp", linear (ranges::comp), defaults.comp, fixedText (1, "%") },
-        Bool { compFollowId, "Comp Follow", defaults.compFollow },
+        // Its choices are StereoPlacement's, in its order, which sessions save by index: comp1 offers Stereo, Mid, Side and Dual Mono.
+        Choice { stereoPlacementId, "Stereo Placement", { "Stereo", "Mid", "Side", "Dual Mono" }, static_cast<int> (defaults.stereoPlacement) },
         Float { thresholdId, "Threshold", linear (ranges::threshold), defaults.thresholdDb, fixedText (2, "dB") },
         Float { ratioId, "Ratio", table::compressorRatioRange(), defaults.ratio, table::compressorRatioText() },
         Float { kneeId, "Knee", linear (ranges::knee), defaults.kneeDb, fixedText (2, "dB") },
@@ -210,26 +123,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         Bool { autoReleaseId, "Auto Release", defaults.autoRelease },
         // Hold starts at 0 ms, which a log range can't reach; 50 ms sits at its centre.
         Float { holdId, "Hold", table::skewed (ranges::hold, 50.0), defaults.holdMs, fixedText (1, "ms") },
-        Float { rangeId, "Range", linear (ranges::range), defaults.rangeDb, fixedText (2, "dB") },
-        // Colour, the Character's own distortion, which Clean doesn't have; the Character itself is Style's.
+        Bool { colourEnabledId, "Colour Enabled", defaults.colourEnabled },
         Float { colourId, "Colour", linear (ranges::colour), defaults.colour, fixedText (1, "%") },
         Bool { autoGainId, "Auto Gain", defaults.autoGain },
-        // Saturation Position's choices are SaturationPosition's, stored in sessions by index, so their order never
-        // changes (ADR 0003).
-        Bool { saturationId, "Saturation", defaults.saturation },
-        Float { driveId, "Drive", linear (ranges::drive), defaults.driveDb, fixedText (2, "dB") },
-        Choice { saturationPositionId, "Saturation Position", { "Pre", "Post" }, static_cast<int> (defaults.saturationPosition) },
-        // Dry and Wet, the levels the two paths are summed at.
-        Float { dryId, "Dry", levelRange (ranges::dry), defaults.dryDb, levelText() },
-        Float { wetId, "Wet", levelRange (ranges::wet), defaults.wetDb, levelText() },
     });
     // The Output section's, plugkit's (eq1's): Output Gain (-inf to +36 dB, 0 dB at its centre, which passes audio
     // through bit for bit), Output Pan, Pan Mode and Phase Invert, with eq1's IDs; Auto Gain is comp1's own, above.
     plugkit::ui::addOutputParameters (layout, outputParameterIds());
     table::addTo (layout, {
-        // The Limiter, last: on or off, and its Ceiling, linear in dB.
-        Bool { limiterId, "Limiter", defaults.limiter },
-        Float { ceilingId, "Ceiling", linear (ranges::ceiling), defaults.ceilingDb, ceilingText() },
         // Processing Mode's choices are stored in sessions by index, so their order never changes (ADR 0003). Hosts can't
         // automate it: a switch changes the latency the host compensates for, and fades the output out and in.
         Choice { processingModeId, "Processing Mode", { "Zero Latency", "High Quality" }, static_cast<int> (defaults.processingMode), false },
@@ -242,26 +143,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         // stays separate from it.
         Bool { globalBypassId, "Global Bypass", defaults.globalBypass },
     });
-    // Append with a new AU version hint so existing automation indices stay stable.
     layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { autoThresholdId, 2 },
                                                            "Auto Threshold", defaults.autoThreshold));
-    // Append new automation IDs without reordering existing AU parameters.
     plugkit::ui::addInputParameters (layout, 3);
     plugkit::ui::addMixParameter (layout, 3);
     return layout;
 }
 
 SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters)
-    : style (parameters.getRawParameterValue (styleId)),
-      gate (parameters.getRawParameterValue (gateId)),
-      gateThreshold (parameters.getRawParameterValue (gateThresholdId)),
-      gateRange (parameters.getRawParameterValue (gateRangeId)),
-      gateAttack (parameters.getRawParameterValue (gateAttackId)),
-      gateRelease (parameters.getRawParameterValue (gateReleaseId)),
-      gateHold (parameters.getRawParameterValue (gateHoldId)),
-      gatePosition (parameters.getRawParameterValue (gatePositionId)),
-      comp (parameters.getRawParameterValue (compId)),
-      compFollow (parameters.getRawParameterValue (compFollowId)),
+    : character (parameters.getRawParameterValue (characterId)),
+      colourEnabled (parameters.getRawParameterValue (colourEnabledId)),
       autoThreshold (parameters.getRawParameterValue (autoThresholdId)),
       threshold (parameters.getRawParameterValue (thresholdId)),
       ratio (parameters.getRawParameterValue (ratioId)),
@@ -270,17 +161,9 @@ SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters)
       release (parameters.getRawParameterValue (releaseId)),
       autoRelease (parameters.getRawParameterValue (autoReleaseId)),
       hold (parameters.getRawParameterValue (holdId)),
-      range (parameters.getRawParameterValue (rangeId)),
       colour (parameters.getRawParameterValue (colourId)),
       autoGain (parameters.getRawParameterValue (autoGainId)),
-      saturation (parameters.getRawParameterValue (saturationId)),
-      drive (parameters.getRawParameterValue (driveId)),
-      saturationPosition (parameters.getRawParameterValue (saturationPositionId)),
-      dry (parameters.getRawParameterValue (dryId)),
-      wet (parameters.getRawParameterValue (wetId)),
       output (parameters, outputParameterIds()),
-      limiter (parameters.getRawParameterValue (limiterId)),
-      ceiling (parameters.getRawParameterValue (ceilingId)),
       detectionSource (parameters.getRawParameterValue (detectionSourceId)),
       highPassOn (parameters.getRawParameterValue (detectionHighPassOnId)),
       highPassFrequency (parameters.getRawParameterValue (detectionHighPassFrequencyId)),
@@ -294,7 +177,6 @@ SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters)
       bandGain (parameters.getRawParameterValue (detectionBandGainId)),
       bandQ (parameters.getRawParameterValue (detectionBandQId)),
       stereoPlacement (parameters.getRawParameterValue (stereoPlacementId)),
-      stereoLink (parameters.getRawParameterValue (stereoLinkId)),
       processingMode (parameters.getRawParameterValue (processingModeId)),
       lookahead (parameters.getRawParameterValue (lookaheadId)),
       oversampling (parameters.getRawParameterValue (oversamplingId)),
@@ -328,20 +210,8 @@ Settings SettingsReader::read() const
     eq.freeBand.filter.frequency = plain (bandFrequency);
     eq.freeBand.filter.gain = plain (bandGain);
     eq.freeBand.filter.q = plain (bandQ);
-    const auto chosen = choice (style, Style::Drums);
-    return { .gate = { .on = on (gate),
-                       .thresholdDb = plain (gateThreshold),
-                       .rangeDb = plain (gateRange),
-                       .attackMs = plain (gateAttack),
-                       .releaseMs = plain (gateRelease),
-                       .holdMs = plain (gateHold) },
-             .gatePosition = choice (gatePosition, GatePosition::Post),
-             // Style alone decides the Character, and the Comp Curve.
-             .character = characterOf (chosen),
-             .comp = plain (comp),
-             .compFollow = on (compFollow),
+    return { .character = choice (character, Character::Opto),
              .autoThreshold = on (autoThreshold),
-             .compCurve = compCurveOf (chosen),
              .thresholdDb = plain (threshold),
              .ratio = plain (ratio),
              .kneeDb = plain (knee),
@@ -349,24 +219,16 @@ Settings SettingsReader::read() const
              .releaseMs = plain (release),
              .autoRelease = on (autoRelease),
              .holdMs = plain (hold),
-             .rangeDb = plain (range),
              .colour = plain (colour),
+             .colourEnabled = on (colourEnabled),
              .autoGain = on (autoGain),
-             .saturation = on (saturation),
-             .driveDb = plain (drive),
-             .saturationPosition = choice (saturationPosition, SaturationPosition::After),
-             .dryDb = plain (dry),
-             .wetDb = plain (wet),
              .outputGainDb = out.gainDb,
              .outputPan = out.pan,
              .panMode = out.panMode,
              .phaseInvert = out.phaseInvert,
-             .limiter = on (limiter),
-             .ceilingDb = plain (ceiling),
              .detectionSource = choice (detectionSource, DetectionSource::External),
              .detectionEq = eq,
-             .stereoPlacement = choice (stereoPlacement, StereoPlacement::Side),
-             .stereoLink = plain (stereoLink),
+             .stereoPlacement = choice (stereoPlacement, StereoPlacement::DualMono),
              .processingMode = choice (processingMode, ProcessingMode::HighQuality),
              .lookaheadMs = plain (lookahead),
              .oversampling = choice (oversampling, Oversampling::x8),

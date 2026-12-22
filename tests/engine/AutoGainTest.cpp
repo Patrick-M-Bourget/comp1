@@ -46,10 +46,6 @@ const std::vector<Estimate>& estimates()
         { "python3 tools/dyn-lab/dynlab.py autogain --knee 72 --character vca", { .character = Character::VCA, .kneeDb = 72.0, .autoGain = true }, 7.1164 },
         { "python3 tools/dyn-lab/dynlab.py autogain --knee 72 --character fet", { .character = Character::FET, .kneeDb = 72.0, .autoGain = true }, 6.9339 },
         { "python3 tools/dyn-lab/dynlab.py autogain --knee 72 --character opto", { .character = Character::Opto, .kneeDb = 72.0, .autoGain = true }, 6.9356 },
-        { "python3 tools/dyn-lab/dynlab.py autogain --range 6 --character clean", { .character = Character::Clean, .rangeDb = 6.0, .autoGain = true }, 1.9860 },
-        { "python3 tools/dyn-lab/dynlab.py autogain --range 6 --character vca", { .character = Character::VCA, .rangeDb = 6.0, .autoGain = true }, 2.2987 },
-        { "python3 tools/dyn-lab/dynlab.py autogain --range 6 --character fet", { .character = Character::FET, .rangeDb = 6.0, .autoGain = true }, 2.2295 },
-        { "python3 tools/dyn-lab/dynlab.py autogain --range 6 --character opto", { .character = Character::Opto, .rangeDb = 6.0, .autoGain = true }, 2.2301 },
         { "python3 tools/dyn-lab/dynlab.py autogain --threshold -30 --character clean", { .character = Character::Clean, .thresholdDb = -30.0, .autoGain = true }, 7.9161 },
         { "python3 tools/dyn-lab/dynlab.py autogain --threshold -30 --character vca", { .character = Character::VCA, .thresholdDb = -30.0, .autoGain = true }, 9.1233 },
         { "python3 tools/dyn-lab/dynlab.py autogain --threshold -30 --character fet", { .character = Character::FET, .thresholdDb = -30.0, .autoGain = true }, 8.8375 },
@@ -89,7 +85,7 @@ const std::vector<Estimate>& estimates()
 
 // dyn-lab's Auto Gain grid (tools/dyn-lab/USAGE.md, "autogaingrid"): its depths as Threshold, Ratio and Knee, its
 // Attacks and Releases in ms, each with Auto Release off and on at Hold 0 ms; then its Holds in ms at Attack 10 ms and
-// Release 100 ms, Auto Release off and on, at every depth. Colour 0%, Range 60 dB, Zero Latency and the Internal
+// Release 100 ms, Auto Release off and on, at every depth. Colour 0%, Zero Latency and the Internal
 // Detection Source, the defaults but Colour.
 struct Depth
 {
@@ -141,7 +137,7 @@ TEST_CASE ("Auto Gain adds dyn-lab's estimate within 0.01 dB, worked out from th
     CHECK (std::abs (gainDb - estimate.autoGainDb) <= 0.01);
 }
 
-TEST_CASE ("Auto Gain's estimate reads neither Lookahead, the Detection EQ, Stereo Link, Stereo Placement, the Detection Source, Colour nor Saturation")
+TEST_CASE ("Auto Gain's estimate reads neither Lookahead, the Detection EQ, Stereo Placement, the Detection Source, nor Colour")
 {
     const auto character = GENERATE (Character::Clean, Character::VCA, Character::FET, Character::Opto);
     CAPTURE (static_cast<int> (character));
@@ -151,24 +147,20 @@ TEST_CASE ("Auto Gain's estimate reads neither Lookahead, the Detection EQ, Ster
     routed.processingMode = ProcessingMode::HighQuality;
     routed.lookaheadMs = 5.0;
     routed.detectionEq.highPass.on = true;
-    routed.stereoLink = 0.0;
     routed.stereoPlacement = StereoPlacement::Mid;
     routed.detectionSource = DetectionSource::External;
     routed.colour = 0.0;
-    routed.saturation = true;
-    routed.driveDb = 0.0;
     CHECK (std::abs (test::steadyOutputDb (routed, -120.0, 48000.0, 2, 1.0) + 120.0 - gainDb) <= 0.01);
 }
 
-TEST_CASE ("At Comp 0%, Ratio 1:1, Auto Gain adds 0 dB on every Character and at every timing")
+TEST_CASE ("At Ratio 1:1, Auto Gain adds 0 dB on every Character and at every timing")
 {
     const auto character = GENERATE (Character::Clean, Character::VCA, Character::FET, Character::Opto);
     const auto& [attackMs, releaseMs, autoRelease, holdMs] = GENERATE (table<double, double, bool, double> (
         { { 10.0, 100.0, false, 0.0 }, { 0.5, 400.0, true, 0.0 }, { 30.0, 20.0, false, 100.0 } }));
     CAPTURE (static_cast<int> (character), attackMs, releaseMs, autoRelease, holdMs);
     const Settings settings { .character = character,
-                              .comp = 0.0,
-                              .compFollow = true,
+                              .ratio = 1.0,
                               .attackMs = attackMs,
                               .releaseMs = releaseMs,
                               .autoRelease = autoRelease,

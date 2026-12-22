@@ -1,6 +1,6 @@
 #pragma once
 
-#include "CompFollowAttachment.h"
+#include "ThresholdAttachment.h"
 #include "GlobalBypassFade.h"
 #include "InsetEdit.h"
 #include "LevelHistory.h"
@@ -62,14 +62,7 @@ enum class InsetHandle
 // - **Keys:** while focused, left and right step Threshold, up and down Ratio, and Alt with up and down Knee, each 1% of
 //   its parameter's travel (0.2% with Shift), as the knobs' arrows do: right raises Threshold, up raises Ratio and up
 //   widens Knee.
-// - **Comp Follow:** Threshold and Ratio are written through a CompFollowAttachment each, as the knobs are, so a grab
-//   while Comp Follow is on turns it off first (stopFollowingComp) in the same undo step, and the edit carries on from
-//   the followed values. Knee isn't followed: setting it, as its knob does, leaves Comp Follow as it is. A drag, or a
-//   key press with its repeats, is one undo step, inside gestures the host sees.
-//
-// A screen reader finds it as a slider titled "Transfer Curve inset", never a parameter's name, read with the settings
-// the curve draws (TransferCurveGraph::settingsText); it is a Tab stop after the display's tabs. Its graph and handles
-// are hidden from the screen reader and take no focus; the graph takes no mouse input.
+
 class TransferCurveInset final : public juce::Component, private plugkit::ui::EditorTick::Client, private staple::DragHandle::Owner
 {
 public:
@@ -134,8 +127,8 @@ private:
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
     // Opens the edit: a grab of Threshold and Ratio, one undo step until endEdit(). Overlapping gestures are one step,
     // so the edit may open Knee's too, before or after.
-    void beginEdit();
-    // Opens Knee's edit alone, leaving Comp Follow as it is.
+    void beginEdit (bool editThreshold);
+
     void beginKneeEdit();
     void endEdit();
     InsetHandle whichIs (const staple::DragHandle& handle) const;
@@ -173,8 +166,8 @@ private:
     std::array<std::unique_ptr<staple::DragHandle>, 4> handleComponents;
     // What the attachments write from: a slider each, never shown.
     juce::Slider thresholdValue, ratioValue, kneeValue;
-    std::optional<CompFollowAttachment> thresholdAttachment, ratioAttachment;
-    // Knee's, as its knob's: Comp Follow doesn't set it.
+    std::optional<LiveThresholdAttachment> thresholdAttachment, ratioAttachment;
+
     std::unique_ptr<juce::SliderParameterAttachment> kneeAttachment;
     std::optional<juce::Slider::ScopedDragNotification> thresholdEdit, ratioEdit, kneeEdit;
     std::optional<Drag> drag;

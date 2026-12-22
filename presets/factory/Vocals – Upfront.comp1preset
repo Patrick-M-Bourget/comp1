@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<comp1 version="3">
+  <PARAM id="character" value="2.0" />
+  <PARAM id="threshold" value="-19.0" />
+  <PARAM id="attack" value="1.0" />
+  <PARAM id="release" value="70.0" />
+  <PARAM id="colour" value="38.0" />
+</comp1>

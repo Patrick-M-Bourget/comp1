@@ -96,7 +96,7 @@ TEST_CASE ("On FET and Opto, High Quality at Lookahead 0 is Zero Latency's outpu
     // The loop reads the detection signal times the gain of the same sample, which in High Quality is the input as
     // delayed for the detector: at Lookahead 0, the delayed audio itself. Compressed throughout, with Colour, Stereo
     // Link and Hold at work. At 1x, so Colour runs at the base rate there too.
-    const Settings compressing { .character = character, .thresholdDb = -30.0, .attackMs = 0.1, .holdMs = 5.0, .stereoLink = 50.0 };
+    const Settings compressing { .character = character, .thresholdDb = -30.0, .attackMs = 0.1, .holdMs = 5.0, .colour = 80.0, .stereoPlacement = StereoPlacement::DualMono };
     auto highQualitySettings = compressing;
     highQualitySettings.processingMode = highQuality;
     highQualitySettings.oversampling = Oversampling::x1;
@@ -134,7 +134,7 @@ const std::vector<Scene>& detectionScenes()
             s.detectionEq.freeBand.filter.gain = 12.0;
             s.detectionEq.freeBand.filter.frequency = 3000.0;
         });
-        add ("Stereo Link 50%", [] (Settings& s) { s.stereoLink = 50.0; });
+        add ("dual-mono", [] (Settings& s) { s.stereoPlacement = StereoPlacement::DualMono; });
         add ("Stereo Placement Mid", [] (Settings& s) { s.stereoPlacement = StereoPlacement::Mid; });
         add ("Stereo Placement Side", [] (Settings& s) { s.stereoPlacement = StereoPlacement::Side; });
         add ("Auto Release", [] (Settings& s) { s.autoRelease = true; });
@@ -191,15 +191,11 @@ TEST_CASE ("A Processing Mode switch falls to silence and rises again within the
 {
     const double sampleRate = GENERATE (from_range (test::sampleRates()));
     const auto [from, to] = GENERATE (table<ProcessingMode, ProcessingMode> ({ { zeroLatency, highQuality }, { highQuality, zeroLatency } }));
-    // Dry Off, the Wet path alone; and Dry and Wet both at 0 dB, so each path plays the input twice over. And the
-    // Limiter on, the Wet path alone, at its Ceiling's top, which the noise never reaches: it changes nothing on either
-    // path.
-    const auto [dryDb, gain, limiter] = GENERATE (table<double, float, bool> ({ { -std::numeric_limits<double>::infinity(), 1.0f, false },
-                                                                                { 0.0, 2.0f, false },
-                                                                                { -std::numeric_limits<double>::infinity(), 1.0f, true } }));
+    const auto mix = GENERATE (0.0, 0.5, 1.0);
+    constexpr float gain = 1.0f;
     // 1x, and 8x, which plays each rate's cap.
     const auto oversampling = GENERATE (Oversampling::x1, Oversampling::x8);
-    CAPTURE (sampleRate, static_cast<int> (to), dryDb, limiter, factorOf (oversampling));
+    CAPTURE (sampleRate, static_cast<int> (to), mix, factorOf (oversampling));
     const int fade = static_cast<int> (std::lround (modeFadeMs * sampleRate / 1000.0));
     // Into High Quality, the silence lasts while its delays fill with the new path's audio, so the fade-in starts from
     // it: every one of them, its whole latency, as the Oversampling section ahead of the detection stage moves what the
@@ -208,10 +204,10 @@ TEST_CASE ("A Processing Mode switch falls to silence and rises again within the
     // Part-way through a run, once the old path has played long enough to fill its delays.
     const int switchAt = 4003;
     const auto input = test::noise (2, switchAt + 2 * fade + padding + 3000);
-    Settings before { .ratio = 1.0, .limiter = limiter, .processingMode = from, .oversampling = oversampling };
+    Settings before { .ratio = 1.0, .processingMode = from, .oversampling = oversampling };
     auto after = before;
     after.processingMode = to;
-    before.dryDb = after.dryDb = dryDb;
+    before.mix = after.mix = mix;
     const auto reference = play (input, sampleRate, { 4096 }, before, after, switchAt);
 
     const auto scaled = [gain] (test::Channels audio) {
@@ -269,8 +265,7 @@ TEST_CASE ("A non-finite input sample never reaches the output in High Quality, 
             broken[ch][i] = i % 2 == 0 ? std::numeric_limits<float>::quiet_NaN() : std::numeric_limits<float>::infinity();
             silenced[ch][i] = 0.0f;
         }
-    // The Limiter on, at a Ceiling the noise passes, so it works through the switch too.
-    const Settings highQualitySettings { .autoGain = true, .limiter = true, .ceilingDb = -12.0, .processingMode = highQuality, .lookaheadMs = 3.0 };
+    const Settings highQualitySettings { .autoGain = true, .processingMode = highQuality, .lookaheadMs = 3.0 };
     auto laterSettings = highQualitySettings;
     laterSettings.processingMode = later;
     CHECK (play (broken, 48000.0, { 512 }, highQualitySettings, laterSettings, 2500)
@@ -288,12 +283,9 @@ TEST_CASE ("The Engine does not allocate in either Processing Mode, nor across a
     plugkit::test::AllocationGuard guard;
     for (int block = 0; block < 64; ++block)
     {
-        // The mode switching every few blocks, some of the time mid-fade, Lookahead moving, the Limiter switching and
-        // its Ceiling moving, and blocks cutting runs.
+        // The mode switching every few blocks, some of the time mid-fade, Lookahead moving, and blocks cutting runs.
         engine.setSettings ({ .thresholdDb = -30.0,
                               .outputGainDb = 12.0,
-                              .limiter = block % 5 != 2,
-                              .ceilingDb = -3.0 * (block % 11),
                               .processingMode = (block / 3) % 2 == 0 ? zeroLatency : highQuality,
                               .lookaheadMs = 0.5 * (block % 11) });
         const int count = block % 3 == 0 ? blockSize : 1 + (block * 37) % blockSize;

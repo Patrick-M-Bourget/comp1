@@ -63,7 +63,6 @@ struct EditorCpuHost : host::Playing
 
     EditorCpuHost()
     {
-        REQUIRE (processor.chooseStyle (comp1::Style::Clean));
         edit (parameters::thresholdId, -30.0f);
         fixTickSeconds (tickSeconds);
     }
@@ -161,7 +160,7 @@ TEST_CASE ("Editor CPU: a frame of a drag on the Timing Response inset's handles
     const bool bands = GENERATE (false, true);
     if (bands)
     {
-        REQUIRE (host.processor.chooseStyle (comp1::Style::Opto));
+        host.edit (comp1::parameters::characterId, 3.0f);
         host.edit (parameters::thresholdId, -30.0f);
         host.edit (parameters::autoReleaseId, 1.0f);
     }
