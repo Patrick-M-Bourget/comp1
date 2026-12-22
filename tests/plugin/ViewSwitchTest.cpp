@@ -41,13 +41,11 @@ std::vector<juce::Component*> expandedParts (host::EditorHost& host)
 {
     auto& editor = host.expandedView();
     auto* outputMeter = harness::findChild<plugkit::ui::OutputMeter> (editor);
-    auto* sections = harness::findChild<juce::Component> (editor, [] (juce::Component& c) { return c.getName() == "Sections"; });
     REQUIRE (outputMeter != nullptr);
-    REQUIRE (sections != nullptr);
     CHECK (editor.display().isShowing());
     CHECK (editor.gainReductionMeter().isShowing());
     CHECK (outputMeter->isShowing());
-    return { sections };
+    return { &editor.mainPanel() };
 }
 
 // What the editor shows: the view's own body, and the switch titled by what it does.
@@ -130,7 +128,7 @@ TEST_CASE ("Switching back shows the Expanded View as it was, on the same displa
 
     for (auto* part : expandedParts (host))
         CHECK_FALSE (part->isShowing());
-    CHECK_FALSE (host.expandedView().display().spectrumDisplay().detectionAudition().isShowing());
+    CHECK (host.expandedView().display().spectrumDisplay().detectionAudition().isShowing());
     clickSwitch (host);
     checkShows (host, View::expanded);
     CHECK (host.expandedView().display().shownTab() == comp1::DisplayTab::spectrum);
@@ -192,7 +190,7 @@ const auto& compactWindow = comp1::PluginProcessor::compactWindow;
 
 } // namespace
 
-TEST_CASE ("Comp1 keeps the host window size through display and layout changes")
+TEST_CASE ("Display tabs keep the same size and each layout restores its own size")
 {
     host::EditorHost host;
     hostResize (host, 1500, 900);
@@ -203,12 +201,12 @@ TEST_CASE ("Comp1 keeps the host window size through display and layout changes"
         CHECK (logicalSize (host) == juce::Point<int> (1500, 900));
     }
     clickSwitch (host);
-    CHECK (logicalSize (host) == juce::Point<int> (1500, 900));
+    CHECK (logicalSize (host) == compactWindow.defaultSize);
     hostResize (host, 1200, 760);
     for (int i = 0; i < 6; ++i)
     {
         clickSwitch (host);
-        CHECK (logicalSize (host) == juce::Point<int> (1200, 760));
+        CHECK (logicalSize (host) == (i % 2 == 0 ? juce::Point<int> (1500, 900) : juce::Point<int> (1200, 760)));
     }
 }
 
@@ -251,7 +249,7 @@ TEST_CASE ("At each UI Scale the window's limits are the shown view's times the 
     checkLimits (host, View::compact, other);
 }
 
-TEST_CASE ("The View and the shared size are saved with the session and restored, into a new instance and into an open editor")
+TEST_CASE ("The View and the separate sizes are saved with the session and restored, into a new instance and into an open editor")
 {
     host::EditorHost host;
     hostResize (host, 1500, 900);
@@ -269,7 +267,7 @@ TEST_CASE ("The View and the shared size are saved with the session and restored
     CHECK (logicalSize (other) == juce::Point<int> (1200, 760));
     checkLimits (other, View::compact, 100);
     clickSwitch (other);
-    CHECK (logicalSize (other) == juce::Point<int> (1200, 760));
+    CHECK (logicalSize (other) == juce::Point<int> (1500, 900));
 
     // Into an open editor, which follows on its tick.
     host::EditorHost open;
@@ -278,7 +276,7 @@ TEST_CASE ("The View and the shared size are saved with the session and restored
     checkShows (open, View::compact);
     checkLimits (open, View::compact, 100);
     clickSwitch (open);
-    CHECK (logicalSize (open) == juce::Point<int> (1200, 760));
+    CHECK (logicalSize (open) == juce::Point<int> (1500, 900));
 
     // Saving again writes the view as the instance holds it: the Session writes it only when Compact.
     CHECK_FALSE (harness::savedState (open.processor).hasProperty ("editorView"));
@@ -305,7 +303,7 @@ TEST_CASE ("A session saved without the View opens Expanded at its saved size, a
     CHECK (logicalSize (old) == juce::Point<int> (1500, 900));
     // The Compact View, without a size of its own, at its default.
     clickSwitch (old);
-    CHECK (logicalSize (old) == juce::Point<int> (1500, 900));
+    CHECK (logicalSize (old) == compactWindow.defaultSize);
 
     auto unknown = harness::savedXml (saved);
     REQUIRE (unknown != nullptr);
@@ -313,19 +311,13 @@ TEST_CASE ("A session saved without the View opens Expanded at its saved size, a
     host::restore (old.processor, *unknown);
     CHECK (old.processor.view() == View::expanded);
     REQUIRE (old.settleUntil ([&] { return old.expandedView().shownView() == View::expanded; }));
-
-    // A session saved before the Session kept each view's size, which comp1's migration reads: Compact, wider than its
-    // maximum and shorter than its minimum, and the Expanded View's size the other way round.
     auto outside = harness::savedXml (saved);
     REQUIRE (outside != nullptr);
-    // Those sessions wrote the view as "view", before plugkit's Session named it "editorView".
-    REQUIRE (outside->getStringAttribute ("editorView") == "compact");
-    outside->removeAttribute ("editorView");
-    outside->setAttribute ("view", "compact");
+    outside->setAttribute ("compactWidth", 3000);
+    outside->setAttribute ("compactHeight", 300);
     outside->setAttribute ("editorWidth", 3000);
     outside->setAttribute ("editorHeight", 300);
-    outside->setAttribute ("hidden_view_width", 900);
-    outside->setAttribute ("hidden_view_height", 9000);
+    host::restore (old.processor, *outside);
     host::restore (old.processor, *outside);
     REQUIRE (old.settleUntil ([&] {
         return old.expandedView().shownView() == View::compact && logicalSize (old) == juce::Point<int> (compactWindow.maximum.x, compactWindow.minimum.y);
@@ -386,7 +378,6 @@ TEST_CASE ("A switch writes no host parameter and starts no gesture, and the aud
         host.editor.reset();
         harness::useLayout (host.processor, juce::AudioChannelSet::stereo());
         host.reopen();
-        host.edit (comp1::parameters::compFollowId, 0.0f);
         host.edit (comp1::parameters::thresholdId, -30.0f);
         Counter counter;
         for (auto* p : host.processor.getParameters())
@@ -432,7 +423,7 @@ TEST_CASE ("Switching to the Compact View lets go of Detection Audition")
     audition.mouseUp (harness::mouseEvent (audition, centre, {}, centre));
 }
 
-TEST_CASE ("Tab walks the Compact View: the header, then the shared graph and output, Clean's Compact Slots and Comp, Global Bypass, Style, the Processing Mode readout, the Stereo readout, the Saturation readout, the Output readout, the switch, UI Scale and Help, reaching nothing of the Expanded View")
+TEST_CASE ("Tab reaches the same three primary knobs in Compact and skips hidden Full controls")
 {
     host::EditorHost host;
     clickSwitch (host);
@@ -464,19 +455,18 @@ TEST_CASE ("Tab walks the Compact View: the header, then the shared graph and ou
     juce::StringArray rest;
     for (auto i = inHeader; i < walked.size(); ++i)
         rest.add (walked[i]->getTitle());
-    CHECK (rest
-           == juce::StringArray { "Input", "Threshold Line", "Output Meter", "Knee", "Attack",   "Comp", "Auto Threshold", "Learn Threshold", "Release", "Auto Release", "Input", "Style", "Comp Control", "Processing Mode",
-                                  "Stereo",       "Saturation", "Output", "Switch to Full view", "UI Scale", "Hide help" });
+    for (const auto* title : { "Ratio", "Threshold", "Release", "Learn Threshold", "Auto Threshold", "Output", "Switch to Full view", "UI Scale" })
+        CHECK (rest.contains (title));
+    for (const auto* title : { "Attack", "Colour" })
+        CHECK_FALSE (rest.contains (title));
 }
 
-TEST_CASE ("At every UI Scale and at the Compact View's minimum, default and maximum sizes, the header, the body and the footer don't overlap, nothing in the header or the footer at its widest is clipped, in every Style the body's Compact Slots and Comp are inside it with each control inside its part, in the same rectangles for every Style, and the Preset browser opens inside the window with nothing in it clipped")
+TEST_CASE ("Compact keeps its controls inside the panel at every size and UI scale, with stable positions across characters")
 {
     host::EditorHost host;
     // The footer at its widest: the Output readout with the parallel mark, two digits and the Auto Gain dot.
     host.edit (comp1::parameters::autoGainId, 1.0f);
-    host.edit (comp1::parameters::compId, 100.0f);
     host.edit (comp1::parameters::outputGainId, 36.0f);
-    host.edit (comp1::parameters::dryId, 0.0f);
     clickSwitch (host);
     const int percent = GENERATE (75, 100, 125, 150, 200);
     CAPTURE (percent);
@@ -492,7 +482,7 @@ TEST_CASE ("At every UI Scale and at the Compact View's minimum, default and max
     hostResize (host, scaled (size.x), scaled (size.y));
     REQUIRE (logicalSize (host, percent) == size);
     host.settle();
-    REQUIRE (host.outputReadout().getButtonText().startsWith ("|| +"));
+    REQUIRE (host.outputReadout().getButtonText().startsWith ("+"));
 
     auto& content = *header.getParentComponent();
     auto* footer = harness::findChild<comp1::Footer> (editor);
@@ -519,75 +509,27 @@ TEST_CASE ("At every UI Scale and at the Compact View's minimum, default and max
         if (group->isVisible())
             CHECK_FALSE (header.wordmarkArea().intersects (group->getBounds()));
     CHECK (host.outputReadout().getWidth() >= host.outputReadout().getIdealWidth());
-    // The Stereo readout at its widest, "Stereo 100%", has room for its whole text beside plugkit's view
-    // switch at every Compact size: it doesn't shrink to its label.
-    REQUIRE (host.stereoReadout().getButtonText() == "Stereo 100%");
-    CHECK_FALSE (host.stereoReadout().isShrunk());
-    // In every Style: the body's Compact Slots, Comp's section inside it, none overlapping another, each
-    // one's controls inside it. Every Style's rectangles are the same: the parts', the
-    // slots' primaries' and Comp's (ADR 0011).
-    auto& body = editor.compactView();
-    auto* compressor = harness::findChild<juce::Component> (body, [] (juce::Component& c) { return c.getTitle() == "Compressor"; });
-    REQUIRE (compressor != nullptr);
-    auto& slotA = body.compactSlot (0);
-    auto& slotB = body.compactSlot (1);
-    auto& comp = host.showing<staple::Knob> ("Comp");
-    std::optional<std::vector<juce::Rectangle<int>>> firstStyles;
-    for (const auto style : comp1::PluginProcessor::offeredStyles())
+    auto& controls = editor.compactView().panel();
+    std::vector<juce::Rectangle<int>> initial;
+    for (int character = 0; character < 4; ++character)
     {
-        CAPTURE (static_cast<int> (style));
-        REQUIRE (host.processor.chooseStyle (style));
+        host.edit (comp1::parameters::characterId, static_cast<float> (character));
         host.settle();
         std::vector<juce::Rectangle<int>> placed;
-        for (auto* part : body.getChildren())
+        for (auto* control : { &controls.ratioControl(), &controls.compControl(), &controls.releaseControl() })
         {
-            // The slab lies behind the row (below).
-            if (part == &body.controlSlab())
-                continue;
-            CAPTURE (part->getName());
-            REQUIRE (part->isVisible());
-            CHECK (body.getLocalBounds().contains (part->getBounds()));
-            CHECK_FALSE (part->getBounds().isEmpty());
+            REQUIRE (control->isShowing());
+            const auto bounds = in (*control);
+            CHECK (rows[1].contains (bounds));
+            CHECK_FALSE (bounds.isEmpty());
             for (const auto& other : placed)
-                CHECK_FALSE (other.intersects (part->getBounds()));
-            placed.push_back (part->getBounds());
-            // Each control's own area: a knob's face (its shadow may reach past it), anything else its bounds.
-            for (auto* control : part->getChildren())
-            {
-                if (! control->isVisible())
-                    continue;
-                CAPTURE (control->getTitle());
-                auto area = control->getBounds();
-                if (auto* knob = dynamic_cast<staple::Knob*> (control))
-                {
-                    const auto face = knob->getFaceCentre().toInt() + knob->getPosition();
-                    const int radius = juce::roundToInt (knob->getFaceRadius());
-                    area = juce::Rectangle<int> (2 * radius, 2 * radius).withCentre (face);
-                }
-                CHECK (part->getLocalBounds().contains (area));
-            }
+                CHECK_FALSE (bounds.intersects (other));
+            placed.push_back (bounds);
         }
-        CHECK (placed.size() == 3);
-        CHECK (slotA.companion().getRight() <= slotA.primary().getX());
-        CHECK (slotA.primary().getY() == slotB.primary().getY());
-        CHECK (slotA.getRight() < compressor->getX());
-        CHECK (compressor->getRight() < slotB.getX());
-        CHECK (body.controlSlab().isVisible());
-        CHECK (body.controlSlab().getBounds() == body.getLocalBounds());
-        CHECK (std::abs (compressor->getBounds().getCentreX() - body.getWidth() / 2) <= 1);
-        CHECK (in (editor.gainReductionMeter()).getBottom() <= in (body).getY());
-        CHECK (in (editor.display()).getBottom() == in (body).getY() + juce::roundToInt (body.controlSlab().bulgeHeight()));
-        CHECK (in (editor.display()).getY() >= in (header).getBottom());
-        placed.push_back (in (body));
-        placed.push_back (slotA.primary().getBounds());
-        placed.push_back (slotB.primary().getBounds());
-        placed.push_back (comp.getBounds());
-        if (firstStyles)
-            CHECK (placed == *firstStyles);
-        else
-            firstStyles = placed;
+        if (initial.empty())
+            initial = placed;
+        CHECK (placed == initial);
     }
-
     // The Preset browser opens over everything, its panel whole inside its margin.
     auto& presets = host.showing<juce::Button> ("Presets");
     REQUIRE (presets.onClick != nullptr);
@@ -609,29 +551,4 @@ TEST_CASE ("At every UI Scale and at the Compact View's minimum, default and max
             host::EditorHost::click (*save);
             checkPlacedInside (*panel);
         }
-}
-
-TEST_CASE ("An old layout flag cannot hide the full panel or displace the Detection setting")
-{
-    host::EditorHost host;
-    host.processor.setDisplayTab (comp1::DisplayTab::spectrum);
-    const auto saved = host::saved (host.processor);
-    for (auto* value : { "open", "closed", "half" })
-    {
-        auto xml = harness::savedXml (saved);
-        REQUIRE (xml != nullptr);
-        xml->setAttribute ("advanced", value);
-        host::EditorHost other;
-        host::restore (other.processor, *xml);
-        REQUIRE (other.settleUntil ([&] { return other.expandedView().display().spectrumDisplay().isShowing(); }));
-        CHECK (other.expandedView().mainPanel().isShowing());
-        auto& gate = other.expandedView().gateTab();
-        REQUIRE (gate.isShowing());
-        CHECK_FALSE (gate.isOpen());
-        gate.setOpen (true);
-        other.settleAnimations();
-        CHECK (other.showing<staple::ThresholdFader> ("Gate Threshold").isShowing());
-        CHECK_FALSE (harness::savedState (other.processor).hasProperty ("advanced"));
-        CHECK (harness::savedNamesContaining (other.processor.session().presetState(), "advanced").isEmpty());
-    }
 }

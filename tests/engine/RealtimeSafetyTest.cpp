@@ -1,5 +1,4 @@
 #include "Measure.h"
-#include "comp1/Style.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <plugkit/test/AllocationGuard.h>
@@ -24,10 +23,8 @@ TEST_CASE ("Engine does not allocate while processing or taking new settings")
     plugkit::test::AllocationGuard guard;
     for (int block = 0; block < 64; ++block)
     {
-        // Every setting moving every block, Output Gain back to 0 dB every few, Comp Follow on and off every few,
-        // gliding and turning round, the Gate, Auto Release, Auto Gain,
-        // Saturation and the Limiter on and off, Saturation moving Before and After, Detection Source, Detection
-        // Audition and Stereo Placement moving every few, Stereo Link and every Detection EQ setting moving every
+        // Stress Auto Threshold, Auto Release, Auto Gain, Detection Source, Detection
+        // Audition and Stereo Placement moving every few, every Detection EQ setting moving every
         // block, each band switching on and off, and changing Shape or Slope; the Character moving every few, each in
         // turn crossfading, with Colour moving every block; blocks cutting the grid's runs; the Sidechain
         // coming and going, and changing between mono and stereo.
@@ -43,16 +40,9 @@ TEST_CASE ("Engine does not allocate while processing or taking new settings")
         eq.freeBand.filter.frequency = 30.0 + 211.0 * block;
         eq.freeBand.filter.gain = -30.0 + block % 61;
         eq.freeBand.filter.q = 0.025 + 0.6 * block;
-        engine.setSettings ({ .gate = { .on = block % 4 != 2,
-                                        .thresholdDb = -6.0 * (block % 10),
-                                        .rangeDb = 6.0 * (block % 11),
-                                        .attackMs = 0.005 + 25.0 * (block % 10),
-                                        .releaseMs = 5.0 + 500.0 * (block % 10),
-                                        .holdMs = 50.0 * (block % 10) },
-                              .gatePosition = block % 8 < 4 ? GatePosition::Pre : GatePosition::Post,
+        engine.setSettings ({
                               .character = static_cast<Character> ((block / 3) % 4),
-                              .comp = 12.5 * (block % 9),
-                              .compFollow = block % 4 < 2,
+                              .autoThreshold = block % 4 < 2,
                               .thresholdDb = -6.0 * (block % 10),
                               .ratio = block % 5 == 4 ? std::numeric_limits<double>::infinity() : 1.0 + block % 5,
                               .kneeDb = 8.0 * (block % 9),
@@ -60,20 +50,12 @@ TEST_CASE ("Engine does not allocate while processing or taking new settings")
                               .releaseMs = 5.0 + 500.0 * (block % 10),
                               .autoRelease = block % 3 != 0,
                               .holdMs = 50.0 * (block % 10),
-                              .rangeDb = 6.0 * (block % 11),
                               .colour = 12.5 * (block % 9),
                               .autoGain = block % 2 == 0,
-                              .saturation = block % 4 != 1,
-                              .driveDb = 3.0 * (block % 9),
-                              .saturationPosition = block % 6 < 3 ? SaturationPosition::Before : SaturationPosition::After,
-                              .outputGainDb = block % 4 == 3 ? 0.0 : 6.0 * (block % 7) - 18.0,
-                              .limiter = block % 3 != 1,
-                              .ceilingDb = -3.0 * (block % 11),
                               .detectionSource = block % 6 < 3 ? DetectionSource::External : DetectionSource::Internal,
                               .detectionEq = eq,
-                              .stereoPlacement = static_cast<StereoPlacement> ((block / 4) % 3),
-                              .stereoLink = 12.5 * (block % 9),
-                              .detectionAudition = block % 5 < 2 });
+                              .stereoPlacement = static_cast<StereoPlacement> ((block / 4) % 4),
+                              .detectionAudition = block % 5 < 2, .mix = 0.125 * (block % 9) });
         const int count = block % 3 == 0 ? blockSize : 1 + (block * 37) % blockSize;
         engine.process ({ main, 2, count }, sidechains[(block / 2) % 3]);
     }
@@ -81,7 +63,7 @@ TEST_CASE ("Engine does not allocate while processing or taking new settings")
     REQUIRE (guard.allocations() == 0);
 }
 
-TEST_CASE ("Engine does not allocate across a Style change, mid-compression")
+TEST_CASE ("Engine does not allocate across a Character change, mid-compression")
 {
     constexpr int blockSize = 512;
     Engine engine;
@@ -90,10 +72,9 @@ TEST_CASE ("Engine does not allocate across a Style change, mid-compression")
     float* main[] = { left.data(), right.data() };
 
     plugkit::test::AllocationGuard guard;
-    // Every Style in turn, each from the Style table as choosing it hands it over, some cut part-way through a run.
-    for (int block = 0; block < 4 * styleCount; ++block)
+    for (int block = 0; block < 4 * 4; ++block)
     {
-        engine.setSettings (styled (static_cast<Style> (block % styleCount)));
+        engine.setSettings ({ .character = static_cast<Character> (block % 4), .colour = 75.0 });
         engine.process ({ main, 2, block % 2 == 0 ? blockSize : 1 + (block * 37) % blockSize });
     }
 

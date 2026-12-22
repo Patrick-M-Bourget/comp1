@@ -119,12 +119,12 @@ TEST_CASE ("While Output Gain glides, the output is the same however the audio i
 TEST_CASE ("Input trim, pan and Mix preserve the aligned parallel path and bypass")
 {
     const auto input = test::noise (2, 4096);
-    Settings settings { .ratio = 1.0, .wetDb = -6.0, .inputGainDb = -3.0, .inputPan = 1.0 };
+    Settings settings { .ratio = 1.0, .inputGainDb = -3.0, .inputPan = 1.0 };
     for (double mix : { 0.0, 0.5, 1.0 })
     {
         settings.mix = mix;
         const auto heard = test::played (settings, 48000.0, input);
-        const double gain = test::gainOf (-3.0) * ((1.0 - mix) + mix * test::gainOf (-6.0));
+        const double gain = test::gainOf (-3.0);
         for (std::size_t i = 0; i < input[0].size(); ++i)
         {
             REQUIRE (std::abs (heard[0][i]) < 1.0e-7);

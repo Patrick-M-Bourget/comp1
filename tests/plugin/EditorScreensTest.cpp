@@ -1,6 +1,5 @@
 #include "EditorHost.h"
 #include "Playing.h"
-#include "comp1/Style.h"
 #include "plugkit/ui/HelpStrip.h"
 #include "plugkit/ui/UiScaleMenu.h"
 #include "plugkit/ui/staple/Help.h"
@@ -34,7 +33,7 @@ auto sine (double amplitude)
 
 } // namespace
 
-TEST_CASE ("Expanded View snapshots: default at 100% and 200%, on mono, with Comp Follow on and off, the Compressor's panel open, in High Quality, with signal playing, a lit Clip Light, and the Preset browser open", "[.screens]")
+TEST_CASE ("Expanded View snapshots: default at 100% and 200%, on mono, with Colour, in High Quality, with signal playing, a lit Clip Light, and the Preset browser open", "[.screens]")
 {
     host::EditorHost host;
     openOn (host, juce::AudioChannelSet::stereo());
@@ -48,13 +47,9 @@ TEST_CASE ("Expanded View snapshots: default at 100% and 200%, on mono, with Com
     snapshot (host, "expanded-mono");
 
     openOn (host, juce::AudioChannelSet::stereo());
-    // Comp Follow on (Opto, Comp at 80%), Threshold and Ratio showing the Comp Curve's and Auto Gain on; then off,
-    // as the toggle turns it off.
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Opto));
-    host.edit (comp1::parameters::compId, 80.0f);
-    snapshot (host, "expanded-comp-follow-on");
-    REQUIRE (host.processor.stopFollowingComp());
-    snapshot (host, "expanded-comp-follow-off");
+    host.edit (comp1::parameters::characterId, 3.0f);
+    host.edit (comp1::parameters::colourId, 60.0f);
+    snapshot (host, "expanded-opto-colour");
     host.edit (comp1::parameters::kneeId, 12.0f);
     snapshot (host, "expanded-ratio-knee");
     host.processor.session().editHistory().undo();
@@ -93,8 +88,6 @@ TEST_CASE ("Expanded View snapshots: the Level tab's Level and Gain Reduction Gr
     openOn (host, juce::AudioChannelSet::stereo());
     // Clean at -30 dB, 4:1, a hard knee, a 10 ms Attack and a 100 ms Release: Attack and Release show at the tone's
     // steps, and pumping on a burst train of a 50 ms period.
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Clean));
-    host.edit (comp1::parameters::compFollowId, 0.0f);
     host.edit (comp1::parameters::thresholdId, -30.0f);
     host.edit (comp1::parameters::ratioId, 4.0f);
     host.edit (comp1::parameters::kneeId, 0.0f);
@@ -132,9 +125,6 @@ TEST_CASE ("Snapshots: the Transfer Curve inset with a hard and a wide Knee (wit
 {
     host::EditorHost host;
     openOn (host, juce::AudioChannelSet::stereo());
-    // Clean at -30 dB and 4:1, its Comp Follow off, so the stored settings draw.
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Clean));
-    host.edit (comp1::parameters::compFollowId, 0.0f);
     host.edit (comp1::parameters::thresholdId, -30.0f);
     host.edit (comp1::parameters::ratioId, 4.0f);
     host.processor.setDisplayTab (comp1::DisplayTab::curve);
@@ -153,43 +143,7 @@ TEST_CASE ("Snapshots: the Transfer Curve inset with a hard and a wide Knee (wit
     harness::writeSnapshot (inset, "inset-transfer-curve-wide-knee", {}, 2.0f);
 }
 
-TEST_CASE ("Expanded View snapshots: the Gain Reduction meter reading with the LIMIT light lit, then the Gate acting on quiet input", "[.screens]")
-{
-    host::Playing host;
-    // A loud passage the compressor takes 18 dB off (-30 dB at 4:1, a hard knee), which Output Gain then takes 12 dB
-    // over Ceiling for the Limiter; then a quiet one under Gate Threshold, which the Gate closes on by all of Gate Range,
-    // while the other two meters fall.
-    host.edit (comp1::parameters::thresholdId, -30.0f);
-    host.edit (comp1::parameters::ratioId, 4.0f);
-    host.edit (comp1::parameters::kneeId, 0.0f);
-    host.edit (comp1::parameters::outputGainId, 36.0f);
-    host.edit (comp1::parameters::limiterId, 1.0f);
-    host.edit (comp1::parameters::ceilingId, 0.0f);
-    host.edit (comp1::parameters::gateId, 1.0f);
-    host.edit (comp1::parameters::gateThresholdId, -40.0f);
-    host.edit (comp1::parameters::gateRangeId, 20.0f);
-    host.edit (comp1::parameters::gateReleaseId, 20.0f);
-    REQUIRE (host.keepPlayingUntil (host::steady (-6.0), [&] { return host.meter().shownDb() > 6.0 && host.display().isLimitLit(); }));
-    harness::writeSnapshot (*host.editor, "expanded-gain-reduction-meters", {}, 1.0f);
-    host.playFor (0.6, host::steady (-60.0));
-    harness::writeSnapshot (*host.editor, "expanded-gating", {}, 1.0f);
-}
-
-TEST_CASE ("Expanded View snapshot: the output popover open, its Ceiling ring filled with the Limiter's Gain Reduction", "[.screens]")
-{
-    host::Playing host;
-    host.openOutputPopover();
-    // A steady 0 dB level at 1:1 into the Limiter at -12 dBFS: 12 dB of Gain Reduction, the top two fifths of
-    // Ceiling's lane.
-    host.edit (comp1::parameters::ratioId, 1.0f);
-    host.edit (comp1::parameters::limiterId, 1.0f);
-    host.edit (comp1::parameters::ceilingId, -12.0f);
-    host.playFor (0.5, host::steady (0.0));
-    REQUIRE (host.keepPlayingUntil (host::steady (0.0), [&] { return std::abs (host.ceilingRing().shownDb() - 12.0) <= 0.5; }));
-    harness::writeSnapshot (*host.editor, "expanded-ceiling-ring", {}, 1.0f);
-}
-
-TEST_CASE ("Compact View snapshots: default at 100% and 200%, with Comp Follow on and off, and with the Preset browser open", "[.screens]")
+TEST_CASE ("Compact View snapshots: default at 100% and 200%, with Auto Threshold, and with the Preset browser open", "[.screens]")
 {
     host::EditorHost host;
     openOn (host, juce::AudioChannelSet::stereo());
@@ -201,34 +155,14 @@ TEST_CASE ("Compact View snapshots: default at 100% and 200%, with Comp Follow o
     snapshot (host, "compact-default-200");
     host.showing<plugkit::ui::UiScaleMenu> ("UI Scale").pick (100);
 
-    // Comp Follow on (Opto, Comp at 80%), then off as grabbing Threshold in the Expanded View turns it off: Comp stays.
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Opto));
-    host.edit (comp1::parameters::compId, 80.0f);
-    snapshot (host, "compact-comp-follow-on");
-    REQUIRE (host.processor.stopFollowingComp());
-    snapshot (host, "compact-comp-follow-off");
-    for (int i = 0; i < 3; ++i)
-        host.processor.session().editHistory().undo();
+    host.processor.setAutoThreshold (true);
+    snapshot (host, "compact-auto");
+    host.processor.setAutoThreshold (false);
 
     auto& presets = host.showing<juce::Button> ("Presets");
     REQUIRE (presets.onClick != nullptr);
     presets.onClick();
     snapshot (host, "compact-preset-browser");
-}
-
-TEST_CASE ("Compact View snapshots: each Style's Compact Slots, at 100%", "[.screens]")
-{
-    host::EditorHost host;
-    openOn (host, juce::AudioChannelSet::stereo());
-    host::EditorHost::click (host.expandedView().viewSwitch());
-    REQUIRE (host.expandedView().shownView() == comp1::View::compact);
-    auto& style = host.parameter (comp1::parameters::styleId);
-    for (const auto each : comp1::PluginProcessor::offeredStyles())
-    {
-        REQUIRE (host.processor.chooseStyle (each));
-        host.settle();
-        snapshot (host, "compact-style-" + style.getText (style.convertTo0to1 (static_cast<float> (each)), 100).toLowerCase());
-    }
 }
 
 TEST_CASE ("Processing Mode popover snapshots: open in the Expanded View and the Compact View, in High Quality and in Zero Latency", "[.screens]")
@@ -253,36 +187,23 @@ TEST_CASE ("Processing Mode popover snapshots: open in the Expanded View and the
     host::EditorHost::click (host.expandedView().viewSwitch());
 }
 
-TEST_CASE ("Output popover snapshots: open in the Expanded View and the Compact View, with Auto Gain on, with Comp Follow on, and with Dry mixed in", "[.screens]")
+TEST_CASE ("Output popover snapshots: open in the Expanded View and the Compact View, with Auto Gain on, and with parallel compression", "[.screens]")
 {
     host::EditorHost host;
     openOn (host, juce::AudioChannelSet::stereo());
-    // Auto Gain on at Threshold -30 dB, Output Gain +1 dB and the Limiter on at -1 dBFS.
-    host.edit (comp1::parameters::compFollowId, 0.0f);
     host.edit (comp1::parameters::thresholdId, -30.0f);
     host.edit (comp1::parameters::autoGainId, 1.0f);
     host.edit (comp1::parameters::outputGainId, 1.0f);
-    host.edit (comp1::parameters::limiterId, 1.0f);
-    host.edit (comp1::parameters::ceilingId, -1.0f);
     host.openOutputPopover();
     snapshot (host, "expanded-output-popover");
-
-    // Comp Follow on (Opto, Comp at 80%), Auto Gain on as choosing the Style writes it.
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Opto));
-    host.edit (comp1::parameters::compId, 80.0f);
-    snapshot (host, "expanded-output-popover-comp-follow");
 
     host.outputPopover().close();
     host::EditorHost::click (host.expandedView().viewSwitch());
     REQUIRE (host.expandedView().shownView() == comp1::View::compact);
     host.openOutputPopover();
-    snapshot (host, "compact-output-popover-comp-follow");
-    host.edit (comp1::parameters::compFollowId, 0.0f);
     snapshot (host, "compact-output-popover");
 
-    // Parallel compression: Dry at -12 dB, Wet at -2 dB, the readout's mark showing.
-    host.edit (comp1::parameters::dryId, -12.0f);
-    host.edit (comp1::parameters::wetId, -2.0f);
+    host.edit (comp1::parameters::mixId, 50.0f);
     snapshot (host, "compact-output-popover-parallel");
     host.outputPopover().close();
     host::EditorHost::click (host.expandedView().viewSwitch());
@@ -296,7 +217,6 @@ TEST_CASE ("Footer snapshots: the Output readout with Auto Gain off, then on wit
     host::EditorHost host;
     openOn (host, juce::AudioChannelSet::stereo());
     // Threshold -30 dB with Output Gain +1 dB: the readout stays at +1.0 dB as Auto Gain engages.
-    host.edit (comp1::parameters::compFollowId, 0.0f);
     host.edit (comp1::parameters::thresholdId, -30.0f);
     host.edit (comp1::parameters::outputGainId, 1.0f);
     for (const bool on : { false, true })
@@ -312,7 +232,7 @@ TEST_CASE ("Footer snapshots: the Output readout with Auto Gain off, then on wit
     }
 }
 
-TEST_CASE ("Compact View snapshot: with signal playing, so the Gain Reduction meter and Comp's Detection Level ring read", "[.screens]")
+TEST_CASE ("Compact View snapshot: with signal playing, so the Gain Reduction meter and Threshold's reduction ring read", "[.screens]")
 {
     host::Playing host;
     // -6 dB steady, 24 dB over a -30 dB Threshold at 4:1 with a hard knee: 18 dB of Gain Reduction.
@@ -329,8 +249,6 @@ TEST_CASE ("Compact View snapshot: with signal playing, so the Gain Reduction me
 TEST_CASE ("Expanded View snapshots: the Transfer Curve inset's handles with signal playing, the Ratio handle hovered and the Threshold handle dragged with its readout card, Alt over and Alt-dragging the Threshold handle with the knee region shaded, then under Global Bypass", "[.screens]")
 {
     host::Playing host;
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Clean));
-    host.edit (comp1::parameters::compFollowId, 0.0f);
     host.edit (comp1::parameters::thresholdId, -30.0f);
     host.edit (comp1::parameters::ratioId, 4.0f);
     host.edit (comp1::parameters::kneeId, 6.0f);
@@ -399,10 +317,10 @@ TEST_CASE ("Snapshots: the Timing Response inset on Clean, FET and Opto (its att
             return inset.drawn().has_value() && inset.drawn()->request.settings == comp1::timingResponseShaping (host.processor.heldSettings());
         });
     };
-    for (const auto style : { comp1::Style::Clean, comp1::Style::FET, comp1::Style::Opto })
+    for (const auto style : { comp1::Character::Clean, comp1::Character::FET, comp1::Character::Opto })
     {
-        REQUIRE (host.processor.chooseStyle (style));
-        const juce::String name = style == comp1::Style::Clean ? "clean" : style == comp1::Style::FET ? "fet" : "opto";
+        host.edit (comp1::parameters::characterId, static_cast<float> (style));
+        const juce::String name = style == comp1::Character::Clean ? "clean" : style == comp1::Character::FET ? "fet" : "opto";
         REQUIRE (drawsWhatIsHeld());
         host.settleAnimations();
         harness::writeSnapshot (inset, "inset-timing-response-" + name, {}, 2.0f);
@@ -422,7 +340,6 @@ TEST_CASE ("Snapshots: the Timing Response inset on Clean, FET and Opto (its att
         harness::writeSnapshot (inset, "inset-timing-response-" + name + "-auto-release", {}, 2.0f);
         host.edit (comp1::parameters::autoReleaseId, 0.0f);
     }
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Clean));
     REQUIRE (drawsWhatIsHeld());
     host.playFor (1.0, sine (0.5));
     harness::writeSnapshot (*host.editor, "expanded-timing-response-inset-playing", {}, 1.0f);
@@ -486,7 +403,7 @@ TEST_CASE ("Snapshots: the help strip under the pointer on controls that gained 
     host.settleAnimations();
     auto* strip = harness::findChild<plugkit::ui::HelpStrip> (*host.editor);
     REQUIRE (strip != nullptr);
-    for (const auto* title : { "Output Meter", "Comp", "Release", "Colour", "Threshold", "Display", "Style" })
+    for (const auto* title : { "Output Meter", "Release", "Colour", "Threshold", "Display", "Character" })
     {
         // The showing control whose own line has that title, as the pointer over it shows.
         auto* control = harness::findChild<juce::Component> (*host.editor, [title] (juce::Component& c) {

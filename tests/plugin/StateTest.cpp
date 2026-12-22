@@ -14,8 +14,8 @@ TEST_CASE ("Saved state carries the state version")
     comp1::PluginProcessor processor;
     const auto xml = host::savedXml (processor);
     REQUIRE (xml != nullptr);
-    CHECK (xml->getIntAttribute ("version", -1) == 2);
-    CHECK (comp1::PluginProcessor::stateVersion == 2);
+    CHECK (xml->getIntAttribute ("version", -1) == comp1::PluginProcessor::stateVersion);
+    CHECK (comp1::PluginProcessor::stateVersion == 3);
 }
 
 TEST_CASE ("Save, load and save again gives the same bytes")
@@ -88,13 +88,13 @@ TEST_CASE ("Every compressor setting survives save and load, Ratio infinity:1 in
     host::set (saved, "attack", 0.5f);
     host::set (saved, "release", 50.0f);
     host::set (saved, "hold", 20.0f);
-    host::set (saved, "range", 6.0f);
+    host::set (saved, "colour", 37.0f);
     host::set (saved, "auto_gain", 1.0f);
     const auto first = host::saved (saved);
 
     comp1::PluginProcessor restored;
     host::restore (restored, first);
-    for (const auto* id : { "threshold", "ratio", "knee", "attack", "release", "hold", "range", "auto_gain" })
+    for (const auto* id : { "threshold", "ratio", "knee", "attack", "release", "hold", "colour", "auto_gain" })
     {
         CAPTURE (id);
         CHECK (host::value (restored, id) == host::value (saved, id));

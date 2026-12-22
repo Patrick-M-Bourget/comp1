@@ -276,8 +276,6 @@ namespace
 // Transfer Curve takes off 15 dB. Auto Gain off, so the output is the Transfer Curve's.
 void compress (Graphing& host)
 {
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Clean));
-    host.edit (parameters::compFollowId, 0.0f);
     host.edit (parameters::autoGainId, 0.0f);
     host.edit (parameters::thresholdId, -30.0f);
     host.edit (parameters::ratioId, 4.0f);

@@ -2,7 +2,7 @@
 
 # CLAP comes from clap-juce-extensions until JUCE ships native CLAP, fetched and patched by plugkit (its README.md,
 # "Building a plugin"): one patch asks the host to rescan parameter values after a state load, the other reads a
-# host's typed text as UTF-8, so Ceiling's "−" and Ratio's "∞" read back.
+# host's typed text as UTF-8, so Threshold's "−" and Ratio's "∞" read back.
 plugkit_fetch_clap_juce_extensions()
 add_compile_options(${comp1_compile_options})
 
@@ -25,12 +25,11 @@ juce_add_plugin(comp1
 
 target_sources(comp1 PRIVATE
     CompactView.cpp
-    CompFollowAttachment.cpp
+    ThresholdAttachment.cpp
     Controls.cpp
     DetectionHandles.cpp
     Display.cpp
     Footer.cpp
-    HeroComp.cpp
     InsetEdit.cpp
     MainPanel.cpp
     OutputPopover.cpp
@@ -39,12 +38,9 @@ target_sources(comp1 PRIVATE
     PluginProcessor.cpp
     ProcessingModePopover.cpp
     ReadoutPopover.cpp
-    SaturationPopover.cpp
     Section.cpp
-    Sections.cpp
     ShownAutoGain.cpp
     SpectrumDisplay.cpp
-    StereoPopover.cpp
     TimingResponseInset.cpp
     TimingResponseWorker.cpp
     TransferCurveInset.cpp)

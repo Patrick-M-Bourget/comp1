@@ -1,6 +1,6 @@
 #pragma once
 
-// The plugin as a host has it, with its Session: what the Session's tests and the Style's share.
+// Shared test fixture for processor sessions and presets.
 
 #include "Host.h"
 #include "PluginProcessor.h"

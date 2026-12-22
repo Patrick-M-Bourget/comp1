@@ -17,15 +17,10 @@ namespace comp1
 //
 // Both axes run from scaleDb (-60 dB, the bottom of Threshold's range) to 0 dB: input (the Detection Level) left to
 // right, output bottom to top. The curve is output = input less the Transfer Curve's Gain Reduction there
-// (clean::gainReduction, the Engine's own function), from the Threshold and Ratio the Engine plays (the Comp Curve's at
-// Comp while Comp Follow is on, else the stored ones: PluginProcessor::playedCurve) and the
-// stored Knee and Range. So it ignores Host Automation of the stored Threshold and Ratio while Comp Follow is on, as
-// the knobs do. The dot sits on the curve at the Detection Level (LevelRecord::detectionLevelDb): each tick the
-// loudest read since the last, rising at once and falling at 20 dB/s (LevelBallistics), as the Detection Level ring
-// shows it; above 0 dB at the right edge, and not drawn at or under the bottom of the scale. It takes every record of
-// the editor's level history for its whole life, shown or not.
+// (clean::gainReduction), including the live Auto threshold and current Ratio and Knee.
+// The dot follows the detection level, with the same fall time as the meters.
 //
-// It follows the processor on the editor's tick, so a Style, an edit, Host Automation, undo, an A/B switch and a
+// It follows the processor on the editor's tick, so an edit, Host Automation, undo, an A/B switch and a
 // restored session all show, and repaints only when the curve's settings change, the dot moves or the Global Bypass
 // fade moves.
 //

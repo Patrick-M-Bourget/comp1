@@ -2,7 +2,6 @@
 
 #include "Parameters.h"
 #include "comp1/Engine.h"
-#include "comp1/Style.h"
 #include "comp1/TransferCurve.h"
 #include "plugkit/ui/ClipLights.h"
 #include "plugkit/ui/LevelHistory.h"
@@ -110,19 +109,14 @@ public:
     const juce::String getProgramName (int) override { return {}; }
     void changeProgramName (int, const juce::String&) override {}
 
-    // The version of the saved state's format, and of a Preset's. Restoring a session or loading a Preset brings an
-    // older one up to it one version at a time, and loads what it knows of a newer one. Bump it, and add a step to
-    // the migration, whenever the format changes. Version 1 is the parameters' state with its version; version 2
-    // adds A/B Compare.
-    static constexpr int stateVersion = 2;
+    // Session and factory preset format after the compressor redesign.
+    static constexpr int stateVersion = 3;
 
-    // The Expanded View's logical size (as at 100% UI Scale), and its limits: at the minimum every section fits, the
-    // section rows' grid (both rows as wide, Detection under Gate and Compressor) inside the window's padding, and each
-    // size is whole pixels at every UI Scale.
+    // Each view remembers its own logical size.
     static constexpr plugkit::ui::Session::Window expandedWindow { { staple::tokens::layout::editorMediumWidth, staple::tokens::layout::editorMediumHeight },
                                                        { 1060, 680 }, { 2560, 1600 } };
-    // Compact changes the controls, keeping the same host window and UI scale.
-    static constexpr auto compactWindow = expandedWindow;
+    static constexpr plugkit::ui::Session::Window compactWindow { { 760, 584 }, { 680, 560 }, { 2560, 1600 } };
+
     static const plugkit::ui::Session::Window& windowOf (View view) { return view == View::compact ? compactWindow : expandedWindow; }
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -137,17 +131,6 @@ public:
     // The host parameters, which the editor's controls attach to.
     juce::AudioProcessorValueTreeState& parameterState() { return parameters; }
 
-    // The Styles the editor offers: the ones with defaults to write (comp1/Style.h), which is all eight, in the frozen
-    // order, the four Character Styles then the four Source Styles.
-    static const std::vector<Style>& offeredStyles();
-    // Chooses an offered Style, from the message thread, as the footer's Style selector does: writes the Style parameter
-    // and exactly that Style's defaults (ADR 0002), its default Comp, Comp Follow on and Auto Gain on among
-    // them, inside gestures, as one undo step, and returns true. Choosing the
-    // Style already chosen writes its defaults again. A Style not offered changes nothing and returns false. Nothing
-    // else writes a Style's defaults: restoring a session, loading a Preset, an A/B switch, undo and redo put back the
-    // values they hold, and Host Automation can't set Style.
-    bool chooseStyle (Style style);
-
     // Apply a completed Learn measurement (loud active detector level in dB), on the message thread.
     // Keep the audible Ratio, return to Manual and set Threshold in one edit. False if bypassed or
     // no compression is possible at this level. No detector history or Learn mode goes into state.
@@ -159,37 +142,17 @@ public:
     double effectiveThresholdDb() const;
     void setAutoThreshold (bool enable);
 
-    // Comp Follow from the editor (ADR 0004), from the message thread: the plugin writes parameters only inside these
-    // and chooseStyle(), setAutoThreshold() or learnThreshold(), never on its own. Each writes inside gestures, as one undo step, and inside a transaction the
-    // editor holds, as part of its step, so the switch and the drag that follows are one undo step.
-    //
-    // stopFollowingComp(), as the editor turns Comp Follow off by editing Threshold or Ratio: while Comp Follow is on,
-    // writes it off and the Comp Curve's Threshold and Ratio at Comp, so the output doesn't change, and
-    // returns true. With Auto Threshold active it freezes the live value. Otherwise it leaves Manual alone.
-    bool stopFollowingComp();
-    // followComp(), as the editor turns Comp Follow on by grabbing Comp: while Comp Follow is off, writes Comp at the
-    // position nearest the effective Threshold on the Style's Comp Curve, clamped to its span, and Comp Follow on, and
-    // returns true; the Engine then glides onto the Comp Curve. With Comp Follow on it changes nothing and returns false.
-    bool followComp();
-    // The Threshold in dB and the Ratio (:1) the Style's Comp Curve sets at the current Comp: what the Engine plays
-    // while Comp Follow is on, and what the editor shows then. Any thread.
-    double followedThresholdDb() const;
-    double followedRatio() const;
-    // The Transfer Curve's settings the Engine plays at the host parameters: the Comp Curve's Threshold and Ratio at
-    // Comp while Comp Follow is on (followedThresholdDb, followedRatio), else the live Auto threshold or stored values. Knee and Range stay fixed.
-    // Any thread.
+    // The live transfer curve includes the tracked threshold while Auto is on.
     clean::Curve playedCurve() const;
     // The Settings the host parameters hold, as the Plugin Shell hands them to the Engine. Any thread.
     Settings heldSettings() const;
     // Auto Gain's estimate in dB (comp1/AutoGain.h, ADR 0010) for the settings the host parameters hold, from the
-    // played Transfer Curve, the timing and the Character, while Auto Gain is on, with Comp Follow on or off; else 0.
+    // played Transfer Curve, the timing and the Character, while Auto Gain is on, else 0.
     // What the Engine glides its Auto Gain to. Any thread.
     double appliedAutoGainDb() const;
 
-    // Whether the editor offers Stereo Placement and Stereo Link: only on a stereo track. On a mono one both keep
-    // their stored values and change nothing, the mono channel compressed as Stereo.
+    // On mono the stored placement is preserved and processing uses Stereo.
     bool isStereoPlacementAvailable() const { return getMainBusNumOutputChannels() == 2; }
-    bool isStereoLinkAvailable() const { return getMainBusNumOutputChannels() == 2; }
 
     // The sample rate prepareToPlay() was last given, in Hz, or 0 before the first: the rate the Engine plays at, so the
     // one the editor offers Oversampling at (comp1/Latency.h's maxOversampling). Any thread.
@@ -224,16 +187,11 @@ public:
     // The view the editor shows: the Session's (plugkit's Session::View, the suite's Full and Compact views, the
     // Expanded View being comp1's Full). Expanded for a new instance; saved with the session, read back on restore
     // (Expanded for a session saved without it), and in no Preset; not an undo step, and it makes no side Modified.
-    // Both layouts share the host window size and UI scale.
+    // Both layouts share the UI scale.
     View view() const;
     void setView (View view);
     // The hidden view's logical size (as at 100% UI Scale), within its limits: its default until it has been shown.
     juce::Point<int> hiddenViewSize() const;
-
-    // Preserve the former Detection disclosure flag for older sessions. The editor
-    // now exposes detector controls directly in Spectrum.
-    bool detectionOpen() const { return openDetection.load (std::memory_order_relaxed); }
-    void setDetectionOpen (bool open) { openDetection.store (open, std::memory_order_relaxed); }
 
     // Detection Audition, while the editor holds it: not a host parameter, and never saved. Any thread.
     void setDetectionAudition (bool held) { heldDetectionAudition.store (held, std::memory_order_relaxed); }
@@ -254,7 +212,6 @@ private:
     std::atomic<bool> heldDetectionAudition { false };
     plugkit::ui::ClipLights clipLights;
     std::atomic<DisplayTab> chosenDisplayTab { DisplayTab::level };
-    std::atomic<bool> openDetection { false };
 
     // Reports to the host the latency of the Processing Mode the host parameter holds (comp1/Latency.h), at the
     // sample rate last prepared: at prepareToPlay(), whenever Processing Mode changes (from the editor, or a host that

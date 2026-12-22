@@ -53,8 +53,11 @@ TransferCurveInset::TransferCurveInset (PluginProcessor& p, LevelHistory& histor
     controls::showRangeOf (thresholdValue, threshold);
     controls::showRangeOf (ratioValue, ratio);
     controls::showRangeOf (kneeValue, knee);
-    thresholdAttachment.emplace (thresholdValue, threshold, editHistory, [this] { processor.stopFollowingComp(); });
-    ratioAttachment.emplace (ratioValue, ratio, editHistory, [this] { processor.stopFollowingComp(); });
+    thresholdAttachment.emplace (thresholdValue, threshold, editHistory, [this] { if (processor.autoThresholdOn()) processor.setAutoThreshold (false); }, [this]() -> std::optional<double> {
+        if (processor.autoThresholdOn()) return processor.effectiveThresholdDb();
+        return std::nullopt;
+    });
+    ratioAttachment.emplace (ratioValue, ratio, editHistory, [] {});
     kneeAttachment = std::make_unique<juce::SliderParameterAttachment> (knee, kneeValue);
     setSize (insets::side, insets::side);
 }
@@ -185,14 +188,13 @@ void TransferCurveInset::paintOverChildren (juce::Graphics& g)
         staple::handles::paintReadout (g, handleCentre (card->at), insets::handleRadius, static_cast<float> (getWidth()), card->title, card->value);
 }
 
-void TransferCurveInset::beginEdit()
+void TransferCurveInset::beginEdit (bool editThreshold)
 {
-    if (thresholdEdit.has_value())
-        return;
-    // Threshold's grab turns Comp Follow off, writing the followed values; Ratio's then finds it off. Both inside the
-    // first's transaction, which the second nests in.
-    thresholdEdit.emplace (thresholdValue);
-    ratioEdit.emplace (ratioValue);
+    // Editing Ratio alone must leave Auto Threshold tracking.
+    if (editThreshold && ! thresholdEdit)
+        thresholdEdit.emplace (thresholdValue);
+    if (! editThreshold && ! ratioEdit)
+        ratioEdit.emplace (ratioValue);
 }
 
 void TransferCurveInset::beginKneeEdit()
@@ -251,16 +253,15 @@ TransferCurveInset::DragSetting TransferCurveInset::settingOf (InsetHandle which
 
 void TransferCurveInset::anchorAt (const juce::MouseEvent& e)
 {
-    // The setting's edit first: Threshold's grab may turn Comp Follow off, and the drag carries on from where that
-    // leaves it.
+    // Capture the live threshold before anchoring its drag.
     switch (drag->setting)
     {
         case DragSetting::threshold:
-            beginEdit();
+            beginEdit (true);
             drag->from = thresholdValue.getValue();
             break;
         case DragSetting::ratio:
-            beginEdit();
+            beginEdit (false);
             drag->from = ratioTravel();
             break;
         case DragSetting::knee:
@@ -277,7 +278,6 @@ void TransferCurveInset::grab (staple::DragHandle& handle, const juce::MouseEven
     drag = Drag { .grabbed = whichIs (handle), .setting = settingOf (whichIs (handle), e.mods) };
     edits.grab (e.mods);
     anchorAt (e);
-    // The grab may have turned Comp Follow off, which leaves the curve where it was.
     layOutHandles();
     kneeCueChanged();
 }
@@ -341,7 +341,7 @@ bool TransferCurveInset::keyPressed (const juce::KeyPress& key)
     if (kneeKey)
         beginKneeEdit();
     else
-        beginEdit();
+        beginEdit (arrow->horizontal);
     edits.keyHeld();
     if (kneeKey)
         setKneeTravel (kneeTravel() + by);
@@ -365,7 +365,8 @@ void TransferCurveInset::focusLost (FocusChangeType) { edits.focusLost(); }
 
 void TransferCurveInset::tick (double seconds)
 {
-    // Follows the played curve, whatever moved it, with the handles and the Knee cue.
+    thresholdAttachment->show();
+    ratioAttachment->show();
     layOutHandles();
     if (bypassFade.step (seconds))
         for (auto& h : handleComponents)

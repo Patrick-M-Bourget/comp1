@@ -1,6 +1,5 @@
 #pragma once
 
-#include "comp1/CompCurve.h"
 
 #include <plugkit/BandShape.h>
 #include <plugkit/Detection.h>
@@ -28,24 +27,14 @@ namespace parameterRanges
 {
 inline constexpr double inf = std::numeric_limits<double>::infinity();
 
-inline constexpr ParameterRange comp { 0.0, 100.0 };        // %; from compressing nothing to the Comp Curve's end
 inline constexpr ParameterRange threshold { -60.0, 0.0 };   // dB; comp1's own
 inline constexpr ParameterRange ratio { 1.0, inf };         // :1, up to ∞:1
 inline constexpr ParameterRange knee { 0.0, 72.0 };         // dB
 inline constexpr ParameterRange attack { 0.005, 250.0 };    // ms
 inline constexpr ParameterRange release { 5.0, 5000.0 };    // ms; comp1's own
 inline constexpr ParameterRange hold { 0.0, 500.0 };        // ms
-inline constexpr ParameterRange range { 0.0, 60.0 };        // dB; comp1's own: its top sets no limit
 inline constexpr ParameterRange colour { 0.0, 100.0 };      // %; comp1's own: none to the Character's tuned amount
-inline constexpr ParameterRange drive { 0.0, 24.0 };        // dB; comp1's own
-// Dry and Wet, each from Off (-inf) up. Pro-C 3's help ("Time controls") names its Dry Gain and Wet Gain knobs but
-// gives no range, so these are comp1's own, for this reason: +12 dB of boost over unity is enough to bring a quiet
-// parallel path up level with a heavily compressed one.
-inline constexpr ParameterRange dry { -inf, 12.0 };         // dB; comp1's own
-inline constexpr ParameterRange wet { -inf, 12.0 };         // dB; comp1's own
 inline constexpr ParameterRange lookahead { 0.0, 5.0 };     // ms; ADR 0001's budget for it
-inline constexpr ParameterRange stereoLink { 0.0, 100.0 };  // %
-inline constexpr ParameterRange ceiling { -30.0, 0.0 };     // dBFS; comp1's own, with dyn-lab's reasons (CEILING_RANGE)
 // The Detection EQ's, which dyn-lab doesn't model. Pro-C 3's manual gives its side chain filters' Slopes up to
 // 96 dB/oct ("Side chain section"), and no other range of its side chain EQ, so the rest are comp1's own (ADR 0008).
 inline constexpr ParameterRange detectionFrequency { 10.0, 30000.0 }; // Hz; comp1's own: 20 Hz to 20 kHz with room each side
@@ -54,34 +43,12 @@ inline constexpr ParameterRange detectionGain { -30.0, 30.0 };        // dB; com
 inline constexpr ParameterRange detectionQ { 0.025, 40.0 };           // comp1's own: from a wide tilt to a narrow peak
 } // namespace parameterRanges
 
-// How long turning Comp Follow on or off glides over, in ms: dyn-lab's COMP_FOLLOW_GLIDE_MS, with its reasons
-// (tools/dyn-lab/USAGE.md, "Comp"). A fixed time, so playback reproduces it (ADR 0004).
-inline constexpr double compFollowGlideMs = 300.0;
-
-// The Characters: the four Styles that carry DSP (ADR 0002), in Style's order, Style's first four, so frozen with it
-// (ADR 0003). The Engine always plays a Character, never a Style: the Plugin Shell maps Style to one (comp1/Style.h).
 enum class Character
 {
     Clean,
     VCA,
     FET,
     Opto,
-};
-
-// Where the Saturation stage sits on the Wet path. Hosts store it as a choice by index, so the order is frozen
-// (ADR 0003): a new position goes at the end.
-enum class SaturationPosition
-{
-    Before, // ahead of the compressor and its detection: the compressor reacts to the saturated signal
-    After,  // after the compressor, before Auto Gain: the compressor reacts to the unsaturated signal
-};
-
-// Where the Gate sits. Hosts store it as a choice by index, so the order is frozen (ADR 0003): a new position goes at
-// the end.
-enum class GatePosition
-{
-    Pre,  // on the main input, ahead of the Dry/Wet split: it lowers the Dry and the Wet path alike
-    Post, // on the Wet path directly after the compressor: the Dry path is never gated
 };
 
 // What the compressor's detection listens to: the main input (Internal), or the Sidechain (External). Saved by index,
@@ -135,52 +102,15 @@ enum class StereoPlacement
     Stereo,
     Mid,
     Side,
+    DualMono,
 };
 
 // Everything the Engine plays, in one value: the Plugin Shell builds it from the host parameters and hands it over
 // whole (Engine::setSettings). A default Settings holds every host parameter's default.
 struct Settings
 {
-    // The Gate: on or off, Gate Threshold and Gate Range in dB, Gate Attack, Gate Release and Gate Hold in ms, in the
-    // compressor's ranges of the same names (parameterRanges), with dyn-lab's defaults (its Gate). It listens to the
-    // Detection Source after the Detection EQ. Where it sits is gatePosition, beside it, so a Style, which writes the
-    // Gate whole, never moves it.
-    struct Gate
-    {
-        bool on = false;
-        double thresholdDb = -40.0;
-        double rangeDb = 20.0;
-        double attackMs = 1.0;
-        double releaseMs = 100.0;
-        double holdMs = 20.0;
-
-#if defined(__GNUC__)
-    #pragma GCC diagnostic push
-    #pragma GCC diagnostic ignored "-Wfloat-equal" // exactly equal: settings that changed nothing are skipped
-#endif
-        bool operator== (const Gate&) const = default;
-#if defined(__GNUC__)
-    #pragma GCC diagnostic pop
-#endif
-    };
-    Gate gate;
-    // Gate Position: Pre, first in the chain on the main input before the Dry/Wet split, listening to the input; or
-    // Post, on the Wet path directly after the compressor, listening with Internal to the compressed signal. With
-    // External it listens to the Sidechain at either.
-    GatePosition gatePosition = GatePosition::Pre;
-
-    // The compressor's Character: how it detects, and its Colour. Not a host parameter: the Style host parameter sets
-    // it (comp1/Style.h).
     Character character = Character::Clean;
-    // Comp, in % (parameterRanges::comp), and Comp Follow (ADR 0004): while Comp Follow is on, the compressor takes
-    // Threshold and Ratio from the Comp Curve at Comp, in place of the stored ones. Off, the default, it plays the
-    // stored settings. Turning it on or off glides over a fixed time. Auto Gain is autoGain's alone, either way.
-    // The Comp Curve is not a host parameter, as the Character isn't: the Plugin Shell fills it from Style
-    // (comp1/Style.h's compCurveOf). The defaults are Clean's, its default Comp and its curve.
-    double comp = 50.0;
-    bool compFollow = false;
-    bool autoThreshold = false; // Follow takes precedence. The adaptive threshold is local to playback.
-    CompCurve compCurve = cleanCompCurve;
+    bool autoThreshold = false;
     // The compressor, in parameterRanges' units, with dyn-lab's defaults.
     double thresholdDb = -18.0;
     double ratio = 4.0; // parameterRanges::inf for ∞:1
@@ -191,48 +121,25 @@ struct Settings
     // transients (dyn-lab's USAGE.md, "Auto Release").
     bool autoRelease = false;
     double holdMs = 0.0;
-    double rangeDb = 60.0; // the most Gain Reduction the compressor applies
-    // Colour, in % (0 to 100): how much of its Character's own distortion, which grows with the Gain Reduction, the
-    // compressor adds (dyn-lab's USAGE.md, "Colour"). Clean has none, at any Colour.
-    double colour = 100.0;
-    // Auto Gain, on the Wet path after the compressor: estimated from the settings, never measured (ADR 0010): from
-    // Threshold, Ratio, Knee and Range, the derived ones while Comp Follow is on; Attack, Release, Auto Release and
-    // Hold; and the Character. On or off as stored, whatever Comp Follow (ADR 0004).
+    double colour = 0.0; // Post-compression harmonic amount, 0–100%.
+    bool colourEnabled = true;
     bool autoGain = false;
-    // Saturation, on the Wet path: one soft-clip shape, Drive dB into it, level-compensated, so below the shape's knee
-    // (full scale at Drive 0 dB) it passes the signal through bit for bit (dyn-lab's USAGE.md, "Saturation").
-    bool saturation = false;
-    double driveDb = 6.0;
-    SaturationPosition saturationPosition = SaturationPosition::After;
-
-    // Dry and Wet, in dB, -parameterRanges::inf for Off: the levels the Dry path (the input, delayed to match the Wet
-    // path) and the Wet path are summed at, before Output Gain. The defaults, Dry Off and Wet 0 dB, play the Wet path
-    // alone, bit for bit.
-    double dryDb = -parameterRanges::inf;
-    double wetDb = 0.0;
-
     // The Output section, plugkit's (eq1's, plugkit::OutputStage): Output Gain in dB (-infinity for silence, up to
     // +36), Output Pan (-1 to 1) in its Pan Mode, and Phase Invert, applied to the whole output after Dry and Wet are
-    // summed, before the Limiter, so nothing they do passes the Ceiling.
+    // summed.
     double outputGainDb = 0.0;
     double outputPan = 0.0;
     plugkit::PanMode panMode = plugkit::PanMode::LeftRight;
     bool phaseInvert = false;
-    // The Limiter, last, after Output Gain: on or off, and its Ceiling in dBFS, the highest level it lets through,
-    // as the sample peak in Zero Latency and the true peak in High Quality.
-    bool limiter = false;
-    double ceilingDb = 0.0;
 
     // Detection Source: what the detection stage feeds the compressor's detector.
     DetectionSource detectionSource = DetectionSource::Internal;
     // The Detection EQ, which filters the detection source's channels before the detector hears them.
     DetectionEq detectionEq;
 
-    // Where on a stereo track the compressor works: the part Stereo Placement picks, and with Stereo, Stereo Link in %
-    // (0 to 100), how much the two channels share one Gain Reduction, from each channel's own at 0% to the larger of
-    // the two at 100% (comp1's own default, ADR 0008). A mono track is compressed as Stereo, whatever they hold.
+    // Stereo shares the stronger reduction. Dual Mono keeps each channel independent.
+    // Mid and Side affect only the selected component. Mono ignores the choice.
     StereoPlacement stereoPlacement = StereoPlacement::Stereo;
-    double stereoLink = 100.0;
 
     // Detection Audition: not a host parameter, and never saved. Held while the editor holds it, it plays the
     // detection signal in place of the Dry and Wet sum, before Output Gain.

@@ -1,10 +1,7 @@
 #pragma once
 
-// Colour: a Character's own distortion, which grows with its Gain Reduction (dyn-lab's USAGE.md, "Colour"). The
-// saturation module's shape and anti-aliased residual (Saturation.h), unchanged, driven by the Character's mapping of
-// the Gain Reduction applied, sample by sample. The compressor works out each voice's Colour controls and applies only
-// its gain; Colour itself runs in the After section, on the compressed signal, ahead of Saturation After (ADR 0009):
-// in High Quality at the Oversampling in force, in Zero Latency at the host rate, so both modes share one formula.
+// Colour mixes a single character-dependent soft-clip residual into the compressed
+// signal before Auto Gain. High Quality oversamples that residual only.
 
 #include "Saturation.h"
 
@@ -34,7 +31,7 @@ struct ColourAt
 // alone. It is the default Threshold, so every figure at the defaults is the drive's alone.
 inline const double colourThresholdReferenceDb = Settings {}.thresholdDb;
 
-// A Character's Colour mapping (dyn-lab's COLOUR_MAPPINGS): the most its weight reaches, and the Gain Reductions in dB
+// Character-specific harmonic weighting and the gain reductions in dB
 // over which its weight and its drive rise.
 struct ColourMapping
 {
@@ -43,20 +40,20 @@ struct ColourMapping
     double driveDb = 1.0;
 };
 
-// The Colour mapping at a Gain Reduction and a Threshold in dB, before the Colour control scales its weight: the weight
-// mapping.weight × (1 - e^(-GR / mapping.weightDb)), and the drive Drive's top × (1 - e^(-GR / mapping.driveDb)),
-// which nears it and never passes it, plus the tracking, colourThresholdReferenceDb less Threshold. The weight is
-// exactly 0 with no Gain Reduction, and each rises smoothly with it.
-//
-// The tracking drives the shape relative to Threshold: at a steady Gain Reduction and Ratio the compressed signal sits
-// a fixed distance from Threshold, so its Colour is the same at every Threshold (dyn-lab's USAGE.md, "Colour").
-inline ColourAt colourAt (const ColourMapping& mapping, double gainReductionDb, double thresholdDb)
+// One residual covers both steady harmonic enrichment and the extra response to
+// compression. A bounded threshold offset keeps the effect audible on lower-level
+// tracks without ever feeding the detector. Amount opens the knee and raises the
+// wet weight together. Drive starts just over the reference level so even a
+// gently compressed phrase responds in the first quarter of the dial.
+inline ColourAt colourAt (const ColourMapping& mapping, double reductionDb, double thresholdDb, double amount)
 {
-    if (! (gainReductionDb > 0.0))
+    if (amount <= 0.0)
         return {};
-    return { .weight = mapping.weight * -std::expm1 (-gainReductionDb / mapping.weightDb),
-             .driveDb = parameterRanges::drive.high * -std::expm1 (-gainReductionDb / mapping.driveDb)
-                        + (colourThresholdReferenceDb - thresholdDb) };
+    const double reduction = std::max (0.0, reductionDb);
+    const double dynamic = -std::expm1 (-reduction / mapping.weightDb);
+    const double tracking = std::clamp (colourThresholdReferenceDb - thresholdDb, -6.0, 18.0);
+    const double drive = 21.0 + 2.0 * amount + tracking - 4.0 * std::expm1 (-reduction / mapping.driveDb);
+    return { .weight = amount * (0.04 + mapping.weight * (0.6 + dynamic)), .driveDb = drive };
 }
 
 // One voice's Colour controls over a piece of the Wet path, which the compressor hands the After section: its

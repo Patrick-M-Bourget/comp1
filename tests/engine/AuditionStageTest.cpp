@@ -102,12 +102,12 @@ TEST_CASE ("Audition stage: held under Stereo, a mono detection signal plays on 
     }
 }
 
-TEST_CASE ("Audition stage: High Quality delays the detection signal by the Wet path's latency less one Oversampling section, and Zero Latency keeps the delay fed")
+TEST_CASE ("Audition stage: High Quality delays the detection signal by the Wet path's latency, and Zero Latency keeps the delay fed")
 {
     const double sampleRate = 48000.0;
     const int totalSamples = 960;
     const int splitSamples = 480; // Zero Latency runs the first half, High Quality the second
-    const int delay = wetPathLatencySamples (ProcessingMode::HighQuality, sampleRate) - oversamplingSectionSamples;
+    const int delay = wetPathLatencySamples (ProcessingMode::HighQuality, sampleRate);
 
     // The detection signal, kept at full size so pieces can point into it.
     auto stream = rampChannels (0, totalSamples, 2);
@@ -162,7 +162,7 @@ TEST_CASE ("Audition stage: High Quality delays the detection signal by the Wet 
     }
     CHECK (zeroLatencyOut == expectedZeroLatency);
 
-    // High Quality: the Wet piece is the detection signal delayed by the Wet path's latency less one Oversampling section.
+    // High Quality: the Wet piece is the detection signal delayed by the Wet path's latency.
     std::vector<float> expectedHighQuality (static_cast<std::size_t> (totalSamples - splitSamples) * 2, 0.0f);
     for (int i = 0; i < totalSamples - splitSamples; ++i)
     {

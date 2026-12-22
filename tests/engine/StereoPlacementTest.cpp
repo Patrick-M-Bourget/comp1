@@ -83,23 +83,21 @@ TEST_CASE ("Stereo Placement Mid or Side compresses that part by the Transfer Cu
     CHECK (std::abs (20.0 * std::log10 (static_cast<double> (loudOut.back()) / static_cast<double> (loud.back())) + loudReductionDb) <= 0.01);
 }
 
-TEST_CASE ("With no Gain Reduction the output is the input bit for bit in every Stereo Placement, at every Stereo Link")
+TEST_CASE ("With no Gain Reduction the output is the input bit for bit in every Stereo Placement")
 {
     const auto placement = GENERATE (from_range (test::stereoPlacements()));
-    const double stereoLink = GENERATE (0.0, 37.0, 100.0);
-    CAPTURE (placement, stereoLink);
+    CAPTURE (placement);
     // Noise peaking at -6 dB, under the Knee of a 0 dB Threshold, in every part.
     const auto input = test::noise (2, numSamples);
-    CHECK (test::played ({ .thresholdDb = 0.0, .stereoPlacement = placement, .stereoLink = stereoLink }, sampleRate, input) == input);
+    CHECK (test::played ({ .thresholdDb = 0.0, .stereoPlacement = placement }, sampleRate, input) == input);
 }
 
-TEST_CASE ("A mono track is compressed as Stereo whatever Stereo Placement and Stereo Link hold")
+TEST_CASE ("A mono track is compressed as Stereo whatever Stereo Placement holds")
 {
     const auto placement = GENERATE (from_range (test::stereoPlacements()));
-    const double stereoLink = GENERATE (0.0, 37.0, 100.0);
-    CAPTURE (placement, stereoLink);
+    CAPTURE (placement);
     const auto input = test::noise (1, numSamples);
-    CHECK (test::played ({ .stereoPlacement = placement, .stereoLink = stereoLink }, sampleRate, input) == test::played ({}, sampleRate, input));
+    CHECK (test::played ({ .stereoPlacement = placement }, sampleRate, input) == test::played ({}, sampleRate, input));
 }
 
 namespace

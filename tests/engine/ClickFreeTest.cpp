@@ -1,6 +1,5 @@
 #include "Measure.h"
 #include "comp1/Latency.h"
-#include "comp1/Style.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -101,20 +100,13 @@ struct Jump
     std::string setting;
     std::function<void (Settings&, bool)> set; // sets a when the bool is false, b when true
     // When it has any, the jump is measured against the steady tone with each of these settings, rather than against
-    // a pure sine: Saturation's own harmonics sharpen the tone's corners past a sine's.
+    // a pure sine: Colour's harmonics sharpen the tone's corners past a sine's.
     std::vector<std::function<void (Settings&)>> steady = {};
     int numChannels = 1; // the track it is heard on
     Envelope amplitude = [] (double) { return toneAmplitude; };
 };
 
-// Saturation on at Drive 24 dB, which pushes the tone (-12 dB) 12 dB into the shape.
-void saturating (Settings& s)
-{
-    s.saturation = true;
-    s.driveDb = 24.0;
-}
-
-// Stereo Link and Stereo Placement, which only a stereo track hears, with Threshold low enough that the Mid and the
+// Stereo Placement, which only a stereo track hears, with Threshold low enough that the Mid and the
 // Side are compressed too.
 Jump onStereo (std::string setting, std::function<void (Settings&, bool)> set)
 {
@@ -158,9 +150,10 @@ void freeBandAtTone (Settings& s)
 // Threshold, compressed by 22.5 dB to -10.5 dB and driven 23.7 dB, 13 dB into the shape.
 double colourful (double) { return 4.0; }
 
-void onVca (Settings& s) { s.character = Character::VCA; }
-void onFet (Settings& s) { s.character = Character::FET; }
-void onOpto (Settings& s) { s.character = Character::Opto; }
+void onClean (Settings& s) { s.character = Character::Clean; s.colour = 100.0; }
+void onVca (Settings& s) { s.character = Character::VCA; s.colour = 100.0; }
+void onFet (Settings& s) { s.character = Character::FET; s.colour = 100.0; }
+void onOpto (Settings& s) { s.character = Character::Opto; s.colour = 100.0; }
 // High Quality at 8x, which plays each rate's cap: Colour oversampled in the After section.
 void oversampledColour (Settings& s)
 {
@@ -188,110 +181,6 @@ Jump trackedThresholdJump (void (*character) (Settings&), std::string setting)
              colourful };
 }
 
-// The Limiter on, the tone (-12 dB) pushed 24 dB by Output Gain, 12 dB over the Ceiling's top, in mode.
-void limitingTone (Settings& s, ProcessingMode mode)
-{
-    s.processingMode = mode;
-    s.outputGainDb = 24.0;
-    s.limiter = true;
-}
-
-// The Limiter switching on and off on the tone, in mode, against the steady tone limited, whose corners are sharper
-// than a sine's.
-Jump limiterJump (ProcessingMode mode, std::string setting)
-{
-    return { std::move (setting),
-             [mode] (Settings& s, bool b) {
-                 limitingTone (s, mode);
-                 s.limiter = b;
-             },
-             { [mode] (Settings& s) { limitingTone (s, mode); } } };
-}
-
-// The Ceiling jumping across its range, the Limiter on, in mode: from no limiting to 18 dB of it, against the steady
-// tone limited at the bottom.
-Jump ceilingJump (ProcessingMode mode, std::string setting)
-{
-    const auto atBottom = [mode] (Settings& s) {
-        s.processingMode = mode;
-        s.limiter = true;
-        s.ceilingDb = parameterRanges::ceiling.low;
-    };
-    return { std::move (setting),
-             [mode, atBottom] (Settings& s, bool b) {
-                 atBottom (s);
-                 s.ceilingDb = b ? parameterRanges::ceiling.low : parameterRanges::ceiling.high;
-             },
-             { atBottom } };
-}
-
-// The Gate on, at a Gate Threshold the tone (-12 dB) sits 12 dB under, past the closing level: closed on it.
-void gateClosed (Settings& s)
-{
-    s.gate.on = true;
-    s.gate.thresholdDb = 0.0;
-}
-
-// The tone in and out of the Gate: 80 ms 18 dB over its Gate Threshold, then 80 ms 18 dB under it, each change a 5 ms
-// raised cosine, so it opens and closes on the tone. Each cycle is an odd length against the jumps' 50 ms, so they
-// land at a different point of the opening and closing each time.
-constexpr double gatingThresholdDb = -30.0;
-double gatingAmplitude (double seconds)
-{
-    constexpr double held = 0.08, change = 0.005;
-    const double loud = toneAmplitude, quiet = toneAmplitude * std::pow (10.0, -36.0 / 20.0);
-    const double t = std::fmod (seconds, 2.0 * (held + change));
-    const auto fade = [] (double from, double to, double x) { return from + (to - from) * (1.0 - std::cos (std::numbers::pi * x)) / 2.0; };
-    if (t < held)
-        return loud;
-    if (t < held + change)
-        return fade (loud, quiet, (t - held) / change);
-    if (t < 2.0 * held + change)
-        return quiet;
-    return fade (quiet, loud, (t - 2.0 * held - change) / change);
-}
-
-// The Gate opening and closing on the tone, with Gate Hold 0 ms so it closes well within each quiet part.
-void gating (Settings& s)
-{
-    s.gate.on = true;
-    s.gate.thresholdDb = gatingThresholdDb;
-    s.gate.holdMs = 0.0;
-}
-
-// A jump in one of the Gate's times while it opens and closes on the tone: set (s, b) sets the time, a when b is
-// false. Measured against the tone gated steadily at each, whose openings and closings are corners of their own.
-Jump gateTimeJump (std::string setting, void (*set) (Settings&, bool))
-{
-    return { std::move (setting),
-             [set] (Settings& s, bool b) {
-                 gating (s);
-                 set (s, b);
-             },
-             { [set] (Settings& s) {
-                  gating (s);
-                  set (s, false);
-              },
-               [set] (Settings& s) {
-                   gating (s);
-                   set (s, true);
-               } },
-             1,
-             gatingAmplitude };
-}
-
-// A Style change mid-compression, at Colour 100%: from's Character and defaults, then to's, every one of them applied
-// at once from the Style table, as the Plugin Shell hands them over. The Character crossfades, and every setting the
-// Style writes glides or fades as it does alone. Against the steady tone at each Style.
-Jump styleJump (Style from, Style to, std::string setting)
-{
-    return { std::move (setting),
-             [from, to] (Settings& s, bool b) { applyStyle (b ? to : from, s); },
-             { [from] (Settings& s) { applyStyle (from, s); }, [to] (Settings& s) { applyStyle (to, s); } },
-             1,
-             colourful };
-}
-
 Jump placementJump (StereoPlacement a, StereoPlacement b, std::string setting)
 {
     return onStereo (std::move (setting), [a, b] (Settings& s, bool toB) { s.stereoPlacement = toB ? b : a; });
@@ -300,36 +189,6 @@ Jump placementJump (StereoPlacement a, StereoPlacement b, std::string setting)
 const std::vector<Jump>& jumps()
 {
     static const std::vector<Jump> all {
-        // The Gate's, first: on and off while it closes on the tone; its Gate Threshold across the tone and its Gate
-        // Range from none to the most while it is closed; its times while it opens and closes on the tone; and its
-        // Gate Position.
-        { "Gate", [] (Settings& s, bool b) {
-             gateClosed (s);
-             s.gate.on = b;
-         } },
-        // Across the tone the Gate opens and closes on it by 20 dB, each one pole, which starts moving at full speed:
-        // at the default Gate Attack (1 ms) and Gate Release (100 ms) that start is itself a corner over the limit at
-        // 88.2 kHz and up, whatever the glide. How fast the Gate opens and closes is those settings' job, so the row
-        // sets them slower.
-        { "Gate Threshold", [] (Settings& s, bool b) {
-             gateClosed (s);
-             s.gate.attackMs = 10.0;
-             s.gate.releaseMs = 300.0;
-             s.gate.thresholdDb = b ? 0.0 : -40.0;
-         } },
-        { "Gate Range", [] (Settings& s, bool b) {
-             gateClosed (s);
-             s.gate.rangeDb = b ? 60.0 : 0.0;
-         } },
-        gateTimeJump ("Gate Attack", [] (Settings& s, bool b) { s.gate.attackMs = b ? 50.0 : 1.0; }),
-        gateTimeJump ("Gate Release", [] (Settings& s, bool b) { s.gate.releaseMs = b ? 2000.0 : 20.0; }),
-        gateTimeJump ("Gate Hold", [] (Settings& s, bool b) { s.gate.holdMs = b ? 500.0 : 0.0; }),
-        // Gate Position Pre and Post while the Gate is closed on the tone at both: at Pre the compressor hears the
-        // tone Gate Range down and leaves it, at Post it compresses the tone before the Gate lowers it.
-        { "Gate Position", [] (Settings& s, bool b) {
-             gateClosed (s);
-             s.gatePosition = b ? GatePosition::Post : GatePosition::Pre;
-         } },
         { "Threshold", [] (Settings& s, bool b) { s.thresholdDb = b ? -40.0 : 0.0; } },
         { "Ratio", [] (Settings& s, bool b) { s.ratio = b ? infinity : 1.0; } },
         { "Knee", [] (Settings& s, bool b) { s.kneeDb = b ? 72.0 : 0.0; } },
@@ -337,7 +196,6 @@ const std::vector<Jump>& jumps()
         { "Release", [] (Settings& s, bool b) { s.releaseMs = b ? 5000.0 : 20.0; } },
         { "Auto Release", [] (Settings& s, bool b) { s.autoRelease = b; } },
         { "Hold", [] (Settings& s, bool b) { s.holdMs = b ? 500.0 : 0.0; } },
-        { "Range", [] (Settings& s, bool b) { s.rangeDb = b ? 60.0 : 0.0; } },
         { "Auto Gain", [] (Settings& s, bool b) { s.autoGain = b; } },
         // With Auto Gain on, its estimate moves with the timing, across the Auto Gain grid's span, and glides there.
         { "Attack, with Auto Gain", [] (Settings& s, bool b) {
@@ -356,40 +214,7 @@ const std::vector<Jump>& jumps()
              s.autoGain = true;
              s.holdMs = b ? 100.0 : 0.0;
          } },
-        // Comp Follow on and off, the stored settings compressing nothing and the Comp Curve at its deepest: every switch
-        // after the first lands mid-glide and turns it round. Comp jumping end to end while following.
-        { "Comp Follow", [] (Settings& s, bool b) {
-             s.thresholdDb = 0.0;
-             s.ratio = 1.0;
-             s.comp = 100.0;
-             s.compFollow = b;
-         } },
-        { "Comp, following", [] (Settings& s, bool b) {
-             s.compFollow = true;
-             s.comp = b ? 100.0 : 0.0;
-         } },
-        { "Saturation",
-          [] (Settings& s, bool b) {
-              saturating (s);
-              s.saturation = b;
-          },
-          { saturating } },
-        { "Drive",
-          [] (Settings& s, bool b) {
-              saturating (s);
-              s.driveDb = b ? 24.0 : 0.0;
-          },
-          { saturating } },
-        { "Saturation Position",
-          [] (Settings& s, bool b) {
-              saturating (s);
-              s.saturationPosition = b ? SaturationPosition::Before : SaturationPosition::After;
-          },
-          { [] (Settings& s) {
-               saturating (s);
-               s.saturationPosition = SaturationPosition::Before;
-           },
-            saturating } },
+        { "Colour power", [] (Settings& s, bool b) { s.colourEnabled = b; s.colour = 100.0; } },
         // Held, the uncompressed input plays in place of the compressed one.
         { "Detection Audition", [] (Settings& s, bool b) { s.detectionAudition = b; } },
         // On, the input plays in place of the compressed tone at Output Gain +12 dB, in each Processing Mode.
@@ -461,7 +286,7 @@ const std::vector<Jump>& jumps()
              freeBandAtTone (s);
              s.detectionEq.freeBand.filter.q = b ? 40.0 : 0.025;
          } },
-        onStereo ("Stereo Link", [] (Settings& s, bool b) { s.stereoLink = b ? 100.0 : 0.0; }),
+        placementJump (StereoPlacement::Stereo, StereoPlacement::DualMono, "Stereo and Dual Mono"),
         placementJump (StereoPlacement::Stereo, StereoPlacement::Mid, "Stereo Placement, Stereo and Mid"),
         placementJump (StereoPlacement::Mid, StereoPlacement::Side, "Stereo Placement, Mid and Side"),
         placementJump (StereoPlacement::Side, StereoPlacement::Stereo, "Stereo Placement, Side and Stereo"),
@@ -484,58 +309,47 @@ const std::vector<Jump>& jumps()
         trackedThresholdJump (onFet, "Threshold, FET at Colour 100%"),
         // Mid-compression, at Colour 100%: Clean's gain and VCA's gain and Colour crossfade.
         { "Character, Clean and VCA",
-          [] (Settings& s, bool b) { s.character = b ? Character::VCA : Character::Clean; },
-          { onVca, [] (Settings&) {} },
+          [] (Settings& s, bool b) { (b ? onVca : onClean) (s); },
+          { onVca, onClean },
           1,
           colourful },
         // And Clean's gain and FET's loop and Colour.
         { "Character, Clean and FET",
-          [] (Settings& s, bool b) { s.character = b ? Character::FET : Character::Clean; },
-          { onFet, [] (Settings&) {} },
+          [] (Settings& s, bool b) { (b ? onFet : onClean) (s); },
+          { onFet, onClean },
           1,
           colourful },
         // And Clean's gain and Opto's loop, its two-stage release and its Colour.
         { "Character, Clean and Opto",
-          [] (Settings& s, bool b) { s.character = b ? Character::Opto : Character::Clean; },
-          { onOpto, [] (Settings&) {} },
+          [] (Settings& s, bool b) { (b ? onOpto : onClean) (s); },
+          { onOpto, onClean },
           1,
           colourful },
         // With Auto Gain on: the estimate moves to FET's at once and glides there while the voices crossfade.
         { "Character, Clean and FET, with Auto Gain",
           [] (Settings& s, bool b) {
               s.autoGain = true;
-              s.character = b ? Character::FET : Character::Clean;
+              (b ? onFet : onClean) (s);
           },
           { [] (Settings& s) {
                s.autoGain = true;
                onFet (s);
            },
-            [] (Settings& s) { s.autoGain = true; } },
+            [] (Settings& s) { s.autoGain = true; onClean (s); } },
           1,
           colourful },
         // And FET's loop and Colour and Opto's: Opto's parts start from FET's Gain Reduction.
         { "Character, FET and Opto",
-          [] (Settings& s, bool b) { s.character = b ? Character::Opto : Character::FET; },
+          [] (Settings& s, bool b) { (b ? onOpto : onFet) (s); },
           { onOpto, onFet },
           1,
           colourful },
-        // A Style change: from Clean's Style to each other Style's, between FET's and Opto's, and from Vocal's, which
-        // switches the Gate, Auto Release and the Limiter on, to Drums', which switches them off.
-        styleJump (Style::Clean, Style::VCA, "Style, Clean and VCA"),
-        styleJump (Style::Clean, Style::FET, "Style, Clean and FET"),
-        styleJump (Style::Clean, Style::Opto, "Style, Clean and Opto"),
-        styleJump (Style::FET, Style::Opto, "Style, FET and Opto"),
-        styleJump (Style::Clean, Style::Vocal, "Style, Clean and Vocal"),
-        styleJump (Style::Clean, Style::Instrument, "Style, Clean and Instrument"),
-        styleJump (Style::Clean, Style::Bus, "Style, Clean and Bus"),
-        styleJump (Style::Clean, Style::Drums, "Style, Clean and Drums"),
-        styleJump (Style::Vocal, Style::Drums, "Style, Vocal and Drums"),
         // In High Quality at the largest Oversampling allowed, where Colour is oversampled: VCA's and FET's Colour
         // crossfade in the After section, each worked out on the compressed signal.
         { "Character, VCA and FET, oversampled",
           [] (Settings& s, bool b) {
               oversampledColour (s);
-              s.character = b ? Character::FET : Character::VCA;
+              (b ? onFet : onVca) (s);
           },
           { [] (Settings& s) {
                oversampledColour (s);
@@ -566,21 +380,7 @@ const std::vector<Jump>& jumps()
             } },
           2,
           colourful },
-        // Dry and Wet, each from Off and from far below unity, with the other at 0 dB, so the two paths sum.
-        { "Dry, Off and 0 dB", [] (Settings& s, bool b) { s.dryDb = b ? 0.0 : -infinity; } },
-        { "Dry, -24 and +12 dB", [] (Settings& s, bool b) { s.dryDb = b ? 12.0 : -24.0; } },
-        { "Wet, Off and 0 dB", [] (Settings& s, bool b) {
-             s.dryDb = 0.0;
-             s.wetDb = b ? 0.0 : -infinity;
-         } },
-        { "Wet, -24 and +12 dB", [] (Settings& s, bool b) {
-             s.dryDb = 0.0;
-             s.wetDb = b ? 12.0 : -24.0;
-         } },
-        limiterJump (ProcessingMode::ZeroLatency, "Limiter"),
-        limiterJump (ProcessingMode::HighQuality, "Limiter, High Quality"),
-        ceilingJump (ProcessingMode::ZeroLatency, "Ceiling"),
-        ceilingJump (ProcessingMode::HighQuality, "Ceiling, High Quality"),
+        { "Mix", [] (Settings& s, bool b) { s.mix = b ? 1.0 : 0.0; } },
     };
     return all;
 }
@@ -750,17 +550,12 @@ TEST_CASE ("While a compressor setting glides, the output is the same however th
 TEST_CASE ("A Processing Mode switch, each way, mid-tone, does not click, at every Oversampling")
 {
     const auto host = anyHost();
-    // Dry Off, and Dry and Wet both at 0 dB, so both paths fade; and with the Limiter on, the tone pushed into it,
-    // measured against the steady tone limited in each mode.
-    const double dryDb = GENERATE (-infinity, 0.0);
-    const bool limiter = GENERATE (false, true);
+    const double mix = GENERATE (0.5, 1.0);
     // 1x, and 8x, which plays each rate's cap.
     const auto oversampling = GENERATE (Oversampling::x1, Oversampling::x8);
-    CAPTURE (host.sampleRate, host.cut, dryDb, limiter, static_cast<int> (oversampling));
-    const auto pushed = [dryDb, limiter, oversampling] (Settings& s, ProcessingMode mode) {
-        s.dryDb = dryDb;
-        if (limiter)
-            limitingTone (s, mode);
+    CAPTURE (host.sampleRate, host.cut, mix, static_cast<int> (oversampling));
+    const auto pushed = [mix, oversampling] (Settings& s, ProcessingMode mode) {
+        s.mix = mix;
         s.processingMode = mode;
         s.oversampling = oversampling;
     };
@@ -768,37 +563,28 @@ TEST_CASE ("A Processing Mode switch, each way, mid-tone, does not click, at eve
         pushed (s, alternating (time) ? ProcessingMode::HighQuality : ProcessingMode::ZeroLatency);
     });
     double steady = 1.0;
-    for (const auto mode : { ProcessingMode::ZeroLatency, ProcessingMode::HighQuality })
-        if (limiter)
-            steady = std::max (steady, discontinuity (playTone (host, [&pushed, mode] (double, Settings& s) { pushed (s, mode); }), host.sampleRate));
     CHECK (discontinuity (output, host.sampleRate) < clickLimit * steady);
 }
 
-TEST_CASE ("An Oversampling change, each way between 1x and the largest allowed, mid-tone, with Saturation or Colour on, does not click", "[sweep]")
+TEST_CASE ("An Oversampling change, each way between 1x and the largest allowed, mid-tone, with Colour on, does not click", "[sweep]")
 {
     const auto host = anyHost();
-    // Saturation Before and After, and Colour alone, on VCA and FET.
     const int scene = GENERATE (0, 1, 2, 3);
     CAPTURE (host.sampleRate, host.cut, scene);
     const auto largest = maxOversampling (host.sampleRate);
     const bool colour = scene >= 2;
-    // In High Quality, Saturation on at Drive 12 dB with the tone at -6 dB, 6 dB into the shape, and Ratio 1:1, so the
-    // shape works as hard at either position; or Colour, the tone compressed far enough for it to be heard.
     const auto saturatingAt = [scene, colour] (Settings& s, Oversampling oversampling) {
         s.processingMode = ProcessingMode::HighQuality;
         s.oversampling = oversampling;
         if (colour)
         {
+            s.colour = 100.0;
             s.character = scene == 2 ? Character::VCA : Character::FET;
             return;
         }
         s.ratio = 1.0;
-        s.saturation = true;
-        s.driveDb = 12.0;
-        s.saturationPosition = scene == 0 ? SaturationPosition::Before : SaturationPosition::After;
+        s.colour = scene == 0 ? 50.0 : 100.0;
     };
-    // Saturation's and Colour's harmonics sharpen the tone's corners past a sine's, so the change is measured against
-    // the steady tone at each end.
     // Long enough for six changes after the onset.
     const Envelope loud = [colour] (double seconds) { return colour ? colourful (seconds) : 2.0 * toneAmplitude; };
     constexpr double seconds = onsetSeconds + 0.3;

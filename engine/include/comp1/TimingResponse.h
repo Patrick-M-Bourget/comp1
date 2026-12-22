@@ -82,8 +82,7 @@ private:
 // The Timing Response at settings and sampleRate: a burst whose every sample has the same magnitude (a square wave), so
 // it reads its level on every Character but VCA, whose RMS reads it 3 dB over, then silence. Only the compressor's
 // level-following stage runs, the detector of the Character settings name (Clean, VCA, FET or Opto), from rest, with
-// its Attack, Release, Auto Release and Hold, and the Transfer Curve it plays (Comp Follow's Threshold and Ratio while
-// it is on, the stored Knee and Range), hearing the burst as an Internal Detection Source does; nothing else of the
+// its attack and release timing and the stored compressor curve. Nothing else in the
 // Engine runs, and no setting glides. So it is the Gain Reduction the Engine applies to the same burst at Detection
 // Source Internal with the Detection EQ off. The bands run the same detector again: Opto's rise twice more, and with
 // Auto Release on the recovery's two edges in place of the recovery, from the detector as the burst leaves it. Never
@@ -100,7 +99,7 @@ std::optional<TimingResponse> timingResponse (const Settings& settings, double s
 inline constexpr double drawnSampleRate = 48000.0;
 
 // Only the settings that shape the Timing Response, the rest at their defaults: the Character, Attack, Release, Auto
-// Release and Hold, and the Transfer Curve with Comp Follow's settings. Two settings that differ only elsewhere have the
+// Release and Hold, and the Transfer Curve. Two settings that differ only elsewhere have the
 // same response.
 Settings timingResponseShaping (const Settings& settings);
 

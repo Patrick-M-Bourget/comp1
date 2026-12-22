@@ -1,7 +1,8 @@
 #pragma once
 
-#include "CompFollowAttachment.h"
+#include "ThresholdAttachment.h"
 #include "LevelGraph.h"
+#include "plugkit/ui/FooterSelector.h"
 #include "LevelHistory.h"
 #include "PluginProcessor.h"
 #include "SpectrumDisplay.h"
@@ -21,33 +22,15 @@
 namespace comp1
 {
 
-// The Expanded View's display, one picture with three views: Level, Curve and Spectrum, picked on the suite's view
-// switch (staple::SegmentedSwitch, as delay1's and reverb1's Trail and Field) in its top-left corner, and under it the
-// chosen view:
-//
-// - **Level:** the Level and Gain Reduction Graph (LevelGraph), fed from the editor's level history, with the Threshold
-//   Line on it (plugkit's ThresholdLine), dragged up and down to set Threshold. The line is attached as the Threshold
-//   knob is, through a CompFollowAttachment (ADR 0004): a grab while Comp Follow is on turns it off first, in the same
-//   undo step, and while following it shows the followed Threshold. It is titled "Threshold Line", so the knob stays the
-//   one control titled "Threshold". While the Gate is on, its Gate Threshold shows as a dashed dyn-range line across the
-//   graph, captioned "GATE −30.0 dB" at its right.
-// - **Curve:** the Transfer Curve (TransferCurveInset, its Threshold and Ratio handles, Alt for Knee) and the Timing
-//   Response (TimingResponseInset, its Attack and Release handles) side by side, as large as the view lets them be.
-// - **Spectrum:** the Spectrum display (SpectrumDisplay), fed from the Engine's input and output taps.
-//
-// The top right shows the style name and the limiter light when enabled.
-//
-// Named "Display", and each view's content by its name, as a test finds them. The chosen view is the processor's
-// (PluginProcessor::displayTab): a pick on the switch chooses it, and the display follows the processor's on the
-// editor's tick, so it shows a restored session's.
-class Display final : public juce::Component, private plugkit::ui::EditorTick::Client, private LevelHistory::Subscriber
+class Display final : public juce::Component, private plugkit::ui::EditorTick::Client
 {
 public:
     Display (PluginProcessor& processor, LevelHistory& history);
     ~Display() override;
 
+    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
-    void paintOverChildren (juce::Graphics& g) override;
+
 
     // What a view shows, laid out under the switch, visible while its view is chosen.
     juce::Component& tabContent (DisplayTab tab);
@@ -64,20 +47,15 @@ public:
     TransferCurveInset& transferCurveInset() { return inset; }
     TimingResponseInset& timingResponseInset() { return timing; }
 
-    bool showsLimitLight() const { return limiterOn; }
-    bool isLimitLit() const { return limiting; }
-
-    static constexpr int switchGap = 16, contentGap = 6, curveGap = 12, cornerRight = 8, limitWidth = 64;
-    // Threshold and hold duration for the limiter light.
-    static constexpr double stateThresholdDb = 0.5, stateHoldSeconds = 0.3;
+    plugkit::ui::FooterSelector& keySelector() { return keySource; }
+    plugkit::ui::FooterSelector& placementSelector() { return placement; }
+    plugkit::ui::FooterSelector& characterSelector() { return character; }
+    static constexpr int contentGap = 6, curveGap = 12;
 
 private:
     void tick (double seconds) override;
-    void levelsRead (std::span<const LevelRecord> records) override;
     // Shows tab as the chosen one, with its content.
     void show (DisplayTab tab);
-    juce::Rectangle<float> topRow() const;
-    juce::Rectangle<float> limitArea() const;
 
     // A display view's row in tabs: the view, its name on the switch, and what it shows.
     struct Tab
@@ -88,10 +66,9 @@ private:
     };
 
     PluginProcessor& processor;
-    LevelHistory& levels;
     LevelGraph level;
     plugkit::ui::ThresholdLine line;
-    std::optional<CompFollowAttachment> lineAttachment;
+    std::optional<LiveThresholdAttachment> lineAttachment;
     bool compact = false;
     DisplayTab shown = DisplayTab::level;
     // The Curve view: the two graphs side by side.
@@ -107,11 +84,7 @@ private:
     } };
     staple::SegmentedSwitch views;
 
-    double sinceLimiting = 1.0e9;
-    bool limitingRead = false;
-    juce::String styleName;
-    bool limiterOn = false, limiting = false, gateOn = false;
-    double gateThresholdDb = 0.0;
+    plugkit::ui::FooterSelector keySource, placement, character;
 };
 
 } // namespace comp1

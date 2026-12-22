@@ -1,7 +1,6 @@
 #pragma once
 
 #include "comp1/Engine.h"
-#include "comp1/Style.h"
 
 #include <plugkit/RunGrid.h>
 #include <plugkit/test/Measure.h>
@@ -321,7 +320,7 @@ inline std::vector<double> steadyOutputsDb (const Settings& settings, const std:
 // Every Stereo Placement comp1 offers.
 inline const std::vector<StereoPlacement>& stereoPlacements()
 {
-    static const std::vector<StereoPlacement> all { StereoPlacement::Stereo, StereoPlacement::Mid, StereoPlacement::Side };
+    static const std::vector<StereoPlacement> all { StereoPlacement::Stereo, StereoPlacement::Mid, StereoPlacement::Side, StereoPlacement::DualMono };
     return all;
 }
 
@@ -402,29 +401,6 @@ inline int impulseDelaySamples (const Settings& settings, double sampleRate, int
 
 // --- The Dry/Wet null -------------------------------------------------------------------------------------------
 
-// A setting the Dry/Wet null must hold under: a row of the null's table, such as a Character at a Colour.
-// Oversampling adds one. Each row leaves the Wet path linear and aligned with no Gain Reduction.
-struct NullRow
-{
-    const char* name;
-    void (*apply) (Settings&);
-};
-
-// The settings that leave the Wet path unchanged (Ratio 1:1, Auto Gain off, Saturation off, Output Gain 0 dB) in mode
-// at lookaheadMs, with row applied and Dry and Wet at dryDb and wetDb.
-inline Settings nullSettings (const NullRow& row, ProcessingMode mode, double lookaheadMs, double dryDb, double wetDb)
-{
-    Settings settings { .ratio = 1.0, .autoGain = false, .saturation = false, .outputGainDb = 0.0, .processingMode = mode, .lookaheadMs = lookaheadMs };
-    settings.dryDb = dryDb;
-    settings.wetDb = wetDb;
-    row.apply (settings);
-    return settings;
-}
-
-// --- Clicks ------------------------------------------------------------------------------------------------------
-
-// --- Spectra: aliasing and harmonics, as dyn-lab's `aliasing` measures them ------------------------
-
 // --- Colour, as dyn-lab's `colour` measures it -------------------------------------------------------------------
 
 // dyn-lab's colour_level at Settings' defaults but Threshold: the input level whose Gain Reduction on the Transfer
@@ -452,91 +428,12 @@ inline std::vector<float> steadilyCompressedTone (Settings settings, double samp
     return played (settings, sampleRate, { tone }, { 512 }, &sidechain).front();
 }
 
-// --- The Limiter: true peak, and dyn-lab's reference signals (python3 tools/dyn-lab/dynlab.py limiter) ------------
-
-// How many samples each of dyn-lab's Limiter reference signals runs, before the Engine's latency is added.
-inline constexpr int limiterSignalSamples = 2048;
-
-// dyn-lab's fade-in: a raised cosine over 1 ms (LIMITER_FADE_MS), so a signal is band-limited from its first sample.
-inline double fadeIn (double sampleRate, int n)
-{
-    const double samples = 1.0e-3 * sampleRate;
-    return n >= samples ? 1.0 : 0.5 - 0.5 * std::cos (std::numbers::pi * n / samples);
-}
-
-// dyn-lab's limiter_tone: a sine at frequency, its peak at levelDb, faded in, from a phase of 0.3 radians.
-inline std::vector<float> limiterTone (double frequency, double levelDb, double sampleRate, int length)
-{
-    std::vector<float> tone (static_cast<std::size_t> (length));
-    for (int n = 0; n < length; ++n)
-        tone[static_cast<std::size_t> (n)] = static_cast<float> (gainOf (levelDb) * fadeIn (sampleRate, n)
-                                                                 * std::sin (2.0 * std::numbers::pi * frequency * n / sampleRate + 0.3));
-    return tone;
-}
-
-// dyn-lab's band_limited_noise: 64 sines evenly spaced in log frequency from 20 Hz to 20 kHz, phases from dyn-lab's
-// seeded generator (_white), faded in, its sample peak at levelDb.
-inline std::vector<float> bandLimitedNoise (double levelDb, double sampleRate, int length, std::uint32_t seed = 1)
-{
-    constexpr int tones = 64;
-    std::uint32_t state = seed;
-    std::vector<double> frequencies, phases;
-    for (int k = 0; k < tones; ++k)
-    {
-        state = 1664525u * state + 1013904223u;
-        frequencies.push_back (20.0 * std::pow (1000.0, static_cast<double> (k) / (tones - 1)));
-        phases.push_back (std::numbers::pi * (state / 2147483648.0 - 1.0));
-    }
-    std::vector<double> noise (static_cast<std::size_t> (length));
-    double peak = 0.0;
-    for (int n = 0; n < length; ++n)
-    {
-        double sum = 0.0;
-        for (std::size_t k = 0; k < frequencies.size(); ++k)
-            sum += std::sin (2.0 * std::numbers::pi * frequencies[k] * n / sampleRate + phases[k]);
-        noise[static_cast<std::size_t> (n)] = sum * fadeIn (sampleRate, n);
-        peak = std::max (peak, std::abs (noise[static_cast<std::size_t> (n)]));
-    }
-    std::vector<float> out;
-    for (const double x : noise)
-        out.push_back (static_cast<float> (x * gainOf (levelDb) / peak));
-    return out;
-}
-
-// dyn-lab's full_scale_burst: 256 samples of silence (BURST_START), then 1 kHz at full scale from its peak.
-inline constexpr int burstStart = 256;
-inline std::vector<float> fullScaleBurst (double sampleRate, int length)
-{
-    std::vector<float> burst (static_cast<std::size_t> (length));
-    for (int n = burstStart; n < length; ++n)
-        burst[static_cast<std::size_t> (n)] = static_cast<float> (std::cos (2.0 * std::numbers::pi * 1000.0 * (n - burstStart) / sampleRate));
-    return burst;
-}
-
-// One of dyn-lab's Limiter reference signals at a Ceiling, the tones and noise 12 dB over it (LIMITER_PUSH_DB),
-// length samples long.
-struct LimiterSignal
-{
-    const char* name;
-    std::vector<float> (*make) (double ceilingDb, double sampleRate, int length);
-};
-
-inline const std::vector<LimiterSignal>& limiterSignals()
-{
-    static const std::vector<LimiterSignal> all {
-        { "full-scale burst", [] (double, double sampleRate, int length) { return fullScaleBurst (sampleRate, length); } },
-        { "10 kHz tone", [] (double ceilingDb, double sampleRate, int length) { return limiterTone (10000.0, ceilingDb + 12.0, sampleRate, length); } },
-        { "19 kHz tone", [] (double ceilingDb, double sampleRate, int length) { return limiterTone (19000.0, ceilingDb + 12.0, sampleRate, length); } },
-        { "noise", [] (double ceilingDb, double sampleRate, int length) { return bandLimitedNoise (ceilingDb + 12.0, sampleRate, length); } },
-    };
-    return all;
-}
 
 
 // --- The performance scenes: seeded noise bursts, and the settings the CPU budget and the render scenes share -----
 
 // Noise bursts, the CPU budget's input and the render scenes': loud for the first burstLoudSeconds of every
-// burstPeriodSeconds and burstQuietDb under that for the rest, so the compressor, the Gate and the Limiter keep moving.
+// burstPeriodSeconds and burstQuietDb under that for the rest, so the compressor keeps moving.
 inline constexpr double burstPeriodSeconds = 0.2;
 inline constexpr double burstLoudSeconds = 0.1;
 inline constexpr double burstQuietDb = -34.0;
@@ -613,34 +510,16 @@ inline double referenceLevelDifferenceDb (const Settings& settings)
 }
 
 // How far Auto Gain may let the reference signal's level move, in dB: dyn-lab's AUTO_GAIN_TOLERANCE, over its Auto Gain
-// grid and along every Style's Comp Curve (tools/dyn-lab/USAGE.md, "autogain" and "Comp").
+// grid .
 inline constexpr double autoGainToleranceDb = 1.0;
 
-// Every Style, in the frozen order, as the tests know it from dyn-lab's STYLE_DEFAULTS, written here apart from the
-// Style table.
-inline const std::vector<Style>& everyStyle()
-{
-    static const std::vector<Style> all { Style::Clean, Style::VCA,        Style::FET, Style::Opto,
-                                          Style::Vocal, Style::Instrument, Style::Bus, Style::Drums };
-    return all;
-}
-
-// The worst case: every stage on, at its most costly. FET with its full Colour, High Quality at 8x Oversampling (the
-// cap at each rate: 4x at 96 kHz) with the most Lookahead, Saturation on, the Gate on and closing on the bursts' quiet
-// part (its Threshold over burstQuietDb), Dry and Wet both at 0 dB, and the Limiter on and limiting, Output Gain driving
-// the bursts' loud part well over its Ceiling, so its true-peak estimator and gain both work on every run.
 inline Settings worstCaseSettings()
 {
     Settings settings;
-    settings.gate.on = true;
-    settings.gate.thresholdDb = -20.0;
     settings.character = Character::FET;
     settings.colour = parameterRanges::colour.high;
-    settings.saturation = true;
-    settings.dryDb = 0.0;
-    settings.wetDb = 0.0;
     settings.outputGainDb = 12.0;
-    settings.limiter = true;
+    settings.mix = 0.5;
     settings.processingMode = ProcessingMode::HighQuality;
     settings.lookaheadMs = parameterRanges::lookahead.high;
     settings.oversampling = Oversampling::x8;

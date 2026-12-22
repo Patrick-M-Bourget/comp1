@@ -4,7 +4,6 @@
 
 #include "Playing.h"
 #include "TransferCurveGraph.h"
-#include "comp1/Style.h"
 #include "comp1/TransferCurve.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -34,91 +33,80 @@ struct Graphing : host::Playing
 
     comp1::TransferCurveGraph& graph() { return expandedView().display().transferCurveInset().graph(); }
 
-    // Waits for the graph to draw from thresholdDb, ratio, kneeDb and rangeDb (to the float a host parameter holds).
-    bool drawsFrom (double thresholdDb, double ratio, double kneeDb, double rangeDb)
+    // Waits for the graph to draw from thresholdDb, ratio, kneeDb (to the float a host parameter holds).
+    bool drawsFrom (double thresholdDb, double ratio, double kneeDb)
     {
-        return settleUntil ([&] { return isDrawingFrom (thresholdDb, ratio, kneeDb, rangeDb); });
+        return settleUntil ([&] { return isDrawingFrom (thresholdDb, ratio, kneeDb); });
     }
 
-    bool isDrawingFrom (double thresholdDb, double ratio, double kneeDb, double rangeDb)
+    bool isDrawingFrom (double thresholdDb, double ratio, double kneeDb)
     {
         const auto near = [] (double drawn, double expected) { return std::abs (drawn - expected) <= 1.0e-5 * std::max (1.0, std::abs (expected)); };
         const auto curve = graph().curve();
         return near (curve.thresholdDb, thresholdDb) && near (curve.inverseRatio, 1.0 / ratio) && near (curve.kneeDb, kneeDb)
-               && near (curve.rangeDb, rangeDb);
+               && std::isinf (curve.rangeDb);
     }
 
-    // What the graph should draw from now: the processor's Threshold and Ratio while Comp Follow is on, else the stored
-    // ones; the stored Knee and Range.
     bool drawsWhatPlays()
     {
         return settleUntil ([&] {
-            const bool following = value (parameters::compFollowId) > 0.5f;
-            return isDrawingFrom (following ? processor.followedThresholdDb() : value (parameters::thresholdId),
-                                  following ? processor.followedRatio() : value (parameters::ratioId),
-                                  value (parameters::kneeId),
-                                  value (parameters::rangeId));
+            return isDrawingFrom (processor.effectiveThresholdDb(), value (parameters::ratioId), value (parameters::kneeId));
         });
     }
 
-    void setCurve (float thresholdDb, float ratio, float kneeDb, float rangeDb)
+    void setCurve (float thresholdDb, float ratio, float kneeDb)
     {
         edit (parameters::thresholdId, thresholdDb);
         edit (parameters::ratioId, ratio);
         edit (parameters::kneeId, kneeDb);
-        edit (parameters::rangeId, rangeDb);
     }
 };
 
 } // namespace
 
-TEST_CASE ("The Transfer Curve Graph draws output as input less the Transfer Curve's Gain Reduction, for every Threshold, Ratio, Knee and Range", "[sweep]")
+TEST_CASE ("The Transfer Curve Graph draws output as input less the Transfer Curve's Gain Reduction, for every Threshold, Ratio, Knee", "[sweep]")
 {
     Graphing host;
     for (const float threshold : { -60.0f, -30.0f, -10.0f })
         for (const float ratio : { 1.0f, 2.0f, 4.0f, infinity })
             for (const float knee : { 0.0f, 12.0f, 72.0f })
-                for (const float range : { 60.0f, 10.0f })
+            {
+                CAPTURE (threshold, ratio, knee);
+                host.setCurve (threshold, ratio, knee);
+                REQUIRE (host.drawsFrom (host.value (parameters::thresholdId), host.value (parameters::ratioId), knee));
+                // The Transfer Curve the stored values set, as the Engine's public function reads them.
+                const comp1::clean::Curve played { .thresholdDb = host.value (parameters::thresholdId),
+                                                   .inverseRatio = 1.0 / host.value (parameters::ratioId),
+                                                   .kneeDb = knee, .rangeDb = infinity };
+                for (int input = -60; input <= 0; ++input)
                 {
-                    CAPTURE (threshold, ratio, knee, range);
-                    host.setCurve (threshold, ratio, knee, range);
-                    REQUIRE (host.drawsFrom (host.value (parameters::thresholdId), host.value (parameters::ratioId), knee, range));
-                    // The Transfer Curve the stored values set, as the Engine's public function reads them.
-                    const comp1::clean::Curve played { .thresholdDb = host.value (parameters::thresholdId),
-                                                       .inverseRatio = 1.0 / host.value (parameters::ratioId),
-                                                       .kneeDb = knee,
-                                                       .rangeDb = range };
-                    for (int input = -60; input <= 0; ++input)
-                    {
-                        CAPTURE (input);
-                        CHECK (host.graph().outputAt (input) == input - comp1::clean::gainReduction (input, played));
-                    }
+                    CAPTURE (input);
+                    CHECK (host.graph().outputAt (input) == input - comp1::clean::gainReduction (input, played));
                 }
+            }
 }
 
 TEST_CASE ("The Transfer Curve Graph's curve at two hand-checked points: hard and soft knee at -30 dB and 4:1")
 {
     Graphing host;
     // 24 dB over Threshold, of which 4:1 takes off 18.
-    host.setCurve (-30.0f, 4.0f, 0.0f, 60.0f);
-    REQUIRE (host.drawsFrom (-30.0, host.value (parameters::ratioId), 0.0, 60.0));
+    host.setCurve (-30.0f, 4.0f, 0.0f);
+    REQUIRE (host.drawsFrom (-30.0, host.value (parameters::ratioId), 0.0));
     CHECK_THAT (host.graph().outputAt (-6.0), WithinAbs (-24.0, 1.0e-4));
     // At Threshold in the middle of a 12 dB Knee: 3/4 of (6 dB)^2 / 24 dB = 1.125 dB off.
     host.edit (parameters::kneeId, 12.0f);
-    REQUIRE (host.drawsFrom (-30.0, host.value (parameters::ratioId), 12.0, 60.0));
+    REQUIRE (host.drawsFrom (-30.0, host.value (parameters::ratioId), 12.0));
     CHECK_THAT (host.graph().outputAt (-30.0), WithinAbs (-31.125, 1.0e-4));
 }
 
 TEST_CASE ("The Transfer Curve Graph's curve is what the processor plays on a steady level")
 {
     Graphing host;
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Clean));
-    host.edit (parameters::compFollowId, 0.0f);
     host.edit (parameters::autoGainId, 0.0f);
     host.edit (parameters::outputGainId, 0.0f);
     host.edit (parameters::attackId, 1.0f);
     host.edit (parameters::releaseId, 50.0f);
-    host.setCurve (-30.0f, 4.0f, 12.0f, 60.0f);
+    host.setCurve (-30.0f, 4.0f, 12.0f);
     REQUIRE (host.drawsWhatPlays());
 
     for (const double input : { -45.0, -32.0, -24.0, -12.0, -3.0 })
@@ -131,92 +119,40 @@ TEST_CASE ("The Transfer Curve Graph's curve is what the processor plays on a st
     }
 }
 
-TEST_CASE ("While Comp Follow is on the Transfer Curve Graph draws the followed Threshold and Ratio, moving with Comp and not with the stored ones; grabbing Threshold keeps the curve, then follows the drag")
+TEST_CASE ("The Transfer Curve Graph follows edits, undo, A/B and session restore")
 {
     Graphing host;
-    // Opto at Comp 80%: the Comp Curve's -32.4 dB and 4.29:1, with Opto's 12 dB Knee.
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Opto));
-    host.edit (parameters::compId, 80.0f);
-    REQUIRE (host.drawsFrom (host.processor.followedThresholdDb(), host.processor.followedRatio(), 12.0, 60.0));
-    CHECK_THAT (host.graph().curve().thresholdDb, WithinAbs (-32.4, 1.0e-3));
-
-    // Host Automation of the stored Threshold and Ratio: nothing drawn changes.
-    const auto before = host.graph().curve();
-    host.set (parameters::thresholdId, -6.0f);
-    host.set (parameters::ratioId, 1.5f);
-    host.settle();
-    CHECK (host.graph().curve().thresholdDb == before.thresholdDb);
-    CHECK (host.graph().curve().inverseRatio == before.inverseRatio);
-
-    // A Comp drag moves it.
-    host::EditorHost::drag (host.knob ("Comp"), 20.0f);
-    REQUIRE (host.value (parameters::compId) > 80.0f);
-    REQUIRE (host.drawsFrom (host.processor.followedThresholdDb(), host.processor.followedRatio(), 12.0, 60.0));
-    CHECK (host.graph().curve().thresholdDb < before.thresholdDb);
-
-    // Grabbing Threshold turns Comp Follow off at the followed values: the curve stays where it was.
-    const auto followed = host.graph().curve();
-    auto& threshold = host.threshold();
-    const auto mods = juce::ModifierKeys::leftButtonModifier;
-    const juce::Point<float> centre { threshold.getWidth() / 2.0f, threshold.lineY() };
-    threshold.mouseDown (harness::mouseEvent (threshold, centre, mods));
-    REQUIRE (host.value (parameters::compFollowId) == 0.0f);
-    host.settle();
-    CHECK_THAT (host.graph().curve().thresholdDb, WithinAbs (followed.thresholdDb, 1.0e-4));
-    CHECK_THAT (host.graph().curve().inverseRatio, WithinAbs (followed.inverseRatio, 1.0e-4));
-    // Then follows the drag.
-    threshold.mouseDrag (harness::mouseEvent (threshold, centre.translated (0.0f, -20.0f), mods, centre));
-    threshold.mouseUp (harness::mouseEvent (threshold, centre.translated (0.0f, -20.0f), {}, centre));
-    REQUIRE (host.value (parameters::thresholdId) > followed.thresholdDb + 0.5);
-    CHECK (host.drawsFrom (host.value (parameters::thresholdId), host.value (parameters::ratioId), 12.0, 60.0));
-}
-
-TEST_CASE ("The Transfer Curve Graph draws each Style's curve, the previous one on undo, and an A/B side's and a restored session's")
-{
-    Graphing host;
-    for (int s = 0; s < comp1::styleCount; ++s)
-    {
-        const auto style = static_cast<comp1::Style> (s);
-        CAPTURE (s);
-        REQUIRE (host.processor.chooseStyle (style));
-        // Each Style lands its default Comp on its default Threshold and Ratio, with its Knee and Range.
-        const auto& defaults = *comp1::describe (style).defaults;
-        CHECK (host.drawsFrom (defaults.thresholdDb, defaults.ratio, defaults.kneeDb, defaults.rangeDb));
-    }
-
-    // Undo: the Style before.
     auto& history = host.processor.session().editHistory();
-    REQUIRE (host.processor.chooseStyle (comp1::Style::Opto));
-    REQUIRE (host.drawsFrom (-18.0, 3.0, 12.0, 60.0));
+    host.edit (parameters::kneeId, 12.0f);
+    REQUIRE (host.drawsFrom (-18.0, 4.0, 12.0));
     history.undo();
     CHECK (host.drawsWhatPlays());
-    CHECK (host.graph().curve().kneeDb == comp1::describe (comp1::Style::Drums).defaults->kneeDb);
+    CHECK (host.graph().curve().kneeDb == 6.0);
 
     // A/B: B with its own curve, then A again.
     auto& session = host.processor.session();
-    host.edit (parameters::compFollowId, 0.0f);
-    host.setCurve (-40.0f, 8.0f, 0.0f, 20.0f);
+    host.setCurve (-40.0f, 8.0f, 0.0f);
     REQUIRE (host.drawsWhatPlays());
     const auto onA = host.graph().curve();
     session.copyToOther();
     session.selectCompareSide (plugkit::ui::CompareSide::B);
-    host.setCurve (-12.0f, 2.0f, 24.0f, 60.0f);
+    host.setCurve (-12.0f, 2.0f, 24.0f);
     REQUIRE (host.drawsWhatPlays());
     session.selectCompareSide (plugkit::ui::CompareSide::A);
-    CHECK (host.drawsFrom (onA.thresholdDb, 1.0 / onA.inverseRatio, onA.kneeDb, onA.rangeDb));
+    CHECK (host.drawsFrom (onA.thresholdDb, 1.0 / onA.inverseRatio, onA.kneeDb));
 
     // A restored session, into the open editor.
     const auto saved = host::saved (host.processor);
-    host.setCurve (-50.0f, 1.5f, 6.0f, 30.0f);
+    host.setCurve (-50.0f, 1.5f, 6.0f);
     REQUIRE (host.drawsWhatPlays());
     host::restore (host.processor, saved);
-    CHECK (host.drawsFrom (onA.thresholdDb, 1.0 / onA.inverseRatio, onA.kneeDb, onA.rangeDb));
+    CHECK (host.drawsFrom (onA.thresholdDb, 1.0 / onA.inverseRatio, onA.kneeDb));
 }
 
 TEST_CASE ("The Transfer Curve Graph's dot sits on the curve at the Detection Level, falls at 20 dB/s when the tone stops, then isn't drawn")
 {
     Graphing host;
-    host.setCurve (-30.0f, 4.0f, 6.0f, 60.0f);
+    host.setCurve (-30.0f, 4.0f, 6.0f);
     REQUIRE (host.drawsWhatPlays());
     CHECK_FALSE (host.graph().dotDb().has_value());
 
@@ -238,7 +174,7 @@ TEST_CASE ("The Transfer Curve Graph's dot sits on the curve at the Detection Le
 TEST_CASE ("The Transfer Curve Graph draws its curve as Staple's main curve: an opaque line over faint halos that end 4 px out")
 {
     Graphing host;
-    host.setCurve (-20.0f, 4.0f, 0.0f, 60.0f);
+    host.setCurve (-20.0f, 4.0f, 0.0f);
     REQUIRE (host.drawsWhatPlays());
     auto& graph = host.graph();
     REQUIRE (host.settleUntil ([&] { return graph.isShowing(); }));
@@ -287,7 +223,7 @@ TEST_CASE ("With no audio and no edits the Transfer Curve Graph asks for no repa
 TEST_CASE ("Under Global Bypass the Transfer Curve Graph dims the configured curve and hides the live dot, and an edit still moves the curve")
 {
     Graphing host;
-    host.setCurve (-20.0f, 4.0f, 0.0f, 60.0f);
+    host.setCurve (-20.0f, 4.0f, 0.0f);
     REQUIRE (host.drawsWhatPlays());
     auto& graph = host.graph();
     REQUIRE (host.settleUntil ([&] { return graph.isShowing(); }));

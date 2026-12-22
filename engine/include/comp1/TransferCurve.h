@@ -1,7 +1,7 @@
 #pragma once
 
 // The Transfer Curve: the Gain Reduction every Character's gain computer asks for at a Detection Level, from Threshold,
-// Ratio, Knee and Range. Public, so the editor draws the curve the Engine plays from the same function.
+// Ratio and Knee. Public, so the editor draws the curve the Engine plays from the same function.
 
 #include "comp1/Settings.h"
 
@@ -47,20 +47,9 @@ inline Curve curveOf (const Settings& settings)
     return { .thresholdDb = settings.thresholdDb,
              .inverseRatio = 1.0 / settings.ratio,
              .kneeDb = settings.kneeDb,
-             .rangeDb = settings.rangeDb };
+             .rangeDb = parameterRanges::inf };
 }
 
-// The gain computer's settings the compressor plays, settled: curveOf's, with Threshold and 1/Ratio from the Comp
-// Curve at Comp while Comp Follow is on (ADR 0004).
-inline Curve playedCurveOf (const Settings& settings)
-{
-    auto curve = curveOf (settings);
-    if (settings.compFollow)
-    {
-        curve.thresholdDb = compThresholdDb (settings.compCurve, settings.comp);
-        curve.inverseRatio = compInverseRatio (settings.compCurve, settings.comp);
-    }
-    return curve;
-}
+inline Curve playedCurveOf (const Settings& settings) { return curveOf (settings); }
 
 } // namespace comp1::clean

@@ -23,22 +23,20 @@ add_executable(comp1_engine_tests
     engine/AuditionStageTest.cpp
     engine/AutoGainTest.cpp
     engine/AutoReleaseTest.cpp
+    engine/AutoThresholdTest.cpp
     engine/CharacterTest.cpp
     engine/ClickFreeTest.cpp
-    engine/CompFollowTest.cpp
     engine/ColourTest.cpp
     engine/DetectionAuditionTest.cpp
     engine/DetectionEqTest.cpp
     engine/DetectionSourceTest.cpp
     engine/DryWetTest.cpp
     engine/FetLoopTest.cpp
-    engine/GateTest.cpp
     engine/GlidingGainTest.cpp
     engine/GlobalBypassReferenceTest.cpp
     engine/GlobalBypassTest.cpp
     engine/LatencyTest.cpp
     engine/LevelTapsTest.cpp
-    engine/LimiterTest.cpp
     engine/LookaheadTest.cpp
     engine/MeanTapRunLevelsTest.cpp
     engine/ModeFadeTest.cpp
@@ -51,26 +49,20 @@ add_executable(comp1_engine_tests
     engine/RealtimeSafetyTest.cpp
     engine/RenderScenesTest.cpp
     engine/RunChargeTest.cpp
-    engine/SaturationTest.cpp
-    engine/SaturationStageTest.cpp
     engine/SettingsHandoffTest.cpp
     engine/SpectrumTapsTest.cpp
     engine/StepResponseTest.cpp
     engine/StereoLinkTest.cpp
     engine/StereoPlacementTest.cpp
-    engine/StyleTest.cpp
     engine/SubnormalsTest.cpp
     engine/TimingOffsetTest.cpp
     engine/TimingResponseTest.cpp
     engine/TransferCurveTest.cpp
     engine/VcaRmsTest.cpp
-    engine/VocalStyleTest.cpp
 )
 # The detection stage is Engine-private (engine/src), and its contract is tested directly, with the plugkit pieces it
 # includes.
 target_include_directories(comp1_engine_tests PRIVATE ${PROJECT_SOURCE_DIR}/engine/src)
-# dyn-lab's script, whose compressor defaults StyleTest pins to the Engine's.
-target_compile_definitions(comp1_engine_tests PRIVATE COMP1_DYN_LAB="${PROJECT_SOURCE_DIR}/tools/dyn-lab/dynlab.py")
 # plugkit::test_support's AllocationGuard replaces operator new and delete in this executable.
 target_link_libraries(comp1_engine_tests PRIVATE comp1::engine plugkit::dsp plugkit::test_support Catch2::Catch2WithMain)
 catch_discover_tests(comp1_engine_tests ADD_TAGS_AS_LABELS)
@@ -110,12 +102,9 @@ if(COMP1_BUILD_PLUGIN)
         plugin/AutoReleaseParameterTest.cpp
         plugin/ColourParameterTest.cpp
         plugin/CompactViewTest.cpp
-        plugin/CompFollowEditorTest.cpp
-        plugin/CompParameterTest.cpp
         plugin/DetectionHandlesTest.cpp
         plugin/DetectionSectionTest.cpp
         plugin/DisplayTabTest.cpp
-        plugin/DryWetParameterTest.cpp
         plugin/EditorControlsTest.cpp
         plugin/EditorCpuTest.cpp
         plugin/EditorLayoutTest.cpp
@@ -123,14 +112,12 @@ if(COMP1_BUILD_PLUGIN)
         plugin/EditorScreensTest.cpp
         plugin/EditorTest.cpp
         plugin/FactoryPresetsTest.cpp
-        plugin/GateParameterTest.cpp
         plugin/GlobalBypassFadeTest.cpp
         plugin/GlobalBypassParameterTest.cpp
         plugin/HeroCompTest.cpp
         plugin/LatencyReportTest.cpp
         plugin/LevelGraphTest.cpp
         plugin/LevelHistoryTest.cpp
-        plugin/LimiterParameterTest.cpp
         plugin/MeterLabelTest.cpp
         plugin/OutputMeterTest.cpp
         plugin/OutputPopoverTest.cpp
@@ -138,14 +125,11 @@ if(COMP1_BUILD_PLUGIN)
         plugin/OversamplingParameterTest.cpp
         plugin/PluginShellTest.cpp
         plugin/ProcessingModePopoverTest.cpp
-        plugin/SaturationParameterTest.cpp
-        plugin/SaturationPopoverTest.cpp
         plugin/SessionTest.cpp
         plugin/SpectrumDisplayTest.cpp
         plugin/StateTest.cpp
         plugin/StereoParametersTest.cpp
-        plugin/StereoPopoverTest.cpp
-        plugin/StyleChipTest.cpp
+        plugin/StereoSelectorTest.cpp
         plugin/StyleParameterTest.cpp
         plugin/TimingResponseInsetTest.cpp
         plugin/TransferCurveGraphTest.cpp

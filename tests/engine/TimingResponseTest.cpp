@@ -32,7 +32,7 @@ constexpr double toleranceDb = 0.001;
 constexpr double quietDb = -120.0;
 
 // The settings each Character is checked at: the defaults; fast with Hold; slow with Auto Release and a hard Knee;
-// ∞:1 with a short Range at a low Threshold; and Comp Follow, which sets the Threshold the burst is over. Colour 0%,
+// ∞:1 at a low Threshold. Colour 0%,
 // so the gain the Engine applies is the compressor's alone (Colour changes nothing the detector hears).
 std::vector<Settings> settingsFor (Character character)
 {
@@ -53,14 +53,9 @@ std::vector<Settings> settingsFor (Character character)
     auto limiting = base;
     limiting.thresholdDb = -40.0;
     limiting.ratio = parameterRanges::inf;
-    limiting.rangeDb = 12.0;
     limiting.attackMs = 0.005;
     limiting.releaseMs = 5000.0;
     all.push_back (limiting);
-    auto following = base;
-    following.compFollow = true;
-    following.comp = 80.0;
-    all.push_back (following);
     return all;
 }
 
@@ -89,13 +84,13 @@ TEST_CASE ("The Timing Response is the Gain Reduction the whole Engine applies t
     const auto character = GENERATE (from_range (test::characters())).character;
     for (const auto& settings : settingsFor (character))
     {
-        CAPTURE (sampleRate, static_cast<int> (character), settings.attackMs, settings.releaseMs, settings.holdMs, settings.autoRelease, settings.compFollow);
+        CAPTURE (sampleRate, static_cast<int> (character), settings.attackMs, settings.releaseMs, settings.holdMs, settings.autoRelease);
         const auto response = timingResponse (settings, sampleRate);
 
         // The burst: Threshold + 20 dB, the played Threshold's, as the Transfer Curve Graph draws it. The played
         // Threshold is worked out here apart from clean::playedCurveOf, which the response reads it from, so a wrong one
         // there shows.
-        const double threshold = settings.compFollow ? compThresholdDb (settings.compCurve, settings.comp) : settings.thresholdDb;
+        const double threshold = settings.thresholdDb;
         CHECK_THAT (response.burstLevelDb, WithinAbs (std::min (threshold + 20.0, 0.0), 1.0e-12));
 
         const auto burstSamples = static_cast<int> (std::lround (TimingResponse::burstSeconds * sampleRate));
@@ -208,7 +203,7 @@ TEST_CASE ("On Opto the Timing Response's rise band runs from the rise at 0.5 x 
         }
         for (const auto& settings : settingsFor (Character::Opto))
         {
-            CAPTURE (sampleRate, settings.attackMs, settings.releaseMs, settings.autoRelease, settings.compFollow);
+            CAPTURE (sampleRate, settings.attackMs, settings.releaseMs, settings.autoRelease);
             const auto response = timingResponse (settings, sampleRate);
             REQUIRE (response.riseBand.has_value());
             // With the scale held, Opto attacks as FET does: its loop, both parts at one pole (Opto.h).
@@ -253,9 +248,6 @@ TEST_CASE ("On Opto the Timing Response marks the slow part's times, Hold plus 5
 TEST_CASE ("The settings that shape the Timing Response keep the Character, the timing and the Transfer Curve and leave the rest at their defaults, and the response at them is the response")
 {
     Settings shaping { .character = Character::FET,
-                       .comp = 70.0,
-                       .compFollow = true,
-                       .compCurve = { { CompPoint { 0.0, -6.0, 1.5 }, CompPoint { 50.0, -24.0, 6.0 }, CompPoint { 100.0, -42.0, 12.0 } } },
                        .thresholdDb = -30.0,
                        .ratio = 8.0,
                        .kneeDb = 3.0,
@@ -263,14 +255,12 @@ TEST_CASE ("The settings that shape the Timing Response keep the Character, the 
                        .releaseMs = 300.0,
                        .autoRelease = true,
                        .holdMs = 15.0,
-                       .rangeDb = 20.0 };
+                     };
     auto settings = shaping;
     settings.colour = 30.0;
-    settings.saturation = true;
-    settings.driveDb = 9.0;
     settings.outputGainDb = 6.0;
     settings.processingMode = ProcessingMode::HighQuality;
-    settings.stereoLink = 50.0;
+    settings.stereoPlacement = StereoPlacement::DualMono;
     CHECK (timingResponseShaping (settings) == shaping);
 
     const auto response = timingResponse (settings, 48000.0), shaped = timingResponse (shaping, 48000.0);

@@ -22,7 +22,7 @@ struct LearnAction
         automatic.setIconSize (13.0f);
         automatic.setLitColour (staple::tokens::colour::curveMain);
         automatic.setClickingTogglesState (true);
-        staple::setHelp (automatic, "Track the detector continuously. Switch off to keep the current threshold. Follow links threshold and ratio.", "Auto Threshold");
+        staple::setHelp (automatic, "Track the detector continuously. Switch off to keep the current threshold.", "Auto Threshold");
         automatic.onClick = [this] {
             if (history.learning()) history.toggleLearn();
             processor.setAutoThreshold (automatic.getToggleState());

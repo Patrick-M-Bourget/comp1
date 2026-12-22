@@ -1,33 +1,29 @@
-#include "CompFollowAttachment.h"
+#include "ThresholdAttachment.h"
 
 #include <utility>
 
 namespace comp1
 {
 
-CompFollowAttachment::CompFollowAttachment (juce::Slider& k,
+LiveThresholdAttachment::LiveThresholdAttachment (juce::Slider& k,
                                             juce::RangedAudioParameter& p,
                                             plugkit::ui::EditHistory& h,
                                             std::function<void()> grabbed,
                                             std::function<std::optional<double>()> instead)
     : plugkit::ui::EditorTick::Client (k), knob (k), parameter (p), history (h), grab (std::move (grabbed)), shownInstead (std::move (instead))
 {
-    // Switching between Threshold and Follow replaces the attachment on an
-    // already mounted dial. There is no parent-change event to join the tick.
-    if (auto* host = knob.findParentComponentOfClass<plugkit::ui::EditorTick::Host>())
-        host->editorTick().add (*this);
     knob.addListener (this);
     show();
 }
 
-CompFollowAttachment::~CompFollowAttachment()
+LiveThresholdAttachment::~LiveThresholdAttachment()
 {
     if (editing)
         sliderDragEnded (&knob);
     knob.removeListener (this);
 }
 
-void CompFollowAttachment::show()
+void LiveThresholdAttachment::show()
 {
     if (editing)
         return;
@@ -42,12 +38,12 @@ void CompFollowAttachment::show()
     knob.setValue (value, juce::sendNotificationSync);
 }
 
-void CompFollowAttachment::sliderDragStarted (juce::Slider*)
+void LiveThresholdAttachment::sliderDragStarted (juce::Slider*)
 {
     history.beginTransaction();
     editing = true;
     grab();
-    // The grab may have moved the value (followComp() moves Comp): the edit carries on from where it is now.
+    // The grab may have captured the live threshold: the edit carries on from where it is now.
     {
         const juce::ScopedValueSetter<bool> quiet (showing, true);
         knob.setValue (parameter.convertFrom0to1 (parameter.getValue()), juce::sendNotificationSync);
@@ -55,14 +51,14 @@ void CompFollowAttachment::sliderDragStarted (juce::Slider*)
     parameter.beginChangeGesture();
 }
 
-void CompFollowAttachment::sliderDragEnded (juce::Slider*)
+void LiveThresholdAttachment::sliderDragEnded (juce::Slider*)
 {
     parameter.endChangeGesture();
     editing = false;
     history.endTransaction();
 }
 
-void CompFollowAttachment::sliderValueChanged (juce::Slider*)
+void LiveThresholdAttachment::sliderValueChanged (juce::Slider*)
 {
     if (showing)
         return;
@@ -82,7 +78,7 @@ void CompFollowAttachment::sliderValueChanged (juce::Slider*)
     write();
 }
 
-void CompFollowAttachment::write()
+void LiveThresholdAttachment::write()
 {
     const float normalised = parameter.convertTo0to1 (static_cast<float> (knob.getValue()));
     if (! juce::exactlyEqual (normalised, parameter.getValue()))

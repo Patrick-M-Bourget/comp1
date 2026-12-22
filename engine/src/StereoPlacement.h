@@ -13,6 +13,7 @@ inline plugkit::StereoPlacement routed (StereoPlacement placement)
 {
     switch (placement)
     {
+        case StereoPlacement::DualMono:
         case StereoPlacement::Stereo: return plugkit::StereoPlacement::Stereo;
         case StereoPlacement::Mid: return plugkit::StereoPlacement::Mid;
         case StereoPlacement::Side: return plugkit::StereoPlacement::Side;

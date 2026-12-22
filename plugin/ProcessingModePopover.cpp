@@ -1,7 +1,6 @@
 #include "ProcessingModePopover.h"
 
 #include "Parameters.h"
-#include "Sections.h"
 #include "comp1/Latency.h"
 #include "plugkit/ui/AssumedSampleRate.h"
 #include "plugkit/ui/staple/Help.h"
@@ -89,7 +88,7 @@ ProcessingModeSection::ProcessingModeSection (PluginProcessor& p)
 {
     // In Tab's order: Processing Mode, Lookahead, Oversampling.
     addSelfPlaced (processingMode);
-    lookahead = &addKnob (parameters::lookaheadId, knobSize::medium, "Lookahead");
+    lookahead = &addKnob (parameters::lookaheadId, staple::tokens::knob::frequency, "Lookahead");
     addSelfPlaced (oversampling);
     staple::setHelp (processingMode, parameters::helpOf (parameters::processingModeId), "Processing Mode");
     staple::setHelp (oversampling, parameters::helpOf (parameters::oversamplingId), "Oversampling");

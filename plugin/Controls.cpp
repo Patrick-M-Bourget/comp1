@@ -129,16 +129,7 @@ ControlSection::KnobControl::KnobControl (juce::RangedAudioParameter& p, float d
         knob.setGlyph (staple::Icon::lowCut);
     else if (p.paramID == parameters::detectionLowPassSlopeId)
         knob.setGlyph (staple::Icon::highCut);
-    else if (p.paramID == parameters::gateHoldId)
-        knob.setGlyph (staple::Icon::lookahead);
-    else if (p.paramID == parameters::gateThresholdId)
-        knob.setGlyph (staple::Icon::duck);
-    else if (p.paramID == parameters::gateAttackId)
-        knob.setGlyph (staple::Icon::attack);
-    else if (p.paramID == parameters::gateReleaseId)
-        knob.setGlyph (staple::Icon::release);
-    else if (p.paramID == parameters::rangeId)
-        knob.setGlyph (staple::Icon::distance);
+
 }
 
 ControlSection::ControlSection (const juce::String& title, PluginProcessor& p)

@@ -218,7 +218,7 @@ TEST_CASE ("With no Gain Reduction, the output is the input, bit for bit, at eve
     if (ratioOne)
         settings.ratio = 1.0;
     else
-        settings.rangeDb = 0.0;
+        settings.ratio = 1.0;
     settings.detectionEq = everyBandOn();
     settings.detectionEq.highPass.on = (bandsOn & 1) != 0;
     settings.detectionEq.lowPass.on = (bandsOn & 2) != 0;

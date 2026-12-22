@@ -11,10 +11,8 @@ namespace comp1::parameters
 {
 
 // Parameter IDs are stable: hosts store them in sessions and automation, so they never change.
-inline const juce::String styleId { "style" };
-inline const juce::String compId { "comp" };
+inline const juce::String characterId { "character" };
 inline const juce::String autoThresholdId { "auto_threshold" };
-inline const juce::String compFollowId { "comp_follow" };
 inline const juce::String thresholdId { "threshold" };
 inline const juce::String ratioId { "ratio" };
 inline const juce::String kneeId { "knee" };
@@ -22,21 +20,14 @@ inline const juce::String attackId { "attack" };
 inline const juce::String releaseId { "release" };
 inline const juce::String autoReleaseId { "auto_release" };
 inline const juce::String holdId { "hold" };
-inline const juce::String rangeId { "range" };
+inline const juce::String colourEnabledId { "colour_enabled" };
 inline const juce::String colourId { "colour" };
 inline const juce::String autoGainId { "auto_gain" };
-inline const juce::String saturationId { "saturation" };
-inline const juce::String driveId { "drive" };
-inline const juce::String saturationPositionId { "saturation_position" };
-inline const juce::String dryId { "dry" };
-inline const juce::String wetId { "wet" };
 inline const juce::String outputGainId { "output_gain" };
 // The Output section's other parameters, plugkit's with eq1's IDs (plugkit::ui::addOutputParameters).
 inline const juce::String outputPanId { "output_pan" };
 inline const juce::String panModeId { "pan_mode" };
 inline const juce::String phaseInvertId { "phase_invert" };
-inline const juce::String limiterId { "limiter" };
-inline const juce::String ceilingId { "ceiling" };
 inline const juce::String detectionSourceId { "detection_source" };
 inline const juce::String detectionHighPassOnId { "detection_high_pass_on" };
 inline const juce::String detectionHighPassFrequencyId { "detection_high_pass_frequency" };
@@ -50,25 +41,14 @@ inline const juce::String detectionBandFrequencyId { "detection_band_frequency" 
 inline const juce::String detectionBandGainId { "detection_band_gain" };
 inline const juce::String detectionBandQId { "detection_band_q" };
 inline const juce::String stereoPlacementId { "stereo_placement" };
-inline const juce::String stereoLinkId { "stereo_link" };
 inline const juce::String processingModeId { "processing_mode" };
 inline const juce::String lookaheadId { "lookahead" };
-inline const juce::String gateId { "gate" };
-inline const juce::String gateThresholdId { "gate_threshold" };
-inline const juce::String gateRangeId { "gate_range" };
-inline const juce::String gateAttackId { "gate_attack" };
-inline const juce::String gateReleaseId { "gate_release" };
-inline const juce::String gateHoldId { "gate_hold" };
-inline const juce::String gatePositionId { "gate_position" };
 inline const juce::String oversamplingId { "oversampling" };
 inline constexpr const char* inputGainId = "input_gain";
 inline constexpr const char* inputPanId = "input_pan";
 inline constexpr const char* mixId = "mix";
 inline const juce::String globalBypassId { "global_bypass" };
 
-// Every host parameter, in the order hosts list them: Style first, then Detection Source, the Detection EQ, Stereo Placement and Stereo
-// Link, then the Gate's, then the compressor's (Comp and Comp Follow first), then Saturation's, then Dry and Wet, then Output Gain and the Limiter's,
-// as the signal meets them; then the whole plugin's, Processing Mode, Lookahead, Oversampling and Global Bypass.
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
 // What the control for the host parameter with ID id does, in a line, for the help strip (staple::setHelp): what it
@@ -104,16 +84,8 @@ public:
     Settings read() const;
 
 private:
-    std::atomic<float>* style;
-    std::atomic<float>* gate;
-    std::atomic<float>* gateThreshold;
-    std::atomic<float>* gateRange;
-    std::atomic<float>* gateAttack;
-    std::atomic<float>* gateRelease;
-    std::atomic<float>* gateHold;
-    std::atomic<float>* gatePosition;
-    std::atomic<float>* comp;
-    std::atomic<float>* compFollow;
+    std::atomic<float>* character;
+    std::atomic<float>* colourEnabled;
     std::atomic<float>* autoThreshold;
     std::atomic<float>* threshold;
     std::atomic<float>* ratio;
@@ -122,17 +94,9 @@ private:
     std::atomic<float>* release;
     std::atomic<float>* autoRelease;
     std::atomic<float>* hold;
-    std::atomic<float>* range;
     std::atomic<float>* colour;
     std::atomic<float>* autoGain;
-    std::atomic<float>* saturation;
-    std::atomic<float>* drive;
-    std::atomic<float>* saturationPosition;
-    std::atomic<float>* dry;
-    std::atomic<float>* wet;
     plugkit::ui::OutputParameterReader output;
-    std::atomic<float>* limiter;
-    std::atomic<float>* ceiling;
     std::atomic<float>* detectionSource;
     std::atomic<float>* highPassOn;
     std::atomic<float>* highPassFrequency;
@@ -146,7 +110,6 @@ private:
     std::atomic<float>* bandGain;
     std::atomic<float>* bandQ;
     std::atomic<float>* stereoPlacement;
-    std::atomic<float>* stereoLink;
     std::atomic<float>* processingMode;
     std::atomic<float>* lookahead;
     std::atomic<float>* oversampling;
