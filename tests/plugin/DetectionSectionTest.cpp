@@ -1,5 +1,6 @@
 #include "SpectrumDisplay.h"
 #include "Playing.h"
+#include "plugkit/ui/staple/controls/SectionTab.h"
 
 #include <algorithm>
 #include <cmath>
@@ -8,93 +9,29 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
-TEST_CASE ("The detector only shows settings for the selected band, follows automation and supports keyboard edits")
+TEST_CASE ("The detector toolbar retains Key Listen and the three nodes own their settings")
 {
     host::EditorHost host;
     auto& spectrum = host.expandedView().display().spectrumDisplay();
     host.processor.setDisplayTab (comp1::DisplayTab::spectrum);
     REQUIRE (host.settleUntil ([&] { return spectrum.isShowing(); }));
     host.settleAnimations();
-    using Band = comp1::DetectionHandles::Band;
-    const auto band = GENERATE (Band::highPass, Band::freeBand, Band::lowPass);
-    const auto& powerId = band == Band::highPass ? comp1::parameters::detectionHighPassOnId
-                        : band == Band::lowPass ? comp1::parameters::detectionLowPassOnId : comp1::parameters::detectionBandOnId;
-    host.edit (powerId, 0.0f);
-    host.settle();
-    spectrum.selectBand (band);
     auto& audition = spectrum.detectionAudition();
     REQUIRE (audition.isShowing());
     const auto tabs = host.expandedView().display().viewSwitch().getScreenBounds();
     CHECK (audition.getScreenBounds().getCentreY() == tabs.getCentreY());
-    const auto key = host.expandedView().display().keySelector().getScreenBounds();
-    CHECK (key.getX() == tabs.getRight() + 16);
-    CHECK (audition.getScreenBounds().getX() == key.getRight() + 4);
+    CHECK (audition.getScreenBounds().getX() >= tabs.getRight());
     REQUIRE (audition.getAccessibilityHandler() != nullptr);
-    CHECK (audition.getAccessibilityHandler()->getTitle() == "Detection Audition");
+    CHECK (audition.getAccessibilityHandler()->getTitle() == "Key Listen");
     CHECK (audition.getAccessibilityHandler()->getRole() == juce::AccessibilityRole::button);
-    int reads = 0, switches = 0;
-    for (auto* child : spectrum.getChildren())
-    {
-        if (! child->isShowing() || child == &audition)
-            continue;
-        CAPTURE (child->getTitle());
-        CHECK (spectrum.getLocalBounds().contains (child->getBounds()));
-        if (child != &spectrum.detectionHandles())
-            CHECK_FALSE (audition.getScreenBounds().intersects (child->getScreenBounds()));
-        if (auto* readout = dynamic_cast<plugkit::ui::FooterReadout*> (child))
-        {
-            ++reads;
-            CHECK (readout->getButtonText().isNotEmpty());
-            CHECK (readout->getTitle().contains (band == Band::highPass ? "High-Pass" : band == Band::lowPass ? "Low-Pass" : "Free Band"));
-            if (readout->getTitle().endsWith ("Frequency"))
-            {
-                const auto& id = band == Band::highPass ? comp1::parameters::detectionHighPassFrequencyId
-                                : band == Band::lowPass ? comp1::parameters::detectionLowPassFrequencyId
-                                                        : comp1::parameters::detectionBandFrequencyId;
-                host.edit (id, 1000.0f);
-                REQUIRE (host.settleUntil ([&] { return std::abs (readout->setting().getValue() - 1000.0) < 0.1; }));
-                const double before = readout->setting().getValue();
-                readout->grabKeyboardFocus();
-                REQUIRE (readout->hasKeyboardFocus (false));
-                REQUIRE (host.press (juce::KeyPress (juce::KeyPress::upKey)));
-                CHECK (readout->setting().getValue() > before);
-                host::EditorHost::click (*readout);
-                auto* field = dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent());
-                REQUIRE (field != nullptr);
-                field->setText ("1.25k", false);
-                REQUIRE (field->onReturnKey != nullptr);
-                field->onReturnKey();
-                CHECK_FALSE (field->isVisible());
-                auto& param = comp1::parameters::parameterOf (host.processor.parameterState(), id);
-                CHECK (std::abs (param.convertFrom0to1 (param.getValue()) - 1250.0f) < 0.1f);
 
-                // A host power change cancels pending text and protects the saved value.
-                host::EditorHost::click (*readout);
-                REQUIRE (field->isVisible());
-                field->setText ("900", false);
-                host.edit (powerId, 0.0f);
-                REQUIRE (host.settleUntil ([&] { return ! field->isVisible() && ! readout->isEnabled(); }));
-                readout->keyPressed (juce::KeyPress (juce::KeyPress::upKey));
-                juce::MouseWheelDetails wheel {};
-                wheel.deltaY = 0.25f;
-                readout->mouseWheelMove (harness::mouseEvent (*readout, {}), wheel);
-                CHECK (std::abs (param.convertFrom0to1 (param.getValue()) - 1250.0f) < 0.1f);
-            }
-        }
-        else if (auto* power = dynamic_cast<staple::IconButton*> (child))
-        {
-            ++switches;
-            const bool on = power->getToggleState();
-            REQUIRE_FALSE (on);
-            for (auto* item : spectrum.getChildren())
-                if (item->isShowing() && (dynamic_cast<plugkit::ui::FooterReadout*> (item) || dynamic_cast<staple::ChoiceChip*> (item)))
-                    CHECK_FALSE (item->isEnabled());
-            host::EditorHost::click (*power);
-            CHECK (power->getToggleState() != on);
-        }
+    for (int slot : { 1, 2, 3 })
+    {
+        auto& node = host.showing<juce::Component> ("Band " + juce::String (slot));
+        CHECK (spectrum.detectorDisplay().isParentOf (&node));
     }
-    CHECK (reads == (band == Band::freeBand ? 3 : 2));
-    CHECK (switches == 1);
+    CHECK (host.findAll<staple::SectionTab> ([] (auto& tab) { return tab.isShowing(); }).empty());
+
 }
 
 namespace
@@ -148,11 +85,11 @@ void release (staple::IconButton& button)
 
 } // namespace
 
-TEST_CASE ("Detection Audition, held by the mouse or Space, plays the detection signal, and lets go on release, when leaving Spectrum, as the editor's window hides or the editor closes, and on a restore")
+TEST_CASE ("Key Listen, held by the mouse or Space, plays the detection signal, and lets go on release, when leaving Spectrum, as the editor's window hides or the editor closes, and on a restore")
 {
     OpenDetectionHost host;
     auto& session = host.processor.session();
-    // External, the Sidechain carrying a 100 Hz sine and the main input silence: only Detection Audition plays it.
+    // External, the Sidechain carrying a 100 Hz sine and the main input silence: only Key Listen plays it.
     host.edit (comp1::parameters::detectionSourceId, 1.0f);
     REQUIRE (session.loadPreset (session.presetState(), "External"));
     const int steps = session.editHistory().undoSteps();
@@ -213,7 +150,7 @@ TEST_CASE ("Detection Audition, held by the mouse or Space, plays the detection 
     CHECK_FALSE (host.processor.detectionAudition());
 }
 
-TEST_CASE ("Spectrum detector controls with filters enabled and with Detection Audition held", "[.screens]")
+TEST_CASE ("Spectrum detector controls with filters enabled and with Key Listen held", "[.screens]")
 {
     OpenDetectionHost host;
     host.edit (comp1::parameters::detectionHighPassOnId, 1.0f);
@@ -227,4 +164,20 @@ TEST_CASE ("Spectrum detector controls with filters enabled and with Detection A
     host.settleAnimations();
     harness::writeSnapshot (*host.editor, "expanded-detection-audition", {}, 1.0f);
     release (host.audition());
+}
+
+TEST_CASE ("Key Listen releases on Global Bypass and requires a fresh press when enabled")
+{
+    host::EditorHost host;
+    auto& listen = host.expandedView().display().spectrumDisplay().detectionAudition();
+    REQUIRE (listen.isShowing());
+    listen.setState (juce::Button::buttonDown);
+    REQUIRE (host.processor.detectionAudition());
+    host.edit (comp1::parameters::globalBypassId, 1.0f);
+    REQUIRE (host.settleUntil ([&] { return ! listen.isEnabled(); }));
+    CHECK_FALSE (host.processor.detectionAudition());
+    host.edit (comp1::parameters::globalBypassId, 0.0f);
+    REQUIRE (host.settleUntil ([&] { return listen.isEnabled(); }));
+    CHECK_FALSE (listen.isLit());
+    CHECK_FALSE (host.processor.detectionAudition());
 }

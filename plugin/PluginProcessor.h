@@ -172,9 +172,8 @@ public:
     void skipLevels() override { engine.skipLevels(); }
     int levelHistoryCapacity() const override { return engine.levelHistoryCapacity(); }
 
-    // The Engine's input tap and output tap, for the Spectrum display, their one reader, from the message thread: the
-    // main input before any stage, and the Wet path directly after the compressor, each a mono sample per sample played
-    // since the last read, oldest first (Engine::read, skip and capacity).
+    // Tap::key is the filtered, routed detector signal. The editor reads it on the message thread.
+    // Each tap supplies a mono sample per sample played, oldest first (Engine::read, skip and capacity).
     int read (Tap tap, float* destination, int maxSamples) { return engine.read (tap, destination, maxSamples); }
     void skip (Tap tap) { engine.skip (tap); }
     int capacity (Tap tap) const { return engine.capacity (tap); }

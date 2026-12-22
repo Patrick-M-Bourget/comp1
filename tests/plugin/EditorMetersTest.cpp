@@ -124,5 +124,5 @@ TEST_CASE ("With Detection Source External and no Sidechain, KEY shows no Detect
     host.processor.setDisplayTab (comp1::DisplayTab::spectrum);
     host.playFor (0.3, sine (0.5));
     CHECK (host.detectionLevelShown() == plugkit::levelFloorDb);
-    CHECK (host.display().keySelector().chip().getButtonText() == "No bus");
+    CHECK (host.footer().keySelector().chip().getButtonText() == "No bus");
 }

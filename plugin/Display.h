@@ -47,7 +47,6 @@ public:
     TransferCurveInset& transferCurveInset() { return inset; }
     TimingResponseInset& timingResponseInset() { return timing; }
 
-    plugkit::ui::FooterSelector& keySelector() { return keySource; }
     plugkit::ui::FooterSelector& placementSelector() { return placement; }
     plugkit::ui::FooterSelector& characterSelector() { return character; }
     static constexpr int contentGap = 6, curveGap = 12;
@@ -84,7 +83,7 @@ private:
     } };
     staple::SegmentedSwitch views;
 
-    plugkit::ui::FooterSelector keySource, placement, character;
+    plugkit::ui::FooterSelector placement, character;
 };
 
 } // namespace comp1

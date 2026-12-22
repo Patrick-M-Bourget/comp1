@@ -209,9 +209,9 @@ TEST_CASE ("The full panel fits at minimum and default widths with fixed and aut
                 REQUIRE (label != nullptr);
                 CHECK (sections.getLocalArea (label, label->getLocalBounds()).getY() == main.getBottom() - staple::HeroControl::titleHeight);
             }
-            auto& display = host.expandedView().display();
-            CHECK (display.keySelector().getRight() <= display.characterSelector().getX());
-            CHECK (display.keySelector().getX() >= display.viewSwitch().getRight());
+            auto& footer = host.footer();
+            CHECK (footer.keySelector().getX() == footer.inputReadout().getRight() + staple::tokens::footer::gap);
+            CHECK (footer.keySelector().getRight() <= footer.processingMode().getX());
         }
     }
 }
@@ -258,7 +258,7 @@ TEST_CASE ("Each meter is labelled under its bar, GR and OUT, the labels overlap
 }
 
 
-TEST_CASE ("At minimum and default widths, the footer preserves Input, Processing Mode and Output")
+TEST_CASE ("At minimum and default widths, the footer preserves Input, Key, Processing Mode and Output")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -277,5 +277,10 @@ TEST_CASE ("At minimum and default widths, the footer preserves Input, Processin
     CHECK_FALSE (host.processingModeReadout().isShrunk());
     const auto hq = host.inEditor (host.processingModeReadout()), out = host.inEditor (host.outputReadout());
     CHECK (hq.getRight() + staple::tokens::footer::gap == out.getX());
-    CHECK (hq.getX() >= host.inEditor (host.footer().inputReadout()).getRight());
+    auto& key = host.footer().keySelector();
+    CHECK (key.isShowing());
+    CHECK (key.getX() == host.footer().inputReadout().getRight() + staple::tokens::footer::gap);
+    CHECK (key.getWidth() >= key.getIdealWidth());
+    CHECK (hq.getX() >= host.inEditor (host.footer().keySelector()).getRight());
+    CHECK (key.getExplicitFocusOrder() < host.footer().processingMode().getExplicitFocusOrder());
 }

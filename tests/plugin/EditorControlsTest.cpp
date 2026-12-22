@@ -9,6 +9,7 @@
 #include "plugkit/ui/PopoverSlider.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
+#include "plugkit/ui/staple/controls/SectionTab.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -40,7 +41,7 @@ bool isControl (juce::Component& c)
 std::vector<juce::Component*> controlsTitled (host::EditorHost& host, const juce::String& title)
 {
     return host.findAll<juce::Component> ([&title] (juce::Component& c) {
-        return isControl (c) && c.isShowing() && c.getTitle() == title && (title.startsWith ("Detection ") || dynamic_cast<plugkit::ui::FooterReadout*> (&c) == nullptr);
+        return isControl (c) && c.isShowing() && c.getTitle() == title && dynamic_cast<plugkit::ui::FooterReadout*> (&c) == nullptr;
     });
 }
 
@@ -50,15 +51,6 @@ void openDetection (host::EditorHost& host)
     host.processor.setDisplayTab (comp1::DisplayTab::spectrum);
     REQUIRE (host.settleUntil ([&] { return host.expandedView().display().spectrumDisplay().isShowing(); }));
     host.settleAnimations();
-}
-
-using Band = comp1::DetectionHandles::Band;
-
-void selectFor (host::EditorHost& host, const juce::String& name)
-{
-    if (name.startsWith ("Detection "))
-        host.expandedView().display().spectrumDisplay().selectBand (
-            name.startsWith ("Detection Free") ? Band::freeBand : name.startsWith ("Detection Low") ? Band::lowPass : Band::highPass);
 }
 
 void everythingAvailable (host::EditorHost& host)
@@ -121,15 +113,6 @@ void changeByMouse (juce::Component& control, juce::RangedAudioParameter& parame
         slider->mouseDown (harness::mouseEvent (*slider, at, juce::ModifierKeys::leftButtonModifier, at));
         slider->mouseUp (harness::mouseEvent (*slider, at, {}, at));
     }
-    else if (auto* reading = dynamic_cast<plugkit::ui::FooterReadout*> (&control))
-    {
-        const auto start = reading->getLocalBounds().getCentre().toFloat();
-        const auto end = start.translated (0, parameter.getValue() < 0.5f ? -65.0f : 65.0f);
-        const auto mods = juce::ModifierKeys::leftButtonModifier;
-        reading->mouseDown (harness::mouseEvent (*reading, start, mods));
-        reading->mouseDrag (harness::mouseEvent (*reading, end, mods, start));
-        reading->mouseUp (harness::mouseEvent (*reading, end, {}, start));
-    }
     else if (auto* chip = dynamic_cast<staple::ChoiceChip*> (&control))
     {
         const auto menu = chip->menu();
@@ -150,7 +133,7 @@ void changeByMouse (juce::Component& control, juce::RangedAudioParameter& parame
 bool changeByKeys (host::EditorHost& host, juce::Component& control, juce::RangedAudioParameter& parameter)
 {
     if (dynamic_cast<juce::Slider*> (&control) != nullptr || dynamic_cast<juce::ComboBox*> (&control) != nullptr
-        || dynamic_cast<staple::ChoiceChip*> (&control) != nullptr || dynamic_cast<plugkit::ui::FooterReadout*> (&control) != nullptr)
+        || dynamic_cast<staple::ChoiceChip*> (&control) != nullptr)
     {
         const float before = parameter.getValue();
         pressIn (host, control, juce::KeyPress (juce::KeyPress::upKey));
@@ -260,7 +243,14 @@ TEST_CASE ("Each direct host control changes its parameter by mouse and keys")
             host.footer().inputReadout().onClick();
             host.settle();
         }
-        selectFor (host, name);
+        // Detector filters are edited through the shared EQ nodes and cards (DetectionHandlesTest).
+        const auto& id = parameter.getParameterID();
+        if (id == parameters::detectionHighPassFrequencyId || id == parameters::detectionHighPassSlopeId
+            || id == parameters::detectionLowPassFrequencyId || id == parameters::detectionLowPassSlopeId
+            || id == parameters::detectionBandFrequencyId || id == parameters::detectionBandGainId || id == parameters::detectionBandQId
+            || id == parameters::detectionBandShapeId || id == parameters::detectionHighPassOnId
+            || id == parameters::detectionLowPassOnId || id == parameters::detectionBandOnId)
+            continue;
         if (parameter.getParameterID() == parameters::colourEnabledId) continue; // Shared face tested below.
         const auto controls = controlsTitled (host, name);
         REQUIRE (controls.size() == 1);
@@ -302,14 +292,10 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     auto names = accessibleNames (*host.editor);
     CHECK (names.count ("Detection") == 0);
     CHECK (names.count ("Detection Source") == 1);
-    CHECK (names.count ("Detection Audition") == 1);
+    CHECK (names.count ("Key Listen") == 1);
     openDetection (host);
-    for (auto band : { Band::highPass, Band::freeBand, Band::lowPass })
-    {
-        host.expandedView().display().spectrumDisplay().selectBand (band);
-        for (const auto& [name, components] : accessibleNames (*host.editor))
-            names[name] = components;
-    }
+    for (const auto& [name, components] : accessibleNames (*host.editor))
+        names[name] = components;
     // The Curve view's insets, then the Level view again.
     auto& display = host.expandedView().display();
     host::EditorHost::click (display.viewSwitch().segment (1));
@@ -369,21 +355,10 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Detector Level");
     expected.push_back ("Copy A to B");
     expected.push_back ("Curve");
-    expected.push_back ("Low Cut");
-    expected.push_back ("Free Band");
-    expected.push_back ("High Cut");
-    expected.push_back ("Detection Audition");
-    expected.push_back ("Detection Free Band");
-    expected.push_back ("Detection Free Band Frequency");
-    expected.push_back ("Detection Free Band Gain");
-    expected.push_back ("Detection Free Band Q");
-    expected.push_back ("Detection Free Band Shape");
-    expected.push_back ("Detection High-Pass");
-    expected.push_back ("Detection High-Pass Frequency");
-    expected.push_back ("Detection High-Pass Slope");
-    expected.push_back ("Detection Low-Pass");
-    expected.push_back ("Detection Low-Pass Frequency");
-    expected.push_back ("Detection Low-Pass Slope");
+    expected.push_back ("Key Listen");
+    expected.push_back ("Band 1");
+    expected.push_back ("Band 2");
+    expected.push_back ("Band 3");
     expected.push_back ("Detection Source");
     expected.push_back ("Drums");
     expected.push_back ("Factory");
@@ -513,7 +488,7 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
 {
     host::EditorHost host;
     everythingAvailable (host);
-    // With Spectrum selected, so its controls and Detection Audition are reached too; and collapsed,
+    // With Spectrum selected, so its controls and Key Listen are reached too; and collapsed,
     // so only its disclosure is.
     const bool open = GENERATE (true, false);
     CAPTURE (open);
@@ -529,13 +504,20 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
         REQUIRE (focused != nullptr);
         if (! walked.empty() && focused == walked.front())
             break;
+        auto& eq = host.expandedView().display().spectrumDisplay().detectorDisplay();
+        if (focused->getParentComponent() == &eq)
+        {
+            // A focused BandHandle is marked by the selected node itself.
+            CHECK (eq.selection().contains (focused->getTitle().getTrailingIntValue()));
+        }
+        else
+            CHECK (focused->hasFocusOutline());
         walked.push_back (focused);
     }
     juce::StringArray titles;
     for (auto* c : walked)
     {
         CAPTURE (c->getTitle());
-        CHECK (c->hasFocusOutline());
         titles.add (c->getTitle());
     }
     CAPTURE (titles.joinIntoString (", "));
@@ -546,12 +528,12 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
         CHECK (std::count (walked.begin(), walked.end(), control) == 1);
     }
     // In order: the header's first, then these.
-    juce::StringArray order { "Presets", "Global Bypass", "Level", "Curve", "Detector", "Detection Source", "Detection Audition", "Stereo Placement", "Character" };
+    juce::StringArray order { "Presets", "Global Bypass", "Level", "Curve", "Detector", "Key Listen", "Stereo Placement", "Character" };
     if (! open) order.add ("Threshold Line");
     order.addArray (juce::StringArray { "Output Meter", "Attack", "Auto Release", "Release", "Hold", "Auto Threshold", "Learn Threshold", "Threshold", "Ratio", "Knee", "Colour" });
-    CHECK (titles.contains ("Detection High-Pass") == open);
-    CHECK (titles.contains ("Detection High-Pass Frequency") == open);
-    order.addArray (juce::StringArray { "Input", "Processing Mode", "Output", "Switch to Compact view",
+    for (auto* name : { "Band 1", "Band 2", "Band 3" })
+        CHECK (titles.contains (name) == open);
+    order.addArray (juce::StringArray { "Input", "Detection Source", "Processing Mode", "Output", "Switch to Compact view",
                                         "UI Scale", "Hide help" });
     int last = -1;
     for (const auto& title : order)
@@ -631,9 +613,8 @@ TEST_CASE ("Space and Return toggle a toggle, and up and down step a choice, one
     everythingAvailable (host);
     auto& history = host.processor.session().editHistory();
 
-    const juce::String toggle = GENERATE (as<juce::String> {}, "Auto Release", "Auto Gain", "Detection High-Pass", "Detection Free Band");
+    const juce::String toggle = GENERATE (as<juce::String> {}, "Auto Release", "Auto Gain");
     CAPTURE (toggle);
-    selectFor (host, toggle);
     auto& button = dynamic_cast<juce::Button&> (*controlsTitled (host, toggle).front());
     const bool was = button.getToggleState();
     int steps = history.undoSteps();
@@ -645,12 +626,10 @@ TEST_CASE ("Space and Return toggle a toggle, and up and down step a choice, one
     CHECK (history.undoSteps() == steps + 2);
 
     // Processing Mode last: its step back up is Zero Latency, where Oversampling is disabled.
-    for (const juce::String choice : { "Character", "Detection Source", "Detection Free Band Shape", "Stereo Placement", "Oversampling", "Processing Mode" })
+    for (const juce::String choice : { "Character", "Detection Source", "Stereo Placement", "Oversampling", "Processing Mode" })
     {
         CAPTURE (choice);
-        selectFor (host, choice);
         auto& id = choice == "Character"             ? parameters::characterId
-                   : choice == "Detection Free Band Shape" ? parameters::detectionBandShapeId
                    : choice == "Stereo Placement"        ? parameters::stereoPlacementId
                    : choice == "Detection Source"        ? parameters::detectionSourceId
                    : choice == "Processing Mode"         ? parameters::processingModeId
@@ -670,16 +649,13 @@ TEST_CASE ("Space and Return toggle a toggle, and up and down step a choice, one
     }
 }
 
-TEST_CASE ("Spectrum exposes one active band switch and the panel pills fit their labels")
+TEST_CASE ("The detector uses node cards without a second toolbar and the main panel needs no Advanced switch")
 {
     host::EditorHost host;
     everythingAvailable (host);
-    for (const auto* title : { "Detection High-Pass", "Detection Low-Pass", "Detection Free Band" })
-    {
-        selectFor (host, title);
-        auto& toggle = host.showing<staple::IconButton> (title);
-        CHECK (toggle.getWidth() >= 16);
-    }
+    for (const auto* title : { "Low Cut", "Free Band", "High Cut" })
+        CHECK (controlsTitled (host, title).empty());
+    CHECK (controlsTitled (host, "Detection Free Band Shape").empty());
     auto& sections = *host.expandedView().mainPanel().getParentComponent();
     const auto pills = host.findAll<staple::PillButton> ([&sections] (staple::PillButton& p) { return p.isShowing() && sections.isParentOf (&p); });
     juce::StringArray texts;
@@ -825,7 +801,7 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "Auto Threshold",
                                                "Bass",
                                                "Close Preset browser",
-                                               "Character", "Detection Source", "Detection Audition", "Ratio", "Hold", "Threshold",
+                                               "Character", "Detection Source", "Key Listen", "Ratio", "Hold", "Threshold",
 
                                                "Copy A to B",
                                                "Drums",
@@ -909,9 +885,9 @@ TEST_CASE ("Tab walks the Compact View: the header, the compact controls, and th
         CHECK (std::count (walked.begin(), walked.end(), control) == 1);
     }
     CHECK_FALSE (titles.contains ("Gain Reduction"));
-    const juce::StringArray order { "Presets", "Global Bypass", "Input", "Detection Source", "Detection Audition", "Stereo Placement", "Character", "Threshold Line", "Output Meter",
+    const juce::StringArray order { "Presets", "Global Bypass", "Input", "Key Listen", "Stereo Placement", "Character", "Threshold Line", "Output Meter",
                                     "Ratio", "Knee", "Auto Threshold", "Learn Threshold", "Threshold", "Auto Release", "Release", "Hold",
-                                    "Input", "Processing Mode", "Output",
+                                    "Input", "Detection Source", "Processing Mode", "Output",
                                     "Switch to Full view", "UI Scale", "Hide help" };
     int last = -1;
     for (const auto& title : order)

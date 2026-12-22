@@ -24,8 +24,11 @@ void AutoGainDot::paint (juce::Graphics& g)
 
 Footer::Footer (PluginProcessor& p, LevelHistory& history)
     : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p, history)), processor (p),
+      keySource (parameters::parameterOf (p.parameterState(), parameters::detectionSourceId), p.session().editHistory(), "Key", plugkit::ui::FooterSelector::sidechainKey (p)),
       processingModeItem (processingModeReading (p), p)
 {
+    staple::setHelp (keySource, "Choose this track or a sidechain. No bus? Enable the sidechain in your DAW or the detector hears silence.", "Key");
+    addLeft (keySource);
     addRight (processingModeItem, [this] { return processingModeItem.idealWidth(); });
     addChildComponent (dot);
     refresh();
@@ -48,10 +51,7 @@ void Footer::layoutItems (juce::Rectangle<int> row)
 {
     namespace footer = staple::tokens::footer;
     dot.setBounds (outputReadout().getRight(), row.getY(), footer::gap, row.getHeight());
-    row.removeFromRight (footer::gap);
-    const int processingModeWidth = processingModeItem.idealWidth();
-    processingModeItem.setBounds (row.removeFromRight (std::min (row.getWidth(), processingModeWidth)));
-
+    PluginFooter::layoutItems (row);
 }
 
 } // namespace comp1
