@@ -40,10 +40,10 @@ plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& processor, Leve
         auto& state = processor.parameterState();
         const double gain = state.getRawParameterValue (parameters::outputGainId)->load (std::memory_order_relaxed);
         const double db = gain <= plugkit::ui::outputGainSilentDb ? -std::numeric_limits<double>::infinity()
-                                                                  : gain + processor.appliedAutoGainDb();
+                                                                  : gain;
         const bool parallel = ! std::isinf (state.getRawParameterValue (parameters::dryId)->load (std::memory_order_relaxed));
         const bool bypassed = parameters::isOn (*state.getRawParameterValue (parameters::globalBypassId));
-        return plugkit::ui::PluginFooter::Reading { db, bypassed, parallel };
+        return plugkit::ui::PluginFooter::Reading { db, bypassed, parallel, processor.appliedAutoGainDb() };
     };
     return config;
 }

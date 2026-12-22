@@ -83,7 +83,7 @@ Footer::Footer (PluginProcessor& p, LevelHistory& history)
 
 Footer::~Footer() = default;
 
-bool Footer::tickItems (const Reading& reading)
+bool Footer::tickItems (const Reading&)
 {
     const auto amount = shownAutoGain (processor);
     if (amount.has_value())
@@ -91,13 +91,6 @@ bool Footer::tickItems (const Reading& reading)
             dot.setTooltip (tooltip);
     if (const bool shown = amount.has_value(); shown != dot.isVisible())
         dot.setVisible (shown);
-    juce::StringArray description;
-    if (reading.parallel)
-        description.add ("Parallel compression on: Dry is mixed in");
-    if (amount)
-        description.add ("Includes Auto Gain: " + *amount);
-    if (const auto text = description.joinIntoString (". "); text != outputReadout().getDescription())
-        outputReadout().setDescription (text);
     return false;
 }
 

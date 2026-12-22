@@ -295,7 +295,7 @@ TEST_CASE ("Footer snapshots: the Output readout with Auto Gain off, then on wit
 {
     host::EditorHost host;
     openOn (host, juce::AudioChannelSet::stereo());
-    // Threshold -30 dB with Output Gain +1 dB: the readout reads +1.0 dB, then +8.9 dB with Auto Gain's estimate.
+    // Threshold -30 dB with Output Gain +1 dB: the readout stays at +1.0 dB as Auto Gain engages.
     host.edit (comp1::parameters::compFollowId, 0.0f);
     host.edit (comp1::parameters::thresholdId, -30.0f);
     host.edit (comp1::parameters::outputGainId, 1.0f);
