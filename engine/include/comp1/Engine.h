@@ -15,11 +15,12 @@ namespace comp1
 using AudioBlock = plugkit::AudioBlock;
 using ConstAudioBlock = plugkit::ConstAudioBlock;
 
-// One of the Engine's two sample taps, which the Spectrum display reads: the input tap or the output tap.
+// One of the Engine's analysis taps. The Detector view reads the filtered key.
 enum class Tap
 {
     input,
-    output
+    output,
+    key
 };
 
 // The levels of one completed run of the Engine's 16-sample grid, each in dB, the floor (plugkit::levelFloorDb) for
@@ -98,8 +99,7 @@ public:
     // big. Safe to call from any thread.
     int levelHistoryCapacity() const;
 
-    // The input tap and the output tap, for the Spectrum display: what the compressor takes away is the gap between
-    // the two. Each is one mono signal, the mean of the channels, a sample per input sample at the prepared rate, the
+    // Each tap carries one mono signal, a sample per input sample at the prepared rate, the
     // same sample for sample however the host cuts the audio into blocks.
     //
     // A read copies up to maxSamples, oldest first, and returns how many were copied; when the reader falls behind, the
@@ -112,6 +112,9 @@ public:
     //
     // The output tap follows compression, before Colour, Auto Gain and Mix. In High Quality
     // its delay is the lookahead budget.
+    //
+    // The key tap follows source selection and Detection EQ, before lookahead. Stereo and Dual Mono use
+    // the channel mean, while Mid and Side carry their respective detector signal on stereo tracks.
     int read (Tap tap, float* destination, int maxSamples);
     void skip (Tap tap);
     int capacity (Tap tap) const;

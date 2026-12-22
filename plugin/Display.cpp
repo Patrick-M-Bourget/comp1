@@ -22,7 +22,6 @@ Display::Display (PluginProcessor& p, LevelHistory& history)
           processor.setDisplayTab (tab);
           show (tab);
       }),
-      keySource (parameters::parameterOf (p.parameterState(), parameters::detectionSourceId), p.session().editHistory(), "Key", plugkit::ui::FooterSelector::sidechainKey (p)),
       placement (parameters::parameterOf (p.parameterState(), parameters::stereoPlacementId), p.session().editHistory(), ""),
       character (parameters::parameterOf (p.parameterState(), parameters::characterId), p.session().editHistory(), "")
 {
@@ -50,9 +49,6 @@ Display::Display (PluginProcessor& p, LevelHistory& history)
     int order = 0;
     views.setExplicitFocusOrder (++order);
     addAndMakeVisible (views);
-    keySource.setExplicitFocusOrder (++order);
-    addAndMakeVisible (keySource);
-    staple::setHelp (keySource, "Choose this track or a sidechain. No bus? Enable the sidechain in your DAW or the detector hears silence.", "Key");
     staple::setHelp (character, parameters::helpOf (parameters::characterId), "Character");
     spectrum.detectionAudition().setExplicitFocusOrder (++order);
     addAndMakeVisible (spectrum.detectionAudition());
@@ -115,6 +111,7 @@ void Display::show (DisplayTab tab)
     if (onTabChanged) onTabChanged();
     line.setVisible (tab == DisplayTab::level);
     views.setChosen (static_cast<int> (rowOf (tab)));
+    resized();
     repaint();
 }
 
@@ -150,8 +147,6 @@ void Display::resized()
         views.setBounds (row.removeFromLeft (views.idealWidth()));
         row.removeFromLeft (16);
     }
-    keySource.setBounds (row.removeFromLeft (keySource.getIdealWidth()));
-    row.removeFromLeft (4);
     spectrum.detectionAudition().setBounds (row.removeFromLeft (24));
     area.removeFromTop (contentGap);
     // Spectrum has frequency labels all the way across its bottom edge. Keep the

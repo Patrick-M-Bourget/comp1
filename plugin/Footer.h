@@ -5,6 +5,7 @@
 #include "PluginProcessor.h"
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/PluginFooter.h"
+#include "plugkit/ui/FooterSelector.h"
 #include "plugkit/ui/Session.h"
 #include "plugkit/ui/UiScaleMenu.h"
 #include "plugkit/ui/ViewSwitch.h"
@@ -37,6 +38,7 @@ public:
     Footer (PluginProcessor& processor, LevelHistory& history);
     ~Footer() override;
 
+    plugkit::ui::FooterSelector& keySelector() { return keySource; }
     ProcessingModeItem& processingMode() { return processingModeItem; }
     AutoGainDot& autoGainDot() { return dot; }
     // The view icon (plugkit-ui's ViewSwitch), just left of the UI Scale menu: Full is the Expanded View. A
@@ -50,6 +52,7 @@ private:
     void layoutItems (juce::Rectangle<int> row) override;
 
     PluginProcessor& processor;
+    plugkit::ui::FooterSelector keySource;
     ProcessingModeItem processingModeItem;
     AutoGainDot dot;
 };

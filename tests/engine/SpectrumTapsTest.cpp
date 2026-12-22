@@ -1,11 +1,9 @@
-// The input tap and the output tap, which the Spectrum display reads: the main input before any stage, and the Wet
-// path directly after the compressor.
-
 #include "Measure.h"
 
 #include "comp1/Latency.h"
 
 #include <plugkit/test/AllocationGuard.h>
+#include <plugkit/Placement.h>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -299,4 +297,30 @@ TEST_CASE ("The input and output taps can be read while the host prepares the En
     reader.join();
     CHECK (engine.capacity (Tap::input) >= 0.15 * 192000.0);
     CHECK (engine.capacity (Tap::output) >= 0.15 * 192000.0);
+}
+
+TEST_CASE ("The key spectrum follows source, detector filtering and stereo placement independently of audition")
+{
+    Settings settings;
+    const auto main = test::noise (2, 4096, 7);
+    CHECK (test::tapOf (Tap::key, settings, main) == test::meanOf (main));
+    settings.detectionSource = DetectionSource::External;
+    CHECK (test::tapOf (Tap::key, settings, main) == std::vector<float> (4096));
+    const auto key = test::noise (2, 4096, 13);
+    CHECK (test::tapOf (Tap::key, settings, main, &key) == test::meanOf (key));
+    for (const auto placement : { StereoPlacement::Mid, StereoPlacement::Side })
+    {
+        settings.stereoPlacement = placement;
+        settings.detectionEq.highPass.on = true;
+        settings.detectionEq.highPass.filter.frequency = 1100;
+        const auto filtered = test::tapOf (Tap::key, settings, main, &key);
+        CHECK (filtered == test::tapOf (Tap::key, settings, main, &key, { 1, 7, 125 }));
+        settings.detectionEq.highPass.on = false;
+        const auto plain = test::tapOf (Tap::key, settings, main, &key);
+        CHECK (filtered != plain);
+        REQUIRE (plain.size() == key.front().size());
+        for (size_t i = 0; i < plain.size(); ++i)
+            REQUIRE (plain[i] == (placement == StereoPlacement::Mid ? plugkit::encodeMid (key[0][i], key[1][i])
+                                                                   : plugkit::encodeSide (key[0][i], key[1][i])));
+    }
 }

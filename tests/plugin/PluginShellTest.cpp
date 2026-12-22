@@ -358,6 +358,12 @@ TEST_CASE ("Detection Audition is held through the Plugin Shell, not as a host p
     CHECK (sameSamples (output, input));
     processor.setDetectionAudition (false);
     CHECK_FALSE (processor.detectionAudition());
+
+    host::set (processor, "detection_source", 1.0f);
+    processor.setDetectionAudition (true);
+    const auto noBus = play (processor, input);
+    CHECK_FALSE (processor.detectionAudition());
+    CHECK (sameSamples (noBus, input));
 }
 
 TEST_CASE ("At Ratio 1:1 the plugin passes the main input through bit for bit, on every supported layout")

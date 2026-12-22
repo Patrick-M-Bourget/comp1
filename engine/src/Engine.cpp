@@ -14,6 +14,7 @@
 #include "LevelTaps.h"
 #include "Lookahead.h"
 #include "ModeFade.h"
+#include "StereoPlacement.h"
 #include "OversampledSection.h"
 #include "comp1/Latency.h"
 
@@ -71,10 +72,10 @@ struct Engine::Impl
     std::atomic<int> outputLevelChannels { 0 };
     RunLevels runLevels;
     LevelHistory levelHistory;
-    MeanTap inputTap, outputTap;
+    MeanTap inputTap, outputTap, keyTap;
 
-    MeanTap& tap (Tap which) { return which == Tap::input ? inputTap : outputTap; }
-    const MeanTap& tap (Tap which) const { return which == Tap::input ? inputTap : outputTap; }
+    MeanTap& tap (Tap which) { return which == Tap::key ? keyTap : which == Tap::input ? inputTap : outputTap; }
+    const MeanTap& tap (Tap which) const { return which == Tap::key ? keyTap : which == Tap::input ? inputTap : outputTap; }
 
     void applySettings()
     {
@@ -132,6 +133,16 @@ struct Engine::Impl
             afterSection.startRun();
         const bool highQuality = path == ProcessingMode::HighQuality;
         const auto detected = detection.process ({ wet.channels, wet.numChannels, wet.numSamples }, sidechainPiece);
+        // Tap the same filtered detector used by Key Listen, before audition gain and delay.
+        // A mono sum of the *rendered* Side signal would cancel the inverted right channel.
+        const auto part = wet.numChannels == 2 ? routed (settings.stereoPlacement) : plugkit::StereoPlacement::Stereo;
+        if (part == plugkit::StereoPlacement::Stereo)
+            keyTap.push ({ detected.channels, detected.numChannels, detected.numSamples });
+        else
+        {
+            const auto* signal = detected.partFollowedBy (part);
+            keyTap.push ({ &signal, 1, detected.numSamples });
+        }
         if (gridPosition == 0)
         {
             compressor.startRun();
@@ -233,6 +244,7 @@ void Engine::prepare (double sampleRate, int, int numChannels)
     impl->levelHistory.prepare (sampleRate);
     impl->inputTap.prepare (sampleRate);
     impl->outputTap.prepare (sampleRate);
+    impl->keyTap.prepare (sampleRate);
     impl->snapToSettings = true;
 }
 

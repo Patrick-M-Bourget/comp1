@@ -69,11 +69,11 @@ The plugin's separate audio input, used as an external signal for detection rath
 _Avoid_: Key input, SC
 
 **Detection Source**:
-The Key selector chooses Internal for the track or External for the host sidechain. No bus means the external bus is disabled. An enabled bus can still be silent.
+The Key selector after Input in the footer chooses Internal for the track or External for the host sidechain. No bus means the external bus is disabled. An enabled bus can still be silent.
 _Avoid_: Trigger, key
 
 **Detection EQ**:
-The high-pass, low-pass and one free band that shape what the detector hears, without changing the processed sound. Set with the Expanded View's Detection section's controls, beside Detection Audition.
+The high-pass, low-pass and one free band that shape what the detector hears, without changing the processed sound. Use Detector in Full to edit the filters. Hold Key Listen in either view to check their effect.
 _Avoid_: Sidechain EQ, key filter, SC EQ
 
 **High-pass**:
@@ -88,9 +88,9 @@ _Avoid_: High cut (for the Detection EQ), LPF
 The Detection EQ's third band, a Bell, Low Shelf or High Shelf with its own Frequency, Gain and Q.
 _Avoid_: Mid band, peak band
 
-**Detection Audition**:
+**Key Listen**:
 Hold the headphones button or press and hold Space while it has focus to hear the detector signal. Release to return to the mix.
-_Avoid_: Sidechain solo, listen
+_Avoid_: Sidechain solo, Detection Audition
 
 **Detection Level**:
 The signal level measured through the detection filters. Clean and VCA compare it with Threshold. FET and Opto also account for feedback.
@@ -159,7 +159,7 @@ The 40% of Opto's Gain Reduction that releases at a time of Opto's own, from 500
 _Avoid_: Opto tail, slow release
 
 **Spectrum (display)**:
-The Expanded View's Detector tab (saved as `spectrum`): the spectrum of the input tap and of the output tap overlaid, the gap between them, where the output is under the input, shaded as Gain Reduction. comp1 is single-band, so the gap is the same at every frequency. Over it lie the Detection EQ's handles: Low Cut (Detection High-Pass) and High Cut (Detection Low-Pass) on its 0 dB line, dragged across to set their Frequency, and the Detection Free Band's at its Frequency and Gain, dragged to set both, with Alt or the mouse wheel for its Q.
+The Expanded View's Detector tab (saved as `spectrum`) displays the filtered key and the Detection EQ response. Drag Low Cut (Detection High-Pass) or High Cut (Detection Low-Pass) horizontally to change its frequency. Drag Free Band across for frequency and vertically for gain, or scroll over it for Q. Moving a dimmed node switches its filter on. Hover for the EQ card to edit exact values, change Free Band shape or turn a filter off. Hold Key Listen to hear the filtered key.
 _Avoid_: Analyzer (for the whole display), FFT view, spectrogram
 
 **Threshold handle** / **Ratio handle**:
@@ -223,11 +223,11 @@ What the plugin sends on, after every stage, per channel: its sample peak and it
 _Avoid_: Output meter (for the level itself), post level, output volume
 
 **Input tap**:
-The Engine's mono copy of the main input as the plugin receives it, before any stage, which the Spectrum display reads: the input's side of the gap.
+The Engine's mono copy of the main input as the plugin receives it, before any stage.
 _Avoid_: Pre tap, Input Level (which is its peak, in dBFS)
 
 **Output tap**:
-A mono copy of the compressed path before Colour, Auto Gain, Mix and Output Gain. The Detector display compares this signal with the input tap.
+A mono copy of the compressed path before Colour, Auto Gain, Mix and Output Gain.
 _Avoid_: Post tap, Output Level (which is after every stage)
 
 **Output Meter**:

@@ -1,8 +1,9 @@
-// The Detection EQ's handles on the Spectrum display (DetectionHandles): drag a band where you see it.
+// The shared EQ display edits the three fixed compressor detector filters.
 
 #include "EditorHost.h"
 #include "Host.h"
 #include "SpectrumDisplay.h"
+#include "plugkit/ui/eq/EqDisplay.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -11,7 +12,7 @@
 #include <cmath>
 
 namespace parameters = comp1::parameters;
-using Band = comp1::DetectionHandles::Band;
+enum class Band { highPass = 1, freeBand, lowPass };
 using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
 
@@ -38,14 +39,37 @@ struct HandlesHost : host::EditorHost
         settle();
     }
 
-    comp1::DetectionHandles& handles() { return expandedView().display().spectrumDisplay().detectionHandles(); }
-    juce::Point<float> centreOf (Band band) { return handles().centreOf (band) - handles().handle (band).getPosition().toFloat(); }
+    plugkit::ui::eq::EqDisplay& handles() { return expandedView().display().spectrumDisplay().detectorDisplay(); }
+
+    plugkit::ui::display::DisplayGeometry geometry()
+    {
+        return { .width = handles().getWidth(), .height = handles().getHeight(), .rangeDb = 30 };
+    }
+
+    juce::Component& node (Band band)
+    {
+        return showing<juce::Component> ("Band " + juce::String (static_cast<int> (band)));
+    }
+
+    juce::Point<float> centreOf (Band band) { return node (band).getBounds().toFloat().getCentre(); }
+
+    plugkit::ui::eq::HoverCard& hover (Band band)
+    {
+        auto& display = handles();
+        display.mouseMove (harness::mouseEvent (display, centreOf (band)));
+        plugkit::ui::eq::HoverCard* card = nullptr;
+        REQUIRE (settleUntil ([&] {
+            card = harness::findChild<plugkit::ui::eq::HoverCard> (*editor);
+            return card && card->isShowing() && card->shownSlot() == static_cast<int> (band);
+        }));
+        return *card;
+    }
 
     // A press on band's handle, a drag by offset (halfway, then all of it) and the release, through its own handlers,
     // with mods held.
     void dragHandle (Band band, juce::Point<float> offset, juce::ModifierKeys mods = {})
     {
-        auto& handle = handles().handle (band);
+        auto& handle = handles();
         const auto from = centreOf (band);
         const auto held = mods.withFlags (juce::ModifierKeys::leftButtonModifier);
         handle.mouseDown (harness::mouseEvent (handle, from, held));
@@ -60,21 +84,20 @@ struct HandlesHost : host::EditorHost
 TEST_CASE ("The Detection EQ's handles sit on the Spectrum display at their bands: the high-pass and low-pass on the 0 dB line at their Frequencies, the Free band at its Frequency and Gain")
 {
     HandlesHost host;
-    const auto shape = host.handles().geometry();
-    CHECK (host.handles().getBounds() == host.handles().getParentComponent()->getLocalBounds());
-    CHECK_THAT (host.handles().centreOf (Band::highPass).x, WithinAbs (shape.xOf (80.0), 0.01));
-    CHECK_THAT (host.handles().centreOf (Band::lowPass).x, WithinAbs (shape.xOf (12000.0), 0.01));
-    CHECK_THAT (host.handles().centreOf (Band::freeBand).x, WithinAbs (shape.xOf (1000.0), 0.01));
+    const auto shape = host.geometry();
+    REQUIRE (host.handles().getWidth() > 0);
+    CHECK_THAT (host.centreOf (Band::highPass).x, WithinAbs (shape.xOf (80.0), 0.6));
+    CHECK_THAT (host.centreOf (Band::lowPass).x, WithinAbs (shape.xOf (12000.0), 0.6));
+    CHECK_THAT (host.centreOf (Band::freeBand).x, WithinAbs (shape.xOf (1000.0), 0.6));
     for (const auto band : { Band::highPass, Band::lowPass, Band::freeBand })
-        CHECK_THAT (host.handles().centreOf (band).y, WithinAbs (host.handles().getHeight() / 2.0f, 0.01));
+        CHECK_THAT (host.centreOf (band).y, WithinAbs (shape.yOf (0.0), 0.6));
 
     // The Free band's Gain runs over its whole range, +30 dB near the top and -30 dB near the bottom.
-    CHECK (shape.rangeDb == 30);
     host.edit (parameters::detectionBandGainId, 30.0f);
-    REQUIRE (host.settleUntil ([&] { return host.handles().centreOf (Band::freeBand).y < 20.0f; }));
+    REQUIRE (host.settleUntil ([&] { return host.centreOf (Band::freeBand).y < 20.0f; }));
     // A knob, the host or undo moves them, on the editor's tick.
     host.edit (parameters::detectionHighPassFrequencyId, 200.0f);
-    REQUIRE (host.settleUntil ([&] { return std::abs (host.handles().centreOf (Band::highPass).x - shape.xOf (200.0)) < 0.01f; }));
+    REQUIRE (host.settleUntil ([&] { return std::abs (host.centreOf (Band::highPass).x - shape.xOf (200.0)) < 0.6f; }));
 }
 
 TEST_CASE ("Dragging the Free band's handle sets its Frequency across and its Gain up and down, inside gestures, as one undo step")
@@ -82,11 +105,11 @@ TEST_CASE ("Dragging the Free band's handle sets its Frequency across and its Ga
     HandlesHost host;
     auto& history = host.processor.session().editHistory();
     const int steps = history.undoSteps();
-    const auto shape = host.handles().geometry();
+    const auto shape = host.geometry();
     host::GestureRecorder recorder;
     host.processor.addListener (&recorder);
     const juce::Point<float> by { 40.0f, -30.0f };
-    const auto to = host.handles().centreOf (Band::freeBand) + by;
+    const auto to = juce::Point<float> (shape.xOf (1000.0), shape.yOf (0.0)) + by;
     host.dragHandle (Band::freeBand, by);
     host.processor.removeListener (&recorder);
 
@@ -109,118 +132,125 @@ TEST_CASE ("Dragging the Free band's handle sets its Frequency across and its Ga
 TEST_CASE ("Dragging the high-pass's or low-pass's handle moves only its Frequency, across: an up and down drag sets nothing")
 {
     HandlesHost host;
-    const auto shape = host.handles().geometry();
+    const auto shape = host.geometry();
     const auto band = GENERATE (Band::highPass, Band::lowPass);
     const auto& id = band == Band::highPass ? parameters::detectionHighPassFrequencyId : parameters::detectionLowPassFrequencyId;
     const float before = host.value (id);
-    const auto to = host.handles().centreOf (band) + juce::Point<float> (-25.0f, 0.0f);
+    const float target = shape.xOf (before) - 25.0f;
 
     host.dragHandle (band, { 0.0f, -40.0f });
     CHECK_THAT (host.value (id), WithinRel (before, 1.0e-4f));
     CHECK_THAT (host.value (parameters::detectionBandGainId), WithinAbs (0.0f, 1.0e-4));
 
     host.dragHandle (band, { -25.0f, 0.0f });
-    CHECK_THAT (host.value (id), WithinRel (static_cast<float> (shape.frequencyAt (to.x)), 0.01f));
-    CHECK (host.handles().centreOf (band).y == host.handles().getHeight() / 2.0f);
+    CHECK_THAT (host.value (id), WithinRel (static_cast<float> (shape.frequencyAt (target)), 0.01f));
+    CHECK_THAT (host.centreOf (band).y, WithinAbs (shape.yOf (0.0), 0.6));
 }
 
-TEST_CASE ("With Alt the Free band's handle sets its Q, up narrowing it, as does the mouse wheel over it, each move one undo step; Shift drags finely")
+TEST_CASE ("The wheel adjusts Free Band Q without moving its frequency or gain")
 {
     HandlesHost host;
     auto& history = host.processor.session().editHistory();
     const auto qNow = [&] { return host.value (parameters::detectionBandQId); };
-
-    host.dragHandle (Band::freeBand, { 0.0f, -30.0f }, juce::ModifierKeys::altModifier);
-    const float raised = qNow();
-    CHECK (raised > 1.0f);
-    // The Alt-drag left Frequency and Gain alone.
-    CHECK_THAT (host.value (parameters::detectionBandFrequencyId), WithinRel (1000.0f, 1.0e-4f));
-    CHECK_THAT (host.value (parameters::detectionBandGainId), WithinAbs (0.0f, 1.0e-4));
-
-    // Shift: the same drag moves it less.
-    host.dragHandle (Band::freeBand, { 0.0f, 30.0f }, juce::ModifierKeys (juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier));
-    CHECK (qNow() < raised);
-    CHECK (qNow() > 1.0f);
-
     const int steps = history.undoSteps();
     const float before = qNow();
-    auto& handle = host.handles().handle (Band::freeBand);
+    auto& handle = host.handles();
     juce::MouseWheelDetails wheel {};
     wheel.deltaY = 0.25f;
     handle.mouseWheelMove (harness::mouseEvent (handle, host.centreOf (Band::freeBand)), wheel);
     CHECK (qNow() > before);
+    CHECK_THAT (host.value (parameters::detectionBandFrequencyId), WithinRel (1000.0f, 1.0e-4f));
+    CHECK_THAT (host.value (parameters::detectionBandGainId), WithinAbs (0.0f, 1.0e-4));
     CHECK (history.undoSteps() == steps + 1);
     wheel.deltaY = -0.25f;
     handle.mouseWheelMove (harness::mouseEvent (handle, host.centreOf (Band::freeBand)), wheel);
     CHECK_THAT (qNow(), WithinRel (before, 1.0e-3f));
 }
 
-TEST_CASE ("A dim Detection handle selects its band without changing the filter or opening an undo step")
+TEST_CASE ("A dim detector node selects silently and activates on the first real drag in one undo step")
 {
     HandlesHost host;
     const auto band = GENERATE (Band::highPass, Band::freeBand, Band::lowPass);
     const auto& id = band == Band::highPass ? parameters::detectionHighPassOnId
                    : band == Band::freeBand ? parameters::detectionBandOnId : parameters::detectionLowPassOnId;
-    auto& spectrum = host.expandedView().display().spectrumDisplay();
-    spectrum.selectBand (band == Band::highPass ? Band::lowPass : Band::highPass);
     host.edit (id, 0.0f);
     host.settle();
     auto& history = host.processor.session().editHistory();
     const int steps = history.undoSteps();
-    host::GestureRecorder recorder;
-    host.processor.addListener (&recorder);
-    host.dragHandle (band, { 25.0f, -30.0f });
-    host.dragHandle (band, { 0.0f, -30.0f }, juce::ModifierKeys::altModifier);
-    auto& handle = host.handles().handle (band);
-    juce::MouseWheelDetails wheel {};
-    wheel.deltaY = 0.25f;
-    handle.mouseWheelMove (harness::mouseEvent (handle, host.centreOf (band)), wheel);
-    host.processor.removeListener (&recorder);
-    CHECK (recorder.changes.empty());
+    auto& display = host.handles();
+    const auto before = host.centreOf (band);
+    display.mouseDown (harness::mouseEvent (display, before, juce::ModifierKeys::leftButtonModifier, before));
+    display.mouseUp (harness::mouseEvent (display, before, {}, before));
+    CHECK (host.value (id) < 0.5f);
     CHECK (history.undoSteps() == steps);
-    auto& power = host.showing<staple::IconButton> (parameters::parameterOf (host.processor.parameterState(), id).getName (100));
-    REQUIRE (power.isEnabled());
-    CHECK_FALSE (power.getToggleState());
-    host::EditorHost::click (power);
-    const auto before = host.handles().centreOf (band);
     host.dragHandle (band, { 25.0f, -30.0f });
-    CHECK (host.handles().centreOf (band).x > before.x);
+    CHECK (host.value (id) > 0.5f);
+    CHECK (host.centreOf (band).x > before.x);
+    REQUIRE (history.undoSteps() == steps + 1);
+    history.undo();
+    host.settle();
+    CHECK (host.value (id) < 0.5f);
+    CHECK (host.centreOf (band) == before);
 }
 
-TEST_CASE ("Only the handles take a press on the Spectrum display: beside one it passes through, and a hovered or dragged handle shows its band's readout")
+TEST_CASE ("Detector node cards edit the two cut slopes and the Free Band fields, and cancel typing when powered off")
 {
     HandlesHost host;
-    auto& spectrum = host.expandedView().display().spectrumDisplay();
-    const auto centre = host.handles().centreOf (Band::freeBand);
-    CHECK (spectrum.getComponentAt (centre.roundToInt()) == &host.handles().handle (Band::freeBand));
-    CHECK (spectrum.getComponentAt ((centre + juce::Point<float> (0.0f, comp1::DetectionHandles::hitRadius + 4.0f)).roundToInt()) == nullptr);
-    CHECK (spectrum.getComponentAt (juce::Point<int> (spectrum.getWidth() - 4, 4)) == nullptr);
+    const auto band = GENERATE (Band::highPass, Band::freeBand, Band::lowPass);
+    const bool free = band == Band::freeBand;
+    const auto& frequency = free ? parameters::detectionBandFrequencyId
+                          : band == Band::highPass ? parameters::detectionHighPassFrequencyId : parameters::detectionLowPassFrequencyId;
+    const auto& power = free ? parameters::detectionBandOnId
+                      : band == Band::highPass ? parameters::detectionHighPassOnId : parameters::detectionLowPassOnId;
+    auto& card = host.hover (band);
+    const auto rows = host.findAll<juce::Slider> ([&] (juce::Slider& row) { return row.isShowing() && card.isParentOf (&row); });
+    REQUIRE (rows.size() == (free ? 3u : 2u));
+    auto type = [&] (const juce::String& id, const juce::String& text, float target, bool commit = true) {
+        CAPTURE (id);
+        auto& row = host.showing<juce::Slider> (host.parameter (id).getName (64));
+        REQUIRE (card.isParentOf (&row));
+        REQUIRE (row.isEnabled());
+        row.mouseDoubleClick (harness::mouseEvent (row, row.getLocalBounds().toFloat().getCentre()));
+        auto* field = dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent());
+        REQUIRE (field != nullptr);
+        field->setText (text, false);
+        if (commit)
+            REQUIRE (host.press (juce::KeyPress (juce::KeyPress::returnKey)));
+        else
+        {
+            host.edit (power, 0.0f);
+            REQUIRE (host.value (power) < 0.5f);
+            REQUIRE (host.settleUntil ([&] { return harness::findChild<juce::TextEditor> (row) == nullptr; }));
+            CHECK (harness::findChild<juce::TextEditor> (row) == nullptr);
+        }
+        CHECK_THAT (host.value (id), WithinAbs (target, 0.01f));
+    };
+    if (free)
+    {
+        type (parameters::detectionBandGainId, "3", 3.0f);
+        type (parameters::detectionBandQId, "2", 2.0f);
+    }
+    else
+        type (band == Band::highPass ? parameters::detectionHighPassSlopeId : parameters::detectionLowPassSlopeId, "24", 24.0f);
+    type (frequency, "1.25k", 1250.0f);
+    type (frequency, "900", 1250.0f, false);
+    for (auto* row : rows)
+        CHECK (row->isEnabled());
+}
 
-    CHECK_FALSE (host.handles().readout().has_value());
-    auto& handle = host.handles().handle (Band::freeBand);
-    handle.mouseEnter (harness::mouseEvent (handle, host.centreOf (Band::freeBand)));
-    auto card = host.handles().readout();
-    REQUIRE (card.has_value());
-    CHECK (card->title == "Detection Free Band");
-    CHECK (card->value.contains ("kHz"));
-    CHECK (card->value.contains ("dB"));
-    // Alt over it: its Q.
-    handle.mouseMove (harness::mouseEvent (handle, host.centreOf (Band::freeBand), juce::ModifierKeys::altModifier));
-    card = host.handles().readout();
-    REQUIRE (card.has_value());
-    CHECK (card->value.startsWith ("Q "));
-    handle.mouseExit (harness::mouseEvent (handle, host.centreOf (Band::freeBand)));
-    CHECK_FALSE (host.handles().readout().has_value());
-
-    // An off band remains inspectable.
-    host.edit (parameters::detectionLowPassOnId, 0.0f);
-    auto& lowPass = host.handles().handle (Band::lowPass);
-    lowPass.mouseEnter (harness::mouseEvent (lowPass, host.centreOf (Band::lowPass)));
-    card = host.handles().readout();
-    REQUIRE (card.has_value());
-    CHECK (card->title == "Detection Low-Pass");
-    CHECK (card->value.endsWith ("(off)"));
-    lowPass.mouseExit (harness::mouseEvent (lowPass, host.centreOf (Band::lowPass)));
+TEST_CASE ("The focused Free Band responds to the arrow keys as one EQ node")
+{
+    HandlesHost host;
+    auto& node = host.node (Band::freeBand);
+    node.grabKeyboardFocus();
+    REQUIRE (node.hasKeyboardFocus (false));
+    CHECK (host.findAll<juce::Component> ([] (auto& c) {
+        return c.isShowing() && c.getTitle().endsWith ("Dynamic Range Handle");
+    }).empty());
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::rightKey)));
+    CHECK (host.value (parameters::detectionBandFrequencyId) > 1000.0f);
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::upKey)));
+    CHECK_THAT (host.value (parameters::detectionBandGainId), WithinAbs (0.5f, 0.01f));
 }
 
 TEST_CASE ("Expanded View snapshot: the Spectrum tab with the Detection EQ's handles, the Free band's readout showing", "[.screens]")
@@ -230,9 +260,7 @@ TEST_CASE ("Expanded View snapshot: the Spectrum tab with the Detection EQ's han
     host.edit (parameters::detectionBandFrequencyId, 2500.0f);
     host.edit (parameters::detectionLowPassOnId, 0.0f);
     host.settle();
-    auto& handle = host.handles().handle (Band::freeBand);
-    handle.mouseEnter (harness::mouseEvent (handle, host.centreOf (Band::freeBand)));
+    host.hover (Band::freeBand);
     host.settleAnimations();
     harness::writeSnapshot (*host.editor, "expanded-spectrum-detection-handles", {}, 1.0f);
-    handle.mouseExit (harness::mouseEvent (handle, host.centreOf (Band::freeBand)));
 }
