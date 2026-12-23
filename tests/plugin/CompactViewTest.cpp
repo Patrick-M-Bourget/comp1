@@ -77,6 +77,28 @@ TEST_CASE ("Compact has one stable, accessible three-knob layout across every ch
     REQUIRE (host.settleUntil ([&] { return std::abs (host.knob ("Ratio").getValue() - host.value (parameters::ratioId)) < 0.001; }));
 }
 
+TEST_CASE ("Invalid Threshold entry leaves Auto and undo history intact in both views")
+{
+    host::EditorHost host;
+    const bool small = GENERATE (false, true);
+    CAPTURE (small);
+    if (small) showCompactView (host);
+    host.processor.setAutoThreshold (true);
+    host.settle();
+    auto& threshold = host.knob ("Threshold");
+    const auto before = host.value (parameters::thresholdId);
+    auto& history = host.processor.session().editHistory();
+    const int steps = history.undoSteps();
+    for (const auto* text : { "-12 ms", "2 kHz", "invalid" })
+        CHECK_FALSE (threshold.commitTypedText (text));
+    CHECK (host.processor.autoThresholdOn());
+    CHECK (host.value (parameters::thresholdId) == before);
+    CHECK (history.undoSteps() == steps);
+    REQUIRE (threshold.commitTypedText ("-21.5 dB"));
+    CHECK_FALSE (host.processor.autoThresholdOn());
+    CHECK_THAT (host.value (parameters::thresholdId), WithinAbs (-21.5f, 0.001));
+}
+
 TEST_CASE ("The Compact wheel edits Threshold directly without relinking Ratio")
 {
     host::EditorHost host;

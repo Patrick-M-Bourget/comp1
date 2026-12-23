@@ -3,6 +3,8 @@
 #include "PluginProcessor.h"
 
 #include <catch2/catch_approx.hpp>
+#include "plugkit/test/OfflineAudition.h"
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -419,4 +421,14 @@ TEST_CASE ("The compressor's host parameters reach the Engine")
     }
     for (int ch = 0; ch < 2; ++ch)
         CHECK (juce::Decibels::gainToDecibels (std::abs (buffer.getSample (ch, blockSize - 1))) == Catch::Approx (expectedDb).margin (0.01));
+}
+
+TEST_CASE ("Offline audio excludes a held detector audition from the first sample and resumes it live")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    comp1::PluginProcessor processor;
+    REQUIRE (processor.setBusesLayout (host::layout (stereo, stereo)));
+    host::set (processor, "detection_source", 1.0f);
+    processor.setDetectionAudition (true);
+    plugkit::test::checkOfflineAudition (processor);
 }

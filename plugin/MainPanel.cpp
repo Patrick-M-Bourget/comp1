@@ -47,6 +47,7 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history, bool small)
         staple::useUnitEntry (colour.knob(), "%");
     }
     auto& target = parameter (parameters::thresholdId);
+    staple::useUnitEntry (comp.knob(), "dB");
     controls::showRangeOf (comp.knob(), target);
     for (auto [hero, id] : { std::pair { &comp, parameters::thresholdId }, std::pair { &attack, parameters::attackId },
                              std::pair { &ratio, parameters::ratioId }, std::pair { &colour, parameters::colourId },
