@@ -59,6 +59,7 @@ public:
 
     // Every setting at once, replacing the last ones.
     void setSettings (const Settings& settings);
+    void clearAuditionFade() noexcept;
 
     // Last rendered Auto threshold for the UI. NaN until playback and when Auto is inactive.
     double effectiveThresholdDb() const;

@@ -189,6 +189,12 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
         setDetectionAudition (false);
         settings.detectionAudition = false;
     }
+    // Suppress the audition and any fade still in flight from live playback.
+    if (isNonRealtime())
+    {
+        settings.detectionAudition = false;
+        engine.clearAuditionFade();
+    }
     if (! publishedSincePrepare || settings != publishedSettings)
     {
         publishedSettings = settings;

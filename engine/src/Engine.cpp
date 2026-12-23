@@ -248,6 +248,8 @@ void Engine::prepare (double sampleRate, int, int numChannels)
     impl->snapToSettings = true;
 }
 
+void Engine::clearAuditionFade() noexcept { impl->audition.setHeld (false, true); }
+
 void Engine::setSettings (const Settings& settings)
 {
     impl->handoff.publish (settings);
