@@ -46,3 +46,25 @@ TEST_CASE ("Mono hides Stereo Placement and preserves the choice for stereo")
         if (chip.isShowing()) CHECK (chip.getButtonText() == "Side");
     }
 }
+
+TEST_CASE ("A delayed Stereo Placement pick cannot overwrite the saved placement on mono")
+{
+    host::EditorHost host;
+    host.showView (GENERATE (false, true));
+    auto& chip = host.footer().placementSelector().chip();
+    host.edit (parameters::stereoPlacementId, 2.0f);
+    REQUIRE (host.settleUntil ([&] { return chip.isShowing() && chip.getButtonText() == "Side"; }));
+    auto pending = harness::actionOf (chip.menu(), "Mid");
+    REQUIRE (pending != nullptr);
+    const auto steps = host.processor.session().editHistory().undoSteps();
+    harness::useLayout (host.processor, juce::AudioChannelSet::mono(), juce::AudioChannelSet::stereo());
+    pending();
+    CHECK (host.value (parameters::stereoPlacementId) == 2.0f);
+    CHECK (host.processor.session().editHistory().undoSteps() == steps);
+    REQUIRE (host.settleUntil ([&] { return ! chip.isShowing(); }));
+    harness::useLayout (host.processor, juce::AudioChannelSet::stereo(), juce::AudioChannelSet::mono());
+    REQUIRE (host.settleUntil ([&] { return chip.isShowing() && chip.isEnabled(); }));
+    CHECK (chip.getButtonText() == "Side");
+    chip.pick (1);
+    CHECK (host.value (parameters::stereoPlacementId) == 1.0f);
+}

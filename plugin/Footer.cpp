@@ -26,7 +26,8 @@ void AutoGainDot::paint (juce::Graphics& g)
 Footer::Footer (PluginProcessor& p, LevelHistory& history)
     : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p, history)), processor (p),
       keySource (parameters::parameterOf (p.parameterState(), parameters::detectionSourceId), p.session().editHistory(), "Key", plugkit::ui::FooterSelector::sidechainKey (p)),
-      placement (parameters::parameterOf (p.parameterState(), parameters::stereoPlacementId), p.session().editHistory(), ""),
+      placement (parameters::parameterOf (p.parameterState(), parameters::stereoPlacementId), p.session().editHistory(), "",
+                 { .available = [&p] { return p.isStereoPlacementAvailable(); } }),
       character (parameters::parameterOf (p.parameterState(), parameters::characterId), p.session().editHistory(), ""),
       processingModeItem (processingModeReading (p), p)
 {

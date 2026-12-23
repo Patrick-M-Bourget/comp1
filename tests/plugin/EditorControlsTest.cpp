@@ -349,7 +349,6 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Learn Threshold");
     expected.push_back ("Input");
     expected.push_back ("Input Gain");
-    expected.push_back ("Input Pan");
     expected.push_back ("Mix");
     expected.push_back ("Mix Bus");
     expected.push_back ("Detector Level");
@@ -376,9 +375,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Next Preset");
     expected.push_back ("Output");
     expected.push_back ("Output Gain");
-    expected.push_back ("Output Pan");
     expected.push_back ("Oversampling");
-    expected.push_back ("Pan Mode");
     expected.push_back ("Phase Invert");
     expected.push_back ("Presets");
     expected.push_back ("Previous Preset");
@@ -391,7 +388,7 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Show User Presets Folder");
     expected.push_back ("Detector");
     if (channels == juce::AudioChannelSet::stereo())
-        expected.push_back ("Stereo Placement");
+        expected.insert (expected.end(), { "Stereo Placement", "Input Pan", "Output Pan", "Pan Mode" });
     expected.push_back ("Character");
     expected.push_back ("Switch to Compact view");
     expected.push_back ("Threshold Line");
@@ -872,7 +869,6 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "Hide help",
                                                "Input",
                                                "Input Gain",
-                                               "Input Pan",
                                                "Keys",
                                                "Knee",
                                                "Learn Threshold",
@@ -884,9 +880,7 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "Next Preset",
                                                "Output",
                                                "Output Gain",
-                                               "Output Pan",
                                                "Oversampling",
-                                               "Pan Mode",
                                                "Phase Invert",
                                                "Presets",
                                                "Previous Preset",
@@ -904,7 +898,8 @@ TEST_CASE ("Every control in the Compact View has an accessible name, its own ti
                                                "Utility",
                                                "Vocals",
     };
-    if (channels == juce::AudioChannelSet::stereo()) expected.push_back ("Stereo Placement");
+    if (channels == juce::AudioChannelSet::stereo())
+        expected.insert (expected.end(), { "Stereo Placement", "Input Pan", "Output Pan", "Pan Mode" });
     std::sort (expected.begin(), expected.end());
     const auto beforeClose = std::find (expected.begin(), expected.end(), "Close Preset browser");
     if (channels == juce::AudioChannelSet::stereo())
