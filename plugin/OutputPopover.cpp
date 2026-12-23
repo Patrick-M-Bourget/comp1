@@ -1,7 +1,6 @@
 #include "OutputPopover.h"
 
 #include "Parameters.h"
-#include "ShownAutoGain.h"
 #include "plugkit/ui/OutputReadout.h"
 
 #include <cmath>

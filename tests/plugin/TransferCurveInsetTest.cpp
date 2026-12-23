@@ -4,6 +4,8 @@
 #include "Playing.h"
 #include "TransferCurveInset.h"
 #include "plugkit/ui/UiScaleMenu.h"
+#include "plugkit/ui/staple/LookAndFeel.h"
+#include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -749,9 +751,16 @@ TEST_CASE ("While Alt is held over or dragging the Transfer Curve inset's Thresh
     // handlers directly (CODING_STANDARDS "Editor behaviour").
     handle.mouseEnter (harness::mouseEvent (handle, centre));
     checkNoCue();
-    // Alt pressed while over it, and let go.
+    // The knee wash follows the curve's accent when the theme changes mid-hover.
     handle.modifierKeysChanged (alt);
     checkCue();
+    graph.setColour (staple::LookAndFeel::accentId, staple::tokens::band[0]);
+    const auto blue = pixel();
+    graph.setColour (staple::LookAndFeel::accentId, staple::tokens::band[1]);
+    const auto orange = pixel();
+    CHECK (blue.getBlue() > orange.getBlue());
+    CHECK (blue.getRed() < orange.getRed());
+    graph.removeColour (staple::LookAndFeel::accentId);
     handle.modifierKeysChanged ({});
     checkNoCue();
     // Moved over it with Alt held, then out.

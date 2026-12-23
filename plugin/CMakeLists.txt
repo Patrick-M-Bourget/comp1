@@ -39,7 +39,6 @@ target_sources(comp1 PRIVATE
     ProcessingModePopover.cpp
     ReadoutPopover.cpp
     Section.cpp
-    ShownAutoGain.cpp
     SpectrumDisplay.cpp
     TimingResponseInset.cpp
     TimingResponseWorker.cpp

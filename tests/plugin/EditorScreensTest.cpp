@@ -212,7 +212,7 @@ TEST_CASE ("Output popover snapshots: open in the Expanded View and the Compact 
     snapshot (host, "expanded-output-popover-parallel");
 }
 
-TEST_CASE ("Footer snapshots: the Output readout with Auto Gain off, then on with its dot, in the Expanded View and close up", "[.screens]")
+TEST_CASE ("Footer snapshots: the Output readout with Auto Gain off, then on, in the Expanded View and close up", "[.screens]")
 {
     host::EditorHost host;
     openOn (host, juce::AudioChannelSet::stereo());
@@ -222,7 +222,7 @@ TEST_CASE ("Footer snapshots: the Output readout with Auto Gain off, then on wit
     for (const bool on : { false, true })
     {
         host.edit (comp1::parameters::autoGainId, on ? 1.0f : 0.0f);
-        REQUIRE (host.settleUntil ([&] { return host.footer().autoGainDot().isVisible() == on; }));
+        REQUIRE (host.settleUntil ([&] { return host.outputReadout().getDescription().contains ("Auto Gain") == on; }));
         const juce::String name = on ? "auto-gain-on" : "auto-gain-off";
         snapshot (host, "expanded-" + name);
         // Close up, at 3x: the footer's right end, from just left of the readout, over the window's background.
