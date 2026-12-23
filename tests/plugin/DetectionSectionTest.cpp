@@ -106,13 +106,18 @@ TEST_CASE ("Key Listen, held by the mouse or Space, plays the detection signal, 
     CHECK_FALSE (host.processor.detectionAudition());
     CHECK_FALSE (audition.isLit());
 
+    auto* caption = harness::findChild<plugkit::ui::MeterLabel> (*host.editor, [] (auto& label) { return label.getName() == "OUT" && label.isShowing(); });
+    REQUIRE (caption != nullptr);
     // Space, while focused: held while the key is.
     audition.grabKeyboardFocus();
     REQUIRE (audition.hasKeyboardFocus (false));
     REQUIRE (host.hold (juce::KeyPress (juce::KeyPress::spaceKey)));
     CHECK (host.processor.detectionAudition());
     CHECK (audition.isLit());
+    CHECK (host.settleUntil ([&] { return caption->getName() == "KEY"; }));
+    CHECK (caption->textWidth() <= caption->getWidth());
     host.release();
+    CHECK (host.settleUntil ([&] { return caption->getName() == "OUT"; }));
     CHECK_FALSE (host.processor.detectionAudition());
 
     // Not an undo step, nothing Modified, and not saved.
