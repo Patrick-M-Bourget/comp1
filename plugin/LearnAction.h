@@ -46,7 +46,7 @@ struct LearnAction
                 if (! levels.learning())
                     return normal (g, face, ink);
                 const auto percent = juce::String (juce::roundToInt (levels.learnProgress() * 100.0)) + "%";
-                staple::paintWheelReadout (g, face.getCentre(), dial.getDiameter(), ink, percent, "Learn");
+                staple::paintWheelReadout (g, face.getCentre(), dial.getDiameter(), ink, percent, levels.waitingForSignal() ? "Waiting" : "Learn");
             };
         refresh();
     }
@@ -68,15 +68,17 @@ struct LearnAction
             button.setToggleState (active, juce::dontSendNotification);
         }
         const int progress = active ? juce::roundToInt (history.learnProgress() * 100.0) : -1;
-        if (progress != shown)
+        if (progress != shown || waiting != history.waitingForSignal())
         {
             shown = progress;
+            waiting = history.waitingForSignal();
             knob.repaint();
         }
-        const bool missing = processor.missingExternalKey (processor.heldSettings());
+        const auto settings = processor.heldSettings();
+        const bool missing = processor.missingExternalKey (settings);
         button.setEnabled (! missing);
         const auto help = missing ? juce::String ("Enable the sidechain in your DAW or select Internal to learn.")
-                                  : history.learnHelp();
+                                  : history.learnHelp (settings);
         if (help != previous)
         {
             previous = help;
@@ -100,6 +102,7 @@ private:
     PluginProcessor& processor;
     int shownThreshold = 1;
     int shown = -1;
+    bool waiting = false;
     juce::String previous;
 };
 
