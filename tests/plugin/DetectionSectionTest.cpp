@@ -171,6 +171,25 @@ TEST_CASE ("Spectrum detector controls with filters enabled and with Key Listen 
     release (host.audition());
 }
 
+TEST_CASE ("Changing Comp layouts ends Key Listen even when both layouts show Level")
+{
+    OpenDetectionHost host;
+    host.openDetection (false);
+    auto& listen = host.audition();
+    for (const auto view : { comp1::View::compact, comp1::View::expanded })
+    {
+        press (listen);
+        REQUIRE (host.processor.detectionAudition());
+        host.processor.setView (view);
+        REQUIRE (host.settleUntil ([&] { return host.expandedView().shownView() == view; }));
+        CHECK_FALSE (host.processor.detectionAudition());
+        CHECK_FALSE (listen.isLit());
+        CHECK_FALSE (listen.isDown());
+        release (listen);
+        CHECK_FALSE (host.processor.detectionAudition());
+    }
+}
+
 TEST_CASE ("Key Listen releases on Global Bypass and requires a fresh press when enabled")
 {
     host::EditorHost host;

@@ -51,8 +51,7 @@ SpectrumDisplay::~SpectrumDisplay()
 
 void SpectrumDisplay::letGoOfDetectionAudition()
 {
-    if (audition.getToggleState())
-        audition.setState (juce::Button::buttonNormal);
+    plugkit::ui::detector::releaseAudition (audition);
 }
 
 void SpectrumDisplay::visibilityChanged()
@@ -94,9 +93,7 @@ void SpectrumDisplay::tick (double)
 {
     const auto settings = processor.heldSettings();
     const bool missingKey = processor.missingExternalKey (settings);
-    const bool available = plugkit::ui::detector::updateAuditionAvailability (audition, settings.globalBypass, missingKey);
-    if (audition.getToggleState() && (! available || ! audition.isShowing() || ! processor.detectionAudition()))
-        letGoOfDetectionAudition();
+    plugkit::ui::detector::syncAudition (audition, settings.globalBypass, missingKey, processor.detectionAudition());
 }
 
 std::unique_ptr<juce::AccessibilityHandler> SpectrumDisplay::createAccessibilityHandler()

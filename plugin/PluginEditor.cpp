@@ -93,10 +93,6 @@ void PluginEditor::show (View view)
     displaySlot.setCompact (! expanded);
     sections.setVisible (expanded);
     compactBody.setVisible (! expanded);
-    if (! expanded)
-    {
-        displaySlot.spectrumDisplay().letGoOfDetectionAudition();
-    }
 }
 
 void PluginEditor::applyViewWindow()
