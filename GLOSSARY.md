@@ -183,7 +183,7 @@ Flipping the polarity of the whole plugin's output, as eq1's.
 _Avoid_: Polarity flip, phase flip, invert
 
 **Output readout**:
-The footer shows the manual output trim. A dot indicates a separate Auto Gain correction. Open Out to adjust Output Gain, Pan, Mix, Pan Mode, Phase Invert and Auto Gain.
+The footer shows the manual output trim. Hover over Out or focus it to read any Auto Gain correction in the help strip. Open Out to adjust Output Gain, Pan, Mix, Pan Mode, Phase Invert and Auto Gain.
 _Avoid_: Output display, gain readout
 
 **Global Bypass**:

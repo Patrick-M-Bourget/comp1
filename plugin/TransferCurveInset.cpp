@@ -4,6 +4,7 @@
 #include "Parameters.h"
 #include "plugkit/ui/Accessibility.h"
 #include "plugkit/ui/ValueText.h"
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <algorithm>
@@ -177,7 +178,8 @@ void TransferCurveInset::paint (juce::Graphics& g)
     // Under the graph, which paints no background: the curve draws over it.
     if (const auto shading = kneeShading())
     {
-        g.setColour (colour::curveMainHalo.withMultipliedAlpha (bypassFade.dim (1.0f)));
+        const auto ink = staple::LookAndFeel::accent (curve, colour::curveMain);
+        g.setColour (ink.withAlpha (colour::curveMainHalo.getFloatAlpha() * bypassFade.dim (1.0f)));
         g.fillRect (*shading);
     }
 }

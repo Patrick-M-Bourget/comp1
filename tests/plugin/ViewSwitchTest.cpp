@@ -484,7 +484,7 @@ TEST_CASE ("Ratio and Release keep their positions relative to Threshold across 
 TEST_CASE ("Compact keeps its controls inside the panel at every size and UI scale, with stable positions across characters")
 {
     host::EditorHost host;
-    // The footer at its widest: the Output readout with the parallel mark, two digits and the Auto Gain dot.
+    // Exercise a two-digit trim with Auto Gain active.
     host.edit (comp1::parameters::autoGainId, 1.0f);
     host.edit (comp1::parameters::outputGainId, 36.0f);
     clickSwitch (host);

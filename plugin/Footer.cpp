@@ -2,26 +2,11 @@
 
 #include "Parameters.h"
 #include "plugkit/ui/staple/Icons.h"
-#include "ShownAutoGain.h"
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Tokens.h"
 
-#include <algorithm>
-
 namespace comp1
 {
-
-AutoGainDot::AutoGainDot()
-{
-    setWantsKeyboardFocus (false);
-    setAccessible (false);
-}
-
-void AutoGainDot::paint (juce::Graphics& g)
-{
-    g.setColour (staple::tokens::colour::text1);
-    g.fillEllipse (getLocalBounds().toFloat().withSizeKeepingCentre (diameter, diameter));
-}
 
 Footer::Footer (PluginProcessor& p, LevelHistory& history)
     : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p, history)), processor (p),
@@ -40,7 +25,6 @@ Footer::Footer (PluginProcessor& p, LevelHistory& history)
     staple::setHelp (placement, parameters::helpOf (parameters::stereoPlacementId), "Stereo Placement");
     addRight (character);
     addRight (placement);
-    addChildComponent (dot);
     refresh();
 }
 
@@ -68,24 +52,11 @@ void Footer::paintOverChildren (juce::Graphics& g)
 
 bool Footer::tickItems (const Reading&)
 {
-    const auto amount = shownAutoGain (processor);
-    if (amount.has_value())
-        if (const auto tooltip = "Auto Gain: " + *amount; tooltip != dot.getTooltip())
-            dot.setTooltip (tooltip);
-    if (const bool shown = amount.has_value(); shown != dot.isVisible())
-        dot.setVisible (shown);
     const bool available = processor.isStereoPlacementAvailable();
     if (placement.isVisible() == available) return false;
     if (! available && placement.hasKeyboardFocus (true)) character.chip().grabKeyboardFocus();
     placement.setVisible (available);
     return true;
-}
-
-void Footer::layoutItems (juce::Rectangle<int> row)
-{
-    const int start = outputReadout().getRight();
-    dot.setBounds (start, row.getY(), views().getX() - start, row.getHeight());
-    PluginFooter::layoutItems (row);
 }
 
 } // namespace comp1
