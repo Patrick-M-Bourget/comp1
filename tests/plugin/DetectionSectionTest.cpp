@@ -186,3 +186,42 @@ TEST_CASE ("Key Listen releases on Global Bypass and requires a fresh press when
     CHECK_FALSE (listen.isLit());
     CHECK_FALSE (host.processor.detectionAudition());
 }
+
+TEST_CASE ("A silent key stays available but losing the bus or a host bypass ends Key Listen until the next press")
+{
+    host::EditorHost host;
+    host.showView (GENERATE (true, false));
+    const auto main = GENERATE (juce::AudioChannelSet::mono(), juce::AudioChannelSet::stereo());
+    const auto connected = juce::AudioChannelSet::mono();
+    harness::useLayout (host.processor, main, connected);
+    host.edit (comp1::parameters::detectionSourceId, 1.0f);
+    auto& listen = host.expandedView().display().spectrumDisplay().detectionAudition();
+    auto& key = host.footer().keySelector().chip();
+    auto* caption = harness::findChild<plugkit::ui::MeterLabel> (*host.editor, [] (auto& label) { return label.getName() == "OUT" && label.isShowing(); });
+    REQUIRE (caption != nullptr);
+    REQUIRE (host.settleUntil ([&] { return key.getButtonText() == "External" && listen.isEnabled(); }));
+    juce::MidiBuffer midi;
+    for (const bool hostBypass : { true, false })
+    {
+        CAPTURE (main.getDescription(), hostBypass);
+        press (listen);
+        REQUIRE (host.settleUntil ([&] { return caption->getName() == "KEY"; }));
+        juce::AudioBuffer<float> audio (host.processor.getTotalNumInputChannels(), 512);
+        audio.clear();
+        host.processor.processBlock (audio, midi);
+        CHECK (host.processor.detectionAudition());
+        if (hostBypass)
+            host.processor.processBlockBypassed (audio, midi);
+        else
+        {
+            harness::useLayout (host.processor, main);
+            host.processor.processBlock (audio, midi);
+            harness::useLayout (host.processor, main, connected);
+        }
+        REQUIRE_FALSE (host.processor.detectionAudition());
+        REQUIRE (host.settleUntil ([&] { return caption->getName() == "OUT" && ! listen.isDown(); }));
+        CHECK_FALSE (listen.isLit());
+        CHECK_FALSE (host.processor.detectionAudition());
+        release (listen);
+    }
+}

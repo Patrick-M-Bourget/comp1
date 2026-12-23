@@ -64,9 +64,6 @@ PluginEditor::PluginEditor (PluginProcessor& p)
 void PluginEditor::followView()
 {
     auto& owner = static_cast<PluginProcessor&> (processor);
-    const bool listening = owner.detectionAudition();
-    outputLabel.setText (listening ? "Key" : "Out");
-    outputMeter.setTitle (listening ? "Key Listen Output Meter" : "Output Meter");
     const auto view = owner.view();
     if (view != shown || compactBody.isVisible() != (view == View::compact))
     {
@@ -76,6 +73,7 @@ void PluginEditor::followView()
             applyUiScale();
         show (view);
     }
+    outputLabel.setKeyListen (outputMeter, owner.detectionAudition());
     applyViewWindow();
 }
 
