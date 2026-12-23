@@ -258,7 +258,7 @@ TEST_CASE ("Each meter is labelled under its bar, GR and OUT, the labels overlap
 }
 
 
-TEST_CASE ("At minimum and default widths, the footer preserves Input, Key, Processing Mode and Output")
+TEST_CASE ("At minimum and default widths, the footer preserves Input, Key, Processing Mode, Character, Stereo and Output")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -274,12 +274,21 @@ TEST_CASE ("At minimum and default widths, the footer preserves Input, Key, Proc
     host.editor->setSize (width, window.minimum.y);
     CHECK_FALSE (host.footer().inputReadout().isShrunk());
     CHECK_FALSE (host.outputReadout().isShrunk());
-    CHECK_FALSE (host.processingModeReadout().isShrunk());
+    if (! compact) CHECK_FALSE (host.processingModeReadout().isShrunk());
+    CHECK (host.processingModeReadout().getWidth() >= host.processingModeReadout().getShrunkWidth());
     const auto hq = host.inEditor (host.processingModeReadout()), out = host.inEditor (host.outputReadout());
-    CHECK (hq.getRight() + staple::tokens::footer::gap == out.getX());
+    auto& character = host.footer().characterSelector();
+    auto& placement = host.footer().placementSelector();
+    CHECK (hq.getRight() < host.inEditor (character).getX());
+    CHECK (character.getWidth() >= character.getIdealWidth());
+    CHECK (character.getRight() < placement.getX());
+    CHECK (placement.getWidth() >= placement.getIdealWidth());
+    CHECK (host.inEditor (placement).getRight() < out.getX());
     auto& key = host.footer().keySelector();
     CHECK (key.isShowing());
     CHECK (key.getX() == host.footer().inputReadout().getRight() + staple::tokens::footer::gap);
+    CAPTURE (host.footer().getWidth(), key.getBounds().toString(), hq.toString(),
+             character.getBounds().toString(), placement.getBounds().toString(), out.toString());
     CHECK (key.getWidth() >= key.getIdealWidth());
     CHECK (hq.getX() >= host.inEditor (host.footer().keySelector()).getRight());
     CHECK (key.getExplicitFocusOrder() < host.footer().processingMode().getExplicitFocusOrder());

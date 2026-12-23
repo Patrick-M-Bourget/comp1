@@ -1,6 +1,8 @@
 #include "ProcessingModePopover.h"
 
 #include "Parameters.h"
+#include "plugkit/ui/staple/Fonts.h"
+#include "plugkit/ui/ValueText.h"
 #include "comp1/Latency.h"
 #include "plugkit/ui/AssumedSampleRate.h"
 #include "plugkit/ui/staple/Help.h"
@@ -58,6 +60,10 @@ FooterReading processingModeReading (PluginProcessor& processor)
                      auto& state = processor.parameterState();
                      const auto text = parameters::inHighQuality (state) ? highQualityText (processor, oversamplingInForceOf (processor))
                                                                          : zeroLatencyText (processor);
+                     const auto shortText = parameters::inHighQuality (state)
+                         ? "HQ " + oversamplingOf (processor).getAllValueStrings()[oversamplingInForceOf (processor)]
+                         : juce::String ("Zero Lat.");
+                     readout.setShortLabel (shortText);
                      if (text != readout.getButtonText())
                          readout.setButtonText (text);
                      if (const bool bypassed = parameters::isOn (*state.getRawParameterValue (parameters::globalBypassId)); bypassed != readout.isNotApplied())
@@ -92,17 +98,34 @@ ProcessingModeSection::ProcessingModeSection (PluginProcessor& p)
     addSelfPlaced (oversampling);
     staple::setHelp (processingMode, parameters::helpOf (parameters::processingModeId), "Processing Mode");
     staple::setHelp (oversampling, parameters::helpOf (parameters::oversamplingId), "Oversampling");
+    latency.setName ("Host latency");
+    latency.setTitle ("Host latency");
+    latency.setFont (staple::readoutValueFont());
+    latency.setJustificationType (juce::Justification::centred);
+    latency.setColour (juce::Label::textColourId, staple::tokens::colour::text2);
+    latency.setInterceptsMouseClicks (false, false);
+    addAndMakeVisible (latency);
+    follow();
     chipWidth = std::max (processingMode.widestIdealWidth(), oversampling.widestIdealWidth());
+}
+
+void ProcessingModeSection::follow()
+{
+    const int samples = processor.getLatencySamples();
+    const double rate = processor.preparedSampleRateHz();
+    const auto text = juce::String (samples) + " samples"
+                    + (rate > 0 ? " / " + plugkit::ui::valueText::time (samples * 1000.0 / rate) : juce::String());
+    if (latency.getText() != text) latency.setText (text, juce::dontSendNotification);
 }
 
 bool ProcessingModeSection::isControlEnabled (juce::Component& control) const
 {
-    return &control == &processingMode || parameters::inHighQuality (processor.parameterState());
+    return &control == &processingMode || &control == &latency || parameters::inHighQuality (processor.parameterState());
 }
 
 int ProcessingModeSection::idealWidth() const { return std::max (ControlSection::idealWidth(), chipWidth); }
 
-int ProcessingModeSection::idealHeight() const { return ControlSection::idealHeight() + 2 * (chipGap + chipHeight); }
+int ProcessingModeSection::idealHeight() const { return ControlSection::idealHeight() + 2 * (chipGap + chipHeight) + chipHeight; }
 
 void ProcessingModeSection::resized()
 {
@@ -112,6 +135,7 @@ void ProcessingModeSection::resized()
     processingMode.setBounds (area.removeFromTop (chipHeight).withWidth (chipWidth));
     for (auto* c : { static_cast<juce::Component*> (&lookahead->knob), static_cast<juce::Component*> (&lookahead->label) })
         c->setTopLeftPosition (c->getPosition().translated (0, chipHeight + chipGap));
+    latency.setBounds (area.removeFromBottom (chipHeight));
     oversampling.setBounds (area.removeFromBottom (chipHeight).withWidth (chipWidth));
 }
 

@@ -30,7 +30,7 @@ juce::StringArray offered (staple::ChoiceChip& chip)
 
 } // namespace
 
-TEST_CASE ("The Processing Mode readout reads High Quality and the Oversampling in force, or Zero Latency, in both views, never shrunk")
+TEST_CASE ("The Processing Mode readout reads High Quality and the Oversampling in force, or Zero Latency, with a full spoken value even when abbreviated")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -46,7 +46,8 @@ TEST_CASE ("The Processing Mode readout reads High Quality and the Oversampling 
     CHECK (reads ("High Quality 2x"));
     host.edit (parameters::oversamplingId, 3.0f);
     CHECK (reads ("High Quality 8x"));
-    CHECK_FALSE (readout.isShrunk());
+    CHECK (readout.getWidth() >= readout.getShrunkWidth());
+    if (! compact) CHECK_FALSE (readout.isShrunk());
     // A screen reader reads it as a button titled Processing Mode whose value is its text.
     auto* handler = readout.getAccessibilityHandler();
     REQUIRE (handler != nullptr);
@@ -55,7 +56,8 @@ TEST_CASE ("The Processing Mode readout reads High Quality and the Oversampling 
     CHECK (handler->getValueInterface()->getCurrentValueAsString() == "High Quality 8x");
     host.edit (parameters::processingModeId, 0.0f);
     CHECK (reads ("Zero Latency"));
-    CHECK_FALSE (readout.isShrunk());
+    CHECK (readout.getWidth() >= readout.getShrunkWidth());
+    if (! compact) CHECK_FALSE (readout.isShrunk());
     // 8x stored at 192 kHz: 2x, the cap, in force.
     host.edit (parameters::processingModeId, 1.0f);
     host.processor.prepareToPlay (192000.0, 512);
@@ -77,7 +79,7 @@ TEST_CASE ("The Processing Mode readout is drawn not applied, in text4, while Gl
     }
 }
 
-TEST_CASE ("The footer has no Processing Mode chip: the Processing Mode readout starts the readouts on the right, just left of the Output readout")
+TEST_CASE ("The footer has no Processing Mode chip: the Processing Mode readout starts the readouts on the right, before Character and Stereo Placement")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -88,8 +90,9 @@ TEST_CASE ("The footer has no Processing Mode chip: the Processing Mode readout 
 
     auto& item = footer.processingMode();
     auto& output = footer.outputReadout();
-    const int gap = staple::tokens::footer::gap;
-    CHECK (item.getRight() + gap == output.getX());
+    CHECK (item.getRight() < footer.characterSelector().getX());
+    CHECK (footer.characterSelector().getRight() < footer.placementSelector().getX());
+    CHECK (footer.placementSelector().getRight() < output.getX());
 }
 
 TEST_CASE ("The Processing Mode readout opens the Processing Mode popover above it by a click, and by Space or Return, in both views; Tab walks Processing Mode, Lookahead then Oversampling, and Escape closes it, focus back on the readout")

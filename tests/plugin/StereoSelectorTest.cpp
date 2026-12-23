@@ -10,12 +10,12 @@ TEST_CASE ("Stereo Placement lives beside Character in both views and stays inde
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
     host.showView (compact);
-    auto& display = host.expandedView().display();
-    auto& chip = display.placementSelector().chip();
+    auto& footer = host.footer();
+    auto& chip = footer.placementSelector().chip();
     REQUIRE (chip.isShowing());
-    CHECK_FALSE (host.footer().isParentOf (&chip));
+    CHECK (footer.isParentOf (&chip));
     CHECK (chip.getTitle() == "Stereo Placement");
-    CHECK (host.inEditor (chip).getRight() <= host.inEditor (display.characterSelector().chip()).getX());
+    CHECK (host.inEditor (footer.characterSelector().chip()).getRight() <= host.inEditor (chip).getX());
     CHECK (chip.getButtonText() == "Stereo");
     host.edit (parameters::panModeId, 1.0f);
     for (int mode : { 1, 2, 3, 0 })
@@ -40,7 +40,7 @@ TEST_CASE ("Mono hides Stereo Placement and preserves the choice for stereo")
         host.editor.reset();
         harness::useLayout (host.processor, channels);
         host.reopen();
-        auto& chip = host.expandedView().display().placementSelector().chip();
+        auto& chip = host.footer().placementSelector().chip();
         CHECK (chip.isShowing() == (channels.size() == 2));
         CHECK (host.value (parameters::stereoPlacementId) == 2.0f);
         if (chip.isShowing()) CHECK (chip.getButtonText() == "Side");

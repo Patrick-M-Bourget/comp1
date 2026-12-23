@@ -22,8 +22,7 @@ struct FooterReading
     std::function<juce::StringArray (const plugkit::ui::FooterReadout&)> widestTexts;
 };
 
-// One of the footer's readouts and the popover it opens, as one footer item in both views: the Output,
-// Stereo and Processing Mode readouts. The readout fills the item and shows the processor's state as it is built and
+// The Processing Mode readout and its popover stay together in both views. The readout fills the item and shows the processor's state as it is built and
 // on each of the editor's ticks. A click on it, or Space or Return, opens and closes the popover, fill2 behind the
 // readout while it is open (ReadoutPopover).
 template <typename Popover>

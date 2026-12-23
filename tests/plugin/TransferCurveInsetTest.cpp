@@ -449,11 +449,9 @@ TEST_CASE ("The Transfer Curve inset is a slider titled Transfer Curve inset, re
     const int tabs = titles.indexOf ("Detector");
     REQUIRE (tabs >= 0);
     CHECK (titles[tabs + 1] == "Key Listen");
-    CHECK (titles[tabs + 2] == "Stereo Placement");
-    CHECK (titles[tabs + 3] == "Character");
-    CHECK (titles[tabs + 4] == "Transfer Curve inset");
-    CHECK (titles[tabs + 5] == "Timing Response inset");
-    CHECK (titles[tabs + 6] == "Output Meter");
+    CHECK (titles[tabs + 2] == "Transfer Curve inset");
+    CHECK (titles[tabs + 3] == "Timing Response inset");
+    CHECK (titles[tabs + 4] == "Output Meter");
 }
 
 TEST_CASE ("The Transfer Curve inset and its handles follow Threshold, Character, A/B and a restored session on the tick, and with no audio and no edits ask for no repaint")

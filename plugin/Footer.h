@@ -39,6 +39,8 @@ public:
     ~Footer() override;
 
     plugkit::ui::FooterSelector& keySelector() { return keySource; }
+    plugkit::ui::FooterSelector& placementSelector() { return placement; }
+    plugkit::ui::FooterSelector& characterSelector() { return character; }
     ProcessingModeItem& processingMode() { return processingModeItem; }
     AutoGainDot& autoGainDot() { return dot; }
     // The view icon (plugkit-ui's ViewSwitch), just left of the UI Scale menu: Full is the Expanded View. A
@@ -48,11 +50,13 @@ public:
     // The shared view button: a click on it, or Space or Return, shows that view.
     juce::Button& viewSwitch() { return PluginFooter::viewSwitch(); }
 private:
+    void paintOverChildren (juce::Graphics&) override;
     bool tickItems (const Reading& reading) override;
     void layoutItems (juce::Rectangle<int> row) override;
 
     PluginProcessor& processor;
     plugkit::ui::FooterSelector keySource;
+    plugkit::ui::FooterSelector placement, character;
     ProcessingModeItem processingModeItem;
     AutoGainDot dot;
 };

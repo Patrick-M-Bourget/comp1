@@ -5,11 +5,11 @@ One compressor engine serves Full and Compact. The main controls, meters and det
 ## Character and harmonics
 
 **Character**:
-The compressor response selected above the graph. Clean uses peak detection, VCA uses RMS detection, FET uses feedback and Opto adds optical timing. Changing Character preserves the other controls.
+The compressor response selected in the footer beside Processing Mode. Clean uses peak detection, VCA uses RMS detection, FET uses feedback and Opto adds optical timing. Changing Character preserves the other controls.
 _Avoid_: Model, engine, topology, Style (when only these four are meant)
 
 **Colour**:
-Harmonics added after compression, shaped by the selected Character and the amount of gain reduction. All four characters support Colour. Zero is transparent. The power button in the knob bypasses Colour while keeping the amount.
+Harmonics added after compression, shaped by the selected Character and the amount of gain reduction. All four characters support Colour. Zero is transparent. Click the centre or press Space or Return to toggle Colour while keeping its amount. Changing the amount by dragging, scrolling, arrow keys or F2 entry turns Colour on. Resetting with Home or a rim double-click leaves power unchanged.
 
 ## Compressor
 
@@ -97,7 +97,7 @@ The signal level measured through the detection filters. Clean and VCA compare i
 _Avoid_: Input level, sidechain level
 
 **Stereo Placement**:
-The visualizer selector beside Character. Stereo shares gain reduction, Dual Mono treats each channel independently, and Mid or Side processes only that component. Output Pan Mode remains independent.
+The footer selector between Character and Out, available on stereo tracks. Stereo shares gain reduction, Dual Mono treats each channel independently, and Mid or Side processes only that component. Output Pan Mode remains independent.
 _Avoid_: Channel mode, M/S mode
 
 ## Whole-plugin
@@ -115,7 +115,7 @@ How far the compressor sees ahead of the audio it processes, in High Quality onl
 _Avoid_: Pre-delay, latency
 
 **Processing Mode readout**:
-The footer's reading of the Processing Mode, in both views, first of the readouts on the footer's right: "High Quality 4x", with the Oversampling in force, or "Zero Latency"; dimmed under Global Bypass, as the other readouts are. A click opens the Processing Mode popover, which holds Processing Mode, Lookahead and Oversampling, the last two disabled, not hidden, in Zero Latency. The footer has no Processing Mode chip of its own.
+The footer's reading of the Processing Mode, in both views, first of the readouts on the footer's right: "High Quality 4x", with the Oversampling in force, or "Zero Latency"; dimmed under Global Bypass, as the other readouts are. A click opens the Processing Mode popover, which holds Processing Mode, Lookahead and Oversampling, the last two disabled, not hidden, in Zero Latency. Narrow windows abbreviate the current mode to Zero Lat. or HQ with its factor. The popover shows the delay reported to the host in samples and, during playback, time.
 _Avoid_: High Quality readout, HQ readout, Oversampling readout, quality menu
 
 **Compact View**:

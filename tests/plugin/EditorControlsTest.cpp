@@ -456,6 +456,62 @@ TEST_CASE ("Release carries Hold and Auto Release, Ratio carries Knee and Colour
     CHECK (host.findAll<staple::Knob> ([] (staple::Knob& k) { return k.isShowing() && (k.getTitle() == "Hold" || k.getTitle() == "Knee"); }).empty());
 }
 
+TEST_CASE ("The first Colour edit activates the stored amount and undo restores its bypass")
+{
+    const auto gesture = GENERATE (0, 1, 2, 3);
+    CAPTURE (gesture);
+    host::EditorHost host;
+    auto& face = host.expandedView().mainPanel().colourKnob();
+    host.edit (parameters::colourEnabledId, 0.0f);
+    host.edit (parameters::colourId, 50.0f);
+    host.settle();
+    REQUIRE_FALSE (face.isPowerOn());
+    auto& history = host.processor.session().editHistory();
+    const auto steps = history.undoSteps();
+    if (gesture == 0)
+        host::EditorHost::drag (face, 36.0f);
+    else if (gesture == 1)
+    {
+        juce::MouseWheelDetails wheel {};
+        wheel.deltaY = 0.25f;
+        face.mouseWheelMove (harness::mouseEvent (face, face.getFaceCentre()), wheel);
+    }
+    else if (gesture == 2)
+    {
+        REQUIRE (pressIn (host, face, juce::KeyPress (juce::KeyPress::upKey)));
+        face.keyStateChanged (false);
+    }
+    else
+        REQUIRE (face.commitTypedText ("62.5%"));
+
+    REQUIRE (host.settleUntil ([&] { return face.isPowerOn() && host.value (parameters::colourId) > 50.0f; }));
+    REQUIRE (history.undoSteps() == steps + 1);
+    history.undo();
+    host.settle();
+    CHECK_FALSE (face.isPowerOn());
+    CHECK_THAT (host.value (parameters::colourId), Catch::Matchers::WithinAbs (50.0f, 0.001));
+}
+
+TEST_CASE ("Colour automation, invalid or unchanged values and Home do not enable harmonics")
+{
+    host::EditorHost host;
+    auto& face = host.expandedView().mainPanel().colourKnob();
+    host.edit (parameters::colourEnabledId, 0.0f);
+    host.edit (parameters::colourId, 50.0f);
+    host.settle();
+    REQUIRE_FALSE (face.isPowerOn());
+    REQUIRE_FALSE (face.commitTypedText ("60 dB"));
+    REQUIRE (face.commitTypedText ("50%"));
+    CHECK_FALSE (face.isPowerOn());
+    REQUIRE (pressIn (host, face, juce::KeyPress (juce::KeyPress::homeKey)));
+    CHECK (host.value (parameters::colourId) == 0.0f);
+    CHECK_FALSE (face.isPowerOn());
+    host::EditorHost::drag (face, -35.0f);
+    CHECK_FALSE (face.isPowerOn());
+    host::EditorHost::drag (face, 0.0f);
+    CHECK (face.isPowerOn());
+}
+
 TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Ratio as 4:1 and infinity:1")
 {
     host::EditorHost host;
@@ -528,12 +584,12 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
         CHECK (std::count (walked.begin(), walked.end(), control) == 1);
     }
     // In order: the header's first, then these.
-    juce::StringArray order { "Presets", "Global Bypass", "Level", "Curve", "Detector", "Key Listen", "Stereo Placement", "Character" };
+    juce::StringArray order { "Presets", "Global Bypass", "Level", "Curve", "Detector", "Key Listen" };
     if (! open) order.add ("Threshold Line");
     order.addArray (juce::StringArray { "Output Meter", "Attack", "Auto Release", "Release", "Hold", "Auto Threshold", "Learn Threshold", "Threshold", "Ratio", "Knee", "Colour" });
     for (auto* name : { "Band 1", "Band 2", "Band 3" })
         CHECK (titles.contains (name) == open);
-    order.addArray (juce::StringArray { "Input", "Detection Source", "Processing Mode", "Output", "Switch to Compact view",
+    order.addArray (juce::StringArray { "Input", "Detection Source", "Processing Mode", "Character", "Stereo Placement", "Output", "Switch to Compact view",
                                         "UI Scale", "Hide help" });
     int last = -1;
     for (const auto& title : order)
@@ -885,9 +941,9 @@ TEST_CASE ("Tab walks the Compact View: the header, the compact controls, and th
         CHECK (std::count (walked.begin(), walked.end(), control) == 1);
     }
     CHECK_FALSE (titles.contains ("Gain Reduction"));
-    const juce::StringArray order { "Presets", "Global Bypass", "Input", "Key Listen", "Stereo Placement", "Character", "Threshold Line", "Output Meter",
+    const juce::StringArray order { "Presets", "Global Bypass", "Input", "Key Listen", "Threshold Line", "Output Meter",
                                     "Ratio", "Knee", "Auto Threshold", "Learn Threshold", "Threshold", "Auto Release", "Release", "Hold",
-                                    "Input", "Detection Source", "Processing Mode", "Output",
+                                    "Input", "Detection Source", "Processing Mode", "Character", "Stereo Placement", "Output",
                                     "Switch to Full view", "UI Scale", "Hide help" };
     int last = -1;
     for (const auto& title : order)

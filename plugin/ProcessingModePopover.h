@@ -27,6 +27,8 @@ public:
     static constexpr int chipGap = 12, chipHeight = 24;
 
 private:
+    void follow() override;
+    juce::Label latency;
     bool isControlEnabled (juce::Component& control) const override;
 
     PluginProcessor& processor;
@@ -47,7 +49,7 @@ using ProcessingModeItem = FooterItem<ProcessingModePopover>;
 // Oversampling in force, "High Quality 4x", or "Zero Latency", which has no Oversampling. The Oversampling in force is
 // the stored one, or the cap at the sample rate the processor was prepared at (or the assumed one before it is) when
 // the stored one is over it (comp1/Latency.h's oversamplingInForce). It is drawn in text4, not applied, while Global
-// Bypass is on. The footer gives it room for each of its texts, so it never shrinks.
+// Bypass is on. Narrow layouts abbreviate the mode without changing its accessible value.
 FooterReading processingModeReading (PluginProcessor& processor);
 
 } // namespace comp1

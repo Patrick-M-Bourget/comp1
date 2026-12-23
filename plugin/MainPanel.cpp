@@ -1,6 +1,7 @@
 #include "MainPanel.h"
 #include "plugkit/ui/CompressorControls.h"
 #include "plugkit/ui/staple/controls/Wheel.h"
+#include "plugkit/ui/staple/controls/ParseValue.h"
 
 #include "Controls.h"
 
@@ -27,7 +28,7 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history, bool small)
       attack ("Attack", parameters::helpOf (parameters::attackId), sizes::plainDiameter),
       release ("Release", parameters::helpOf (parameters::releaseId), sizes::ringDiameter),
       ratio ("Ratio", parameters::helpOf (parameters::ratioId), sizes::ringDiameter),
-      colour ("Colour", "Drag for more harmonics. Click the centre or press Space to bypass Colour and keep the amount.", sizes::plainDiameter),
+      colour ("Colour", "Drag to adjust harmonics and turn Colour on. Click the centre or press Space to toggle. Press F2 to type.", sizes::plainDiameter),
       reduction (comp.knob(), reductionScale, history, LevelRing::gainReduction()),
       ratioAttachment (parameter (parameters::ratioId), ratio.knob()),
       releaseAttachment (parameter (parameters::releaseId), release.knob()),
@@ -42,6 +43,8 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history, bool small)
         attackAttachment.emplace (parameter (parameters::attackId), attack.knob());
         colourAttachment.emplace (parameter (parameters::colourId), colour.knob());
         colourPower = staple::attachPowerToggle (colour.knob(), parameter (parameters::colourEnabledId));
+        colourPower->activateOnEdit (colour.knob());
+        staple::useUnitEntry (colour.knob(), "%");
     }
     auto& target = parameter (parameters::thresholdId);
     controls::showRangeOf (comp.knob(), target);
