@@ -82,6 +82,7 @@ void Display::tick (double)
 void Display::setCompact (bool enabled)
 {
     // Keep Full's tab in the session while Compact follows the same live history.
+    if (compact != enabled) spectrum.letGoOfDetectionAudition();
     compact = enabled;
     views.setVisible (! compact);
     resized();
