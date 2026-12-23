@@ -15,6 +15,7 @@
 
 #include <cmath>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace
@@ -459,6 +460,25 @@ TEST_CASE ("Tab reaches the same three primary knobs in Compact and skips hidden
         CHECK (rest.contains (title));
     for (const auto* title : { "Attack", "Colour" })
         CHECK_FALSE (rest.contains (title));
+}
+
+TEST_CASE ("Ratio and Release keep their positions relative to Threshold across Full and Compact")
+{
+    host::EditorHost host;
+    auto offsets = [] (comp1::MainPanel& panel) {
+        const auto centre = [&panel] (staple::HeroControl& control) {
+            auto& knob = control.knob();
+            return panel.getLocalArea (&knob, knob.getLocalBounds()).getCentre();
+        };
+        const auto threshold = centre (panel.compControl());
+        return std::pair { centre (panel.ratioControl()) - threshold, centre (panel.releaseControl()) - threshold };
+    };
+    auto& editor = host.expandedView();
+    const auto full = offsets (editor.mainPanel());
+    CHECK (full.first.x < 0);
+    CHECK (full.second.x > 0);
+    clickSwitch (host);
+    CHECK (offsets (editor.compactView().panel()) == full);
 }
 
 TEST_CASE ("Compact keeps its controls inside the panel at every size and UI scale, with stable positions across characters")

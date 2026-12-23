@@ -189,7 +189,7 @@ TEST_CASE ("The full panel fits at minimum and default widths with fixed and aut
             CHECK (main.getY() < slabOf (sections).bulgeHeight());
             const auto y = main.getY() + main.heroRow().faceCentreY();
             int right = 0;
-            for (const auto* name : { "Attack", "Release", "Threshold", "Ratio", "Colour" })
+            for (const auto* name : { "Attack", "Ratio", "Threshold", "Release", "Colour" })
             {
                 CAPTURE (name);
                 auto& k = host.showing<staple::Knob> (name);

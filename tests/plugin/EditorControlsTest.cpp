@@ -534,6 +534,9 @@ TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Rat
 
     // What it reads, typed back, sets it.
     auto& ratio = host.knob ("Ratio");
+    for (auto text : { "4 ms", "2 kHz", "4:2", "0", "-4", "4:1:1" })
+        CHECK_FALSE (ratio.commitTypedText (text));
+    CHECK (std::isinf (host.value (parameters::ratioId)));
     REQUIRE (ratio.commitTypedText ("2.5:1"));
     CHECK_THAT (host.value (parameters::ratioId), Catch::Matchers::WithinRel (2.5f, 1.0e-5f));
     REQUIRE (ratio.commitTypedText (juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x9e:1"))));
@@ -586,7 +589,8 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
     // In order: the header's first, then these.
     juce::StringArray order { "Presets", "Global Bypass", "Level", "Curve", "Detector", "Key Listen" };
     if (! open) order.add ("Threshold Line");
-    order.addArray (juce::StringArray { "Output Meter", "Attack", "Auto Release", "Release", "Hold", "Auto Threshold", "Learn Threshold", "Threshold", "Ratio", "Knee", "Colour" });
+    order.addArray (juce::StringArray { "Output Meter", "Attack", "Ratio", "Knee", "Auto Threshold", "Learn Threshold", "Threshold",
+                                        "Auto Release", "Release", "Hold", "Colour" });
     for (auto* name : { "Band 1", "Band 2", "Band 3" })
         CHECK (titles.contains (name) == open);
     order.addArray (juce::StringArray { "Input", "Detection Source", "Processing Mode", "Character", "Stereo Placement", "Output", "Switch to Compact view",
@@ -989,8 +993,9 @@ TEST_CASE ("Comp1 uses the refined main controls and independent hairline rings"
     const auto centre = panel.getLocalArea (&primary, primary.getLocalBounds()).getCentre();
     CHECK (centre.x == panel.getWidth() / 2);
     CHECK (centre.y == panel.wheelCentreY());
-    CHECK (panel.attackControl().getRight() <= panel.releaseControl().getX());
-    CHECK (panel.releaseControl().getRight() <= panel.compControl().getX());
+    CHECK (panel.attackControl().getRight() <= panel.ratioControl().getX());
+    CHECK (panel.ratioControl().getRight() <= panel.compControl().getX());
+    CHECK (panel.compControl().getRight() <= panel.releaseControl().getX());
     for (auto* hero : { &panel.attackControl(), &panel.releaseControl() })
     {
         CHECK (hero->knob().getLook() == staple::Knob::Look::refined);

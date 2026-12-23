@@ -17,7 +17,7 @@ namespace comp1
 namespace
 {
 namespace colours = staple::tokens::colour;
-namespace sizes = plugkit::ui::compressor;
+namespace compressor = plugkit::ui::compressor;
 
 } // namespace
 
@@ -25,10 +25,10 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history, bool small)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
       processor (p), compact (small),
       comp ("Threshold", parameters::helpOf (parameters::thresholdId), staple::tokens::knob::refined::wheelCompact),
-      attack ("Attack", parameters::helpOf (parameters::attackId), sizes::plainDiameter),
-      release ("Release", parameters::helpOf (parameters::releaseId), sizes::ringDiameter),
-      ratio ("Ratio", parameters::helpOf (parameters::ratioId), sizes::ringDiameter),
-      colour ("Colour", "Drag to adjust harmonics and turn Colour on. Click the centre or press Space to toggle. Press F2 to type.", sizes::plainDiameter),
+      attack ("Attack", parameters::helpOf (parameters::attackId), compressor::plainDiameter),
+      release ("Release", parameters::helpOf (parameters::releaseId), compressor::ringDiameter),
+      ratio ("Ratio", parameters::helpOf (parameters::ratioId), compressor::ringDiameter),
+      colour ("Colour", "Drag to adjust harmonics and turn Colour on. Click the centre or press Space to toggle. Press F2 to type.", compressor::plainDiameter),
       reduction (comp.knob(), reductionScale, history, LevelRing::gainReduction()),
       ratioAttachment (parameter (parameters::ratioId), ratio.knob()),
       releaseAttachment (parameter (parameters::releaseId), release.knob()),
@@ -95,20 +95,7 @@ MainPanel::MainPanel (PluginProcessor& p, LevelHistory& history, bool small)
     hold->setStyle (staple::ParameterRing::Style::hairline);
     release.addRing (*hold);
 
-    if (compact)
-    {
-        heroes.add (ratio);
-        heroes.add (comp);
-        heroes.add (release);
-    }
-    else
-    {
-        heroes.add (attack);
-        heroes.add (release);
-        heroes.add (comp);
-        heroes.add (ratio);
-        heroes.add (colour);
-    }
+    compressor::populateRow (heroes, compact, attack, ratio, comp, release, colour);
 }
 
 MainPanel::~MainPanel() { comp.knob().setRing (nullptr); }
