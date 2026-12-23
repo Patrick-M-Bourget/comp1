@@ -21,9 +21,7 @@ Display::Display (PluginProcessor& p, LevelHistory& history)
           const auto tab = displayTabs[static_cast<std::size_t> (index)].tab;
           processor.setDisplayTab (tab);
           show (tab);
-      }),
-      placement (parameters::parameterOf (p.parameterState(), parameters::stereoPlacementId), p.session().editHistory(), ""),
-      character (parameters::parameterOf (p.parameterState(), parameters::characterId), p.session().editHistory(), "")
+      })
 {
     setName ("Display");
     for (int i = 0; i < static_cast<int> (std::size (displayTabs)); ++i)
@@ -49,15 +47,8 @@ Display::Display (PluginProcessor& p, LevelHistory& history)
     int order = 0;
     views.setExplicitFocusOrder (++order);
     addAndMakeVisible (views);
-    staple::setHelp (character, parameters::helpOf (parameters::characterId), "Character");
     spectrum.detectionAudition().setExplicitFocusOrder (++order);
     addAndMakeVisible (spectrum.detectionAudition());
-    placement.chip().setPadding (28.0f, staple::tokens::footer::selectorPaddingRight);
-    staple::setHelp (placement, parameters::helpOf (parameters::stereoPlacementId), "Stereo Placement");
-    placement.setExplicitFocusOrder (++order);
-    addChildComponent (placement);
-    character.setExplicitFocusOrder (++order);
-    addAndMakeVisible (character);
     for (auto& [tab, name, content] : tabs)
     {
         content.setExplicitFocusOrder (++order);
@@ -84,11 +75,6 @@ juce::Component& Display::tabContent (DisplayTab tab) { return tabs[rowOf (tab)]
 
 void Display::tick (double)
 {
-    if (const auto stereo = processor.isStereoPlacementAvailable(); placement.isVisible() != stereo)
-    {
-        placement.setVisible (stereo);
-        resized();
-    }
     if (! compact && processor.displayTab() != shown)
         show (processor.displayTab());
 }
@@ -115,33 +101,10 @@ void Display::show (DisplayTab tab)
     repaint();
 }
 
-void Display::paintOverChildren (juce::Graphics& g)
-{
-    if (! placement.isVisible()) return;
-    using staple::Icon;
-    auto& chip = placement.chip();
-    const auto box = getLocalArea (&chip, chip.getLocalBounds()).toFloat();
-    const auto glyph = box.withSizeKeepingCentre (18.0f, 18.0f).withX (box.getX() + 5.0f);
-    const auto ink = staple::tokens::colour::text1;
-    const auto mode = static_cast<StereoPlacement> (staple::choiceOf (parameters::parameterOf (processor.parameterState(), parameters::stereoPlacementId)));
-    if (mode == StereoPlacement::DualMono)
-    {
-        staple::drawIcon (g, Icon::placementLeft, glyph.translated (-3.0f, 0.0f), ink);
-        staple::drawIcon (g, Icon::placementRight, glyph.translated (3.0f, 0.0f), ink);
-        return;
-    }
-    staple::drawIcon (g, Icon::placementStereo, glyph, ink.withMultipliedAlpha (mode == StereoPlacement::Stereo ? 1.0f : 0.3f));
-    if (mode != StereoPlacement::Stereo)
-        staple::drawIcon (g, mode == StereoPlacement::Mid ? Icon::placementMid : Icon::placementSide, glyph, ink);
-}
-
 void Display::resized()
 {
     auto area = getLocalBounds();
     auto row = area.removeFromTop (staple::SegmentedSwitch::height);
-    character.setBounds (row.removeFromRight (character.getIdealWidth()));
-    if (placement.isVisible())
-        placement.setBounds (row.removeFromRight (placement.getIdealWidth()));
     if (! compact)
     {
         views.setBounds (row.removeFromLeft (views.idealWidth()));

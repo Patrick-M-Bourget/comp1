@@ -2,7 +2,6 @@
 
 #include "ThresholdAttachment.h"
 #include "LevelGraph.h"
-#include "plugkit/ui/FooterSelector.h"
 #include "LevelHistory.h"
 #include "PluginProcessor.h"
 #include "SpectrumDisplay.h"
@@ -28,7 +27,6 @@ public:
     Display (PluginProcessor& processor, LevelHistory& history);
     ~Display() override;
 
-    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
 
 
@@ -47,8 +45,6 @@ public:
     TransferCurveInset& transferCurveInset() { return inset; }
     TimingResponseInset& timingResponseInset() { return timing; }
 
-    plugkit::ui::FooterSelector& placementSelector() { return placement; }
-    plugkit::ui::FooterSelector& characterSelector() { return character; }
     static constexpr int contentGap = 6, curveGap = 12;
 
 private:
@@ -83,7 +79,6 @@ private:
     } };
     staple::SegmentedSwitch views;
 
-    plugkit::ui::FooterSelector placement, character;
 };
 
 } // namespace comp1
