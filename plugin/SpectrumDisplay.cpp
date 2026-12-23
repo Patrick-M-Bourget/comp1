@@ -93,7 +93,7 @@ void SpectrumDisplay::skipAnalysis (plugkit::ui::eq::Tap tap)
 void SpectrumDisplay::tick (double)
 {
     const auto settings = processor.heldSettings();
-    const bool missingKey = settings.detectionSource == DetectionSource::External && processor.getChannelCountOfBus (true, 1) == 0;
+    const bool missingKey = processor.missingExternalKey (settings);
     const bool available = plugkit::ui::detector::updateAuditionAvailability (audition, settings.globalBypass, missingKey);
     if (audition.getToggleState() && (! available || ! audition.isShowing() || ! processor.detectionAudition()))
         letGoOfDetectionAudition();

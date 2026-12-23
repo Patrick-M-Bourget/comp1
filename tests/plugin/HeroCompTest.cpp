@@ -114,6 +114,42 @@ TEST_CASE ("Learn discards silence and abandons a capture after an edit or timeo
     CHECK_THAT (host.processor.heldSettings().thresholdDb, WithinAbs (-25, 0.01));
 }
 
+TEST_CASE ("Learn waits for a connected External Key and abandons the capture when the bus disappears")
+{
+    host::Playing host;
+    auto& levels = host.expandedView().levelHistory();
+    auto learn = [&]() -> staple::IconButton& { return host.showing<staple::IconButton> ("Learn Threshold"); };
+    host.edit (parameters::detectionSourceId, 1.0f);
+    const auto before = host.processor.heldSettings();
+    const auto steps = host.processor.session().editHistory().undoSteps();
+    levels.toggleLearn();
+    CHECK_FALSE (levels.learning());
+    CHECK (host.settleUntil ([&] { return ! learn().isEnabled(); }));
+    CHECK (learn().getDescription().contains ("Internal"));
+    showCompactView (host);
+    CHECK (host.settleUntil ([&] { return ! learn().isEnabled(); }));
+
+    harness::useLayout (host.processor, juce::AudioChannelSet::stereo(), juce::AudioChannelSet::stereo());
+    REQUIRE (host.settleUntil ([&] { return learn().isEnabled(); }));
+    REQUIRE_FALSE (levels.learning());
+    host::EditorHost::click (learn());
+    host.play (12, 512, host::steady (-6), host::silence());
+    levels.tick (0.15);
+    REQUIRE (levels.learning());
+    CHECK (levels.learnProgress() == 0);
+
+    harness::useLayout (host.processor, juce::AudioChannelSet::stereo(), juce::AudioChannelSet::disabled());
+    levels.tick (0.05);
+    CHECK_FALSE (levels.learning());
+    CHECK (host.settleUntil ([&] { return ! learn().isEnabled() && ! learn().getToggleState(); }));
+    CHECK (host.processor.heldSettings() == before);
+    CHECK (host.processor.session().editHistory().undoSteps() == steps);
+    host.edit (parameters::detectionSourceId, 0.0f);
+    REQUIRE (host.settleUntil ([&] { return learn().isEnabled(); }));
+    CHECK_FALSE (learn().getDescription().contains ("sidechain"));
+    CHECK_FALSE (levels.learning());
+}
+
 TEST_CASE ("Learn follows an external key instead of the loud main input")
 {
     host::Playing host (48000.0, juce::AudioChannelSet::stereo());

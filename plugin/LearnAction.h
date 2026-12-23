@@ -73,7 +73,10 @@ struct LearnAction
             shown = progress;
             knob.repaint();
         }
-        const auto help = history.learnHelp();
+        const bool missing = processor.missingExternalKey (processor.heldSettings());
+        button.setEnabled (! missing);
+        const auto help = missing ? juce::String ("Enable the sidechain in your DAW or select Internal to learn.")
+                                  : history.learnHelp();
         if (help != previous)
         {
             previous = help;

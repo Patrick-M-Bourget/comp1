@@ -63,7 +63,11 @@ PluginEditor::PluginEditor (PluginProcessor& p)
 
 void PluginEditor::followView()
 {
-    const auto view = static_cast<PluginProcessor&> (processor).view();
+    auto& owner = static_cast<PluginProcessor&> (processor);
+    const bool listening = owner.detectionAudition();
+    outputLabel.setText (listening ? "Key" : "Out");
+    outputMeter.setTitle (listening ? "Key Listen Output Meter" : "Output Meter");
+    const auto view = owner.view();
     if (view != shown || compactBody.isVisible() != (view == View::compact))
     {
         // The shell takes the Session's view first (its size and limits), so the size the window writes back is
@@ -127,6 +131,7 @@ void LevelHistory::toggleLearn()
 {
     if (capturing) return finish ("Cancelled. Threshold unchanged.");
     original = processor.heldSettings();
+    if (processor.missingExternalKey (original)) return finish ("");
     rate = processor.preparedSampleRateHz();
     if (rate <= 0) return finish ("Start playback, then try Learn again.");
     if (original.globalBypass) return finish ("Turn on Comp1 before learning.");
@@ -152,7 +157,10 @@ void LevelHistory::tick (double seconds)
     elapsed += seconds;
     if (capturing)
     {
-        if (rate != processor.preparedSampleRateHz() || original != processor.heldSettings())
+        const auto current = processor.heldSettings();
+        if (processor.missingExternalKey (current))
+            finish ("");
+        else if (rate != processor.preparedSampleRateHz() || original != current)
             finish ("Settings changed. Start Learn again.");
         else if (elapsed >= 15)
             finish ("Not enough signal. Check playback and Key, then retry.");

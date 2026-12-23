@@ -146,6 +146,11 @@ public:
     clean::Curve playedCurve() const;
     // The Settings the host parameters hold, as the Plugin Shell hands them to the Engine. Any thread.
     Settings heldSettings() const;
+    // A silent but connected send can still be auditioned and measured.
+    bool missingExternalKey (const Settings& settings) const
+    {
+        return settings.detectionSource == DetectionSource::External && getChannelCountOfBus (true, 1) == 0;
+    }
     // Auto Gain's estimate in dB (comp1/AutoGain.h, ADR 0010) for the settings the host parameters hold, from the
     // played Transfer Curve, the timing and the Character, while Auto Gain is on, else 0.
     // What the Engine glides its Auto Gain to. Any thread.
