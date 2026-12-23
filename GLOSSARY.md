@@ -119,11 +119,11 @@ The footer's reading of the Processing Mode, in both views, first of the readout
 _Avoid_: High Quality readout, HQ readout, Oversampling readout, quality menu
 
 **Compact View**:
-The smaller editor with Ratio, Threshold and Release. It keeps the Level graph, Key, audition, Character, meters and footer. Switching back to Full restores its last tab and window size.
+The smaller editor keeps Ratio to the left of Threshold and Release to its right, just as in Full. It retains the Level graph, Key Listen, meters and footer. Switching back to Full restores its last tab and window size.
 _Avoid_: Simple view, mini view, basic mode
 
 **Expanded View**:
-The Full editor with Attack, Release, Threshold, Ratio and Colour. Release has Hold on its ring. Ratio has Knee on its ring. Level shows signal history, Curve shows the transfer and timing graphs, and Detector shows the trigger spectrum and filters.
+The Full editor with Attack, Ratio, Threshold, Release and Colour. Ratio has Knee on its ring. Release has Hold on its ring and Auto Release at the upper right. Level shows signal history, Curve shows the transfer and timing graphs, and Detector shows the trigger spectrum and filters.
 _Avoid_: Advanced view, pro mode
 
 **Level and Gain Reduction Graph**:
