@@ -57,7 +57,7 @@ Dry is the time-aligned input. Wet is the compressed signal after Colour and Aut
 The processed share of the time-aligned blend, from 0% dry to 100% processed.
 
 **Learn Threshold**:
-The sparkle measures three seconds of active detector signal and sets a fixed threshold for about 3 dB of reduction on louder material. A successful measurement turns off Auto Threshold.
+The sparkle measures three seconds of active detector signal and sets a fixed threshold for about 3 dB of reduction on louder material. The wheel shows Waiting when the selected Key has been quiet for half a second. Progress resumes with the audio. A successful measurement turns off Auto Threshold.
 
 **Auto Threshold**:
 A on Threshold tracks the detector continuously. Switching it off in the editor holds the current threshold. Adjusting Ratio leaves tracking on.

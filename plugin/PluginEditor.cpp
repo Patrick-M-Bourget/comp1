@@ -125,6 +125,16 @@ void LevelHistory::finish (const char* message)
     result = message;
 }
 
+namespace
+{
+const char* learnBlocker (const Settings& settings)
+{
+    if (settings.globalBypass) return "Turn on Comp1 before learning.";
+    if (clean::playedCurveOf (settings).inverseRatio >= 1) return "Raise Ratio above 1:1 before learning.";
+    return nullptr;
+}
+} // namespace
+
 void LevelHistory::toggleLearn()
 {
     if (capturing) return finish ("Cancelled. Threshold unchanged.");
@@ -132,22 +142,29 @@ void LevelHistory::toggleLearn()
     if (processor.missingExternalKey (original)) return finish ("");
     rate = processor.preparedSampleRateHz();
     if (rate <= 0) return finish ("Start playback, then try Learn again.");
-    if (original.globalBypass) return finish ("Turn on Comp1 before learning.");
-    if (clean::playedCurveOf (original).inverseRatio >= 1)
-        return finish ("Raise Ratio above 1:1 before learning.");
+    if (learnBlocker (original)) return finish ("");
     processor.skipLevels();
     learner.reset (rate);
-    elapsed = 0;
+    elapsed = lastProgressAt = 0;
     capturing = true;
 }
 
-juce::String LevelHistory::learnHelp() const
+juce::String LevelHistory::learnHelp (const Settings& current) const
 {
+    const bool external = current.detectionSource == DetectionSource::External;
     if (capturing)
-        return learner.progress() == 0 ? "Play audio through the selected key. Click again to cancel."
-                                       : "Listening for three seconds of signal. Click again to cancel.";
+    {
+        if (waitingForSignal())
+            return external ? "Waiting for sidechain audio. Check playback and the send. Click again to cancel."
+                            : "Waiting for audio. Play a loud phrase on this track. Click again to cancel.";
+        return external ? "Measuring three seconds of sidechain audio. Click again to cancel."
+                        : "Measuring three seconds of active audio. Click again to cancel.";
+    }
+    if (auto* reason = learnBlocker (current)) return reason;
     if (result.isNotEmpty()) return result;
-    return "Play a representative phrase. Learn sets a fixed threshold for about 3 dB of reduction.";
+    const juce::String source = external ? "Play the sidechain. " : "Play a loud phrase on this track. ";
+    return source + (current.autoThreshold ? "Three seconds of audio set a fixed threshold and turn off Auto."
+                                           : "Three seconds of audio set a fixed threshold for about 3 dB of reduction.");
 }
 
 void LevelHistory::tick (double seconds)
@@ -165,7 +182,11 @@ void LevelHistory::tick (double seconds)
     }
     else if (elapsed >= 5)
         result.clear();
+    // Compare the same measurement used for progress. Playback can stop
+    // without delivering any more records, so silence alone is insufficient.
+    const double before = learnProgress();
     plugkit::ui::LevelHistory<LevelRecord>::tick (seconds);
+    if (learnProgress() > before) lastProgressAt = elapsed;
 }
 
 void LevelHistory::observe (std::span<const LevelRecord> records)

@@ -132,11 +132,14 @@ TEST_CASE ("Learn waits for a connected External Key and abandons the capture wh
     harness::useLayout (host.processor, juce::AudioChannelSet::stereo(), juce::AudioChannelSet::stereo());
     REQUIRE (host.settleUntil ([&] { return learn().isEnabled(); }));
     REQUIRE_FALSE (levels.learning());
+    CHECK (learn().getDescription().contains ("Play the sidechain"));
     host::EditorHost::click (learn());
     host.play (12, 512, host::steady (-6), host::silence());
     levels.tick (0.15);
     REQUIRE (levels.learning());
     CHECK (levels.learnProgress() == 0);
+    levels.tick (0.5);
+    CHECK (host.settleUntil ([&] { return learn().getDescription().contains ("Waiting for sidechain audio"); }));
 
     harness::useLayout (host.processor, juce::AudioChannelSet::stereo(), juce::AudioChannelSet::disabled());
     levels.tick (0.05);
@@ -148,6 +151,50 @@ TEST_CASE ("Learn waits for a connected External Key and abandons the capture wh
     REQUIRE (host.settleUntil ([&] { return learn().isEnabled(); }));
     CHECK_FALSE (learn().getDescription().contains ("sidechain"));
     CHECK_FALSE (levels.learning());
+}
+
+TEST_CASE ("Learn guides setup, waits for playback in both layouts and resumes the partial measurement")
+{
+    host::Playing host;
+    auto& levels = host.expandedView().levelHistory();
+    const auto learn = [&]() -> staple::IconButton& { return host.showing<staple::IconButton> ("Learn Threshold"); };
+    const auto shows = [&] (const char* text) {
+        return host.settleUntil ([&] { return learn().getDescription().contains (text); });
+    };
+    REQUIRE (shows ("this track"));
+    CHECK (learn().getDescription().contains ("fixed threshold"));
+    host.edit (parameters::ratioId, 1.0f);
+    REQUIRE (shows ("above 1:1"));
+    host::EditorHost::click (learn());
+    CHECK_FALSE (levels.learning());
+    host.edit (parameters::ratioId, 4.0f);
+    host.processor.setAutoThreshold (true);
+    REQUIRE (shows ("turn off Auto"));
+    const auto before = host.processor.heldSettings();
+    const auto steps = host.processor.session().editHistory().undoSteps();
+    host::EditorHost::click (learn());
+    host.play (12, 512, host::steady (-16));
+    levels.tick (0.15);
+    const double partial = levels.learnProgress();
+    REQUIRE (partial > 0.0);
+    levels.tick (0.2);
+    CHECK_FALSE (levels.waitingForSignal());
+    // A stopped transport produces no records.
+    levels.tick (0.6);
+    REQUIRE (shows ("Waiting for audio"));
+    CHECK (learn().getDescription().contains ("cancel"));
+    CHECK (levels.learnProgress() == partial);
+    showCompactView (host);
+    REQUIRE (shows ("Waiting for audio"));
+    host.play (12, 512, host::steady (-16));
+    levels.tick (0.15);
+    REQUIRE (shows ("Measuring"));
+    CHECK (levels.learnProgress() > partial);
+    host::EditorHost::click (learn());
+    CHECK_FALSE (levels.learning());
+    CHECK_FALSE (levels.waitingForSignal());
+    CHECK (host.processor.heldSettings() == before);
+    CHECK (host.processor.session().editHistory().undoSteps() == steps);
 }
 
 TEST_CASE ("Learn follows an external key instead of the loud main input")

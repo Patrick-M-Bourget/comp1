@@ -22,7 +22,8 @@ public:
     void toggleLearn();
     bool learning() const { return capturing; }
     double learnProgress() const { return capturing ? learner.progress() : 0.0; }
-    juce::String learnHelp() const;
+    bool waitingForSignal() const { return capturing && elapsed - lastProgressAt >= 0.5; }
+    juce::String learnHelp (const Settings&) const;
     void tick (double seconds) override;
     void observe (std::span<const LevelRecord> records);
 
@@ -32,7 +33,7 @@ private:
     plugkit::LevelLearner learner;
     Settings original;
     juce::String result;
-    double rate = 0, elapsed = 0;
+    double rate = 0, elapsed = 0, lastProgressAt = 0;
     bool capturing = false;
 };
 using ShownLevel = plugkit::ui::ShownLevel<LevelRecord>;
