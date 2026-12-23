@@ -8,6 +8,7 @@
 #include "plugkit/ui/FooterReadout.h"
 #include "plugkit/ui/PopoverSlider.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
+#include "plugkit/ui/staple/controls/KnobTooltip.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/staple/controls/SectionTab.h"
 
@@ -507,6 +508,55 @@ TEST_CASE ("Colour automation, invalid or unchanged values and Home do not enabl
     CHECK_FALSE (face.isPowerOn());
     host::EditorHost::drag (face, 0.0f);
     CHECK (face.isPowerOn());
+}
+
+TEST_CASE ("Colour entry preserves automation and stays off until a changed percentage is confirmed")
+{
+    host::EditorHost host;
+    auto& face = host.expandedView().mainPanel().colourKnob();
+    host.edit (parameters::colourEnabledId, 0.0f);
+    host.edit (parameters::colourId, 50.f);
+    host.settle();
+    auto& history = host.processor.session().editHistory();
+    const auto steps = history.undoSteps();
+    const juce::KeyPress enter (juce::KeyPress::returnKey);
+    auto open = [&] {
+        REQUIRE (pressIn (host, face, juce::KeyPress (juce::KeyPress::F2Key)));
+        REQUIRE (face.getKnobTooltip());
+        REQUIRE (face.getKnobTooltip()->getEditor());
+    };
+
+    open();
+    host.set (parameters::colourId, 75.f);
+    host.settle();
+    auto* tip = face.getKnobTooltip();
+    REQUIRE (tip->getEditor());
+    tip->getEditor()->keyPressed (enter);
+    CHECK_FALSE (tip->isEditing());
+    CHECK_FALSE (face.isPowerOn());
+    CHECK_THAT (host.value (parameters::colourId), Catch::Matchers::WithinAbs (75.f, 0.001f));
+
+    open();
+    tip->getEditor()->setText ("60 dB");
+    tip->getEditor()->keyPressed (enter);
+    REQUIRE (tip->getEditor());
+    CHECK (tip->getEditor()->getHighlightedText() == "60 dB");
+    tip->getEditor()->setText ("60%");
+    tip->getEditor()->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+    CHECK_FALSE (tip->isEditing());
+    CHECK_FALSE (face.isPowerOn());
+    CHECK_THAT (host.value (parameters::colourId), Catch::Matchers::WithinAbs (75.f, 0.001f));
+    CHECK (history.undoSteps() == steps);
+
+    open();
+    tip->getEditor()->setText ("60%");
+    tip->getEditor()->keyPressed (enter);
+    CHECK (face.isPowerOn());
+    CHECK_THAT (host.value (parameters::colourId), Catch::Matchers::WithinAbs (60.f, 0.001f));
+    REQUIRE (history.undoSteps() == steps + 1);
+    history.undo();
+    CHECK_FALSE (face.isPowerOn());
+    CHECK_THAT (host.value (parameters::colourId), Catch::Matchers::WithinAbs (75.f, 0.001f));
 }
 
 TEST_CASE ("Each knob reads its value with its unit as its tooltip shows it: Ratio as 4:1 and infinity:1")
