@@ -40,7 +40,7 @@ juce::RangedAudioParameter& parameterOf (juce::AudioProcessorValueTreeState& par
 juce::String helpOf (const juce::String& id)
 {
     static const std::map<juce::String, juce::String> lines {
-        { characterId, "Choose a compressor response while keeping your settings." },
+        { characterId, "Change the compressor response. Threshold, Ratio, timing and Colour settings stay in place." },
         { detectionSourceId, "What the detector listens to: the track itself, or a sidechain from your DAW." },
         { detectionHighPassOnId, "Use Low Cut to keep bass from triggering compression." },
         { detectionHighPassFrequencyId, "Raise Low Cut to reduce how strongly bass triggers compression." },

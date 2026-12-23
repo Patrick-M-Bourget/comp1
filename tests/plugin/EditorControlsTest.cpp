@@ -706,6 +706,46 @@ TEST_CASE ("Space and Return toggle a toggle, and up and down step a choice, one
     }
 }
 
+TEST_CASE ("Character changes only the response and protects custom controls in both views")
+{
+    host::EditorHost host;
+    host.showView (GENERATE (false, true));
+    host.edit (parameters::thresholdId, -27.0f);
+    host.edit (parameters::ratioId, 6.0f);
+    host.edit (parameters::attackId, 32.0f);
+    host.edit (parameters::colourEnabledId, 1.0f);
+    host.edit (parameters::colourId, 0.75f);
+    host.edit (parameters::detectionHighPassOnId, 1.0f);
+    host.settle();
+    auto& chip = host.footer().characterSelector().chip();
+    auto& history = host.processor.session().editHistory();
+    const auto steps = history.undoSteps();
+    std::map<juce::AudioProcessorParameter*, float> before;
+    for (auto* parameter : host.processor.getParameters())
+        before.emplace (parameter, parameter->getValue());
+    auto& character = host.parameter (parameters::characterId);
+    const auto verify = [&] (int index) {
+        CHECK (plainOf (character) == static_cast<float> (index));
+        for (auto [parameter, value] : before)
+            if (parameter != &character)
+            {
+                CAPTURE (parameter->getName (100));
+                CHECK (parameter->getValue() == value);
+            }
+    };
+    chip.pick (2);
+    REQUIRE (history.undoSteps() == steps + 1);
+    verify (2);
+    chip.pick (2);
+    CHECK (history.undoSteps() == steps + 1);
+    history.undo();
+    verify (0);
+    chip.pick (0);
+    CHECK (history.undoSteps() == steps);
+    history.redo();
+    verify (2);
+}
+
 TEST_CASE ("The detector uses node cards without a second toolbar and the main panel needs no Advanced switch")
 {
     host::EditorHost host;
