@@ -37,44 +37,21 @@ int oversamplingInForceOf (PluginProcessor& processor)
     return static_cast<int> (oversamplingInForce (stored, sampleRateOf (processor)));
 }
 
-// The readout's text: High Quality's name and an Oversampling's, "High Quality 4x", or Zero Latency's name.
-juce::String highQualityText (PluginProcessor& processor, int oversampling)
-{
-    return processingModeOf (processor).getAllValueStrings()[static_cast<int> (ProcessingMode::HighQuality)] + " "
-           + oversamplingOf (processor).getAllValueStrings()[oversampling];
-}
-
-juce::String zeroLatencyText (PluginProcessor& processor)
-{
-    return processingModeOf (processor).getAllValueStrings()[static_cast<int> (ProcessingMode::ZeroLatency)];
-}
 } // namespace
 
-FooterReading processingModeReading (PluginProcessor& processor)
+void updateProcessingMode (PluginProcessor& processor, plugkit::ui::FooterReadout& readout, bool narrow)
 {
-    return { .readout = std::make_unique<plugkit::ui::FooterReadout> (
-                 "Processing Mode", "Mode",
-                 "Processing Mode: High Quality and the Oversampling in force, or Zero Latency. Click for Processing Mode, Oversampling and Lookahead"),
-             .show =
-                 [&processor] (plugkit::ui::FooterReadout& readout) {
-                     auto& state = processor.parameterState();
-                     const auto text = parameters::inHighQuality (state) ? highQualityText (processor, oversamplingInForceOf (processor))
-                                                                         : zeroLatencyText (processor);
-                     const auto shortText = parameters::inHighQuality (state)
-                         ? "HQ " + oversamplingOf (processor).getAllValueStrings()[oversamplingInForceOf (processor)]
-                         : juce::String ("Zero Lat.");
-                     readout.setShortLabel (shortText);
-                     if (text != readout.getButtonText())
-                         readout.setButtonText (text);
-                     if (const bool bypassed = parameters::isOn (*state.getRawParameterValue (parameters::globalBypassId)); bypassed != readout.isNotApplied())
-                         readout.setNotApplied (bypassed);
-                 },
-             .widestTexts = [&processor] (const plugkit::ui::FooterReadout&) {
-                 juce::StringArray texts { zeroLatencyText (processor) };
-                 for (int choice = 0; choice < oversamplingOf (processor).getAllValueStrings().size(); ++choice)
-                     texts.add (highQualityText (processor, choice));
-                 return texts;
-             } };
+    auto text = processingModeOf (processor).getCurrentValueAsText();
+    juce::String compact (narrow ? "Zero" : "Zero Lat.");
+    if (parameters::inHighQuality (processor.parameterState()))
+    {
+        const auto factor = oversamplingOf (processor).getAllValueStrings()[oversamplingInForceOf (processor)];
+        text += " " + factor;
+        compact = juce::String::fromUTF8 ("HQ · ") + factor.replace ("x", juce::String::fromUTF8 ("×"));
+    }
+    if (text != readout.getButtonText())
+        readout.setButtonText (text);
+    readout.setShortLabel (compact);
 }
 
 ProcessingModeSection::ProcessingModeSection (PluginProcessor& p)
@@ -89,9 +66,9 @@ ProcessingModeSection::ProcessingModeSection (PluginProcessor& p)
                               return allowed;
                           },
                       .shown = [&p] { return oversamplingInForceOf (p); },
-                      .available = [&p] { return parameters::inHighQuality (p.parameterState()); },
-                      .text = [names = oversamplingOf (p).getAllValueStrings()] (int choice) { return "Oversampling: " + names[choice]; } })
+                      .available = [&p] { return parameters::inHighQuality (p.parameterState()); } })
 {
+    oversampling.setInlineLabel ("Oversampling");
     // In Tab's order: Processing Mode, Lookahead, Oversampling.
     addSelfPlaced (processingMode);
     lookahead = &addKnob (parameters::lookaheadId, staple::tokens::knob::frequency, "Lookahead");

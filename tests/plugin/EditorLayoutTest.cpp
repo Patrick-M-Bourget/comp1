@@ -258,7 +258,7 @@ TEST_CASE ("Each meter is labelled under its bar, GR and OUT, the labels overlap
 }
 
 
-TEST_CASE ("At minimum and default widths, the footer preserves Input, Key, Processing Mode, Character, Stereo and Output")
+TEST_CASE ("At minimum and default widths, the footer preserves Input, Key, Style, Mode, Quality and Output")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -279,17 +279,54 @@ TEST_CASE ("At minimum and default widths, the footer preserves Input, Key, Proc
     const auto hq = host.inEditor (host.processingModeReadout()), out = host.inEditor (host.outputReadout());
     auto& character = host.footer().characterSelector();
     auto& placement = host.footer().placementSelector();
-    CHECK (hq.getRight() < host.inEditor (character).getX());
+    CHECK (hq.getRight() < out.getX());
     CHECK (character.getWidth() >= character.getIdealWidth());
     CHECK (character.getRight() < placement.getX());
     CHECK (placement.getWidth() >= placement.getIdealWidth());
-    CHECK (host.inEditor (placement).getRight() < out.getX());
+    CHECK (host.inEditor (placement).getRight() < hq.getX());
     auto& key = host.footer().keySelector();
     CHECK (key.isShowing());
-    CHECK (key.getX() == host.footer().inputReadout().getRight() + staple::tokens::footer::gap);
+    CHECK (key.getX() > host.footer().inputReadout().getRight());
     CAPTURE (host.footer().getWidth(), key.getBounds().toString(), hq.toString(),
              character.getBounds().toString(), placement.getBounds().toString(), out.toString());
     CHECK (key.getWidth() >= key.getIdealWidth());
-    CHECK (hq.getX() >= host.inEditor (host.footer().keySelector()).getRight());
-    CHECK (key.getExplicitFocusOrder() < host.footer().processingMode().getExplicitFocusOrder());
+    CHECK (character.getX() > key.getRight());
+    CHECK (key.getExplicitFocusOrder() < character.getExplicitFocusOrder());
+    CHECK (character.getExplicitFocusOrder() < placement.getExplicitFocusOrder());
+    CHECK (placement.getExplicitFocusOrder() < host.footer().processingMode().getExplicitFocusOrder());
+}
+
+
+TEST_CASE ("Compact footer keeps the full accessible mode and signed trims as it shrinks and grows")
+{
+    host::EditorHost host;
+    host.showView (true);
+    host.edit (comp1::parameters::stereoPlacementId, static_cast<float> (comp1::StereoPlacement::DualMono));
+    host.edit (comp1::parameters::detectionSourceId, 1.0f);
+    host.edit (comp1::parameters::processingModeId, 1.0f);
+    host.edit (comp1::parameters::oversamplingId, 3.0f);
+    host.edit (comp1::parameters::inputGainId, -12.0f);
+    host.edit (comp1::parameters::outputGainId, 12.0f);
+    auto& footer = host.footer();
+    auto& mode = footer.placementSelector().chip();
+    auto& quality = footer.processingMode();
+    host.settle();
+    REQUIRE (harness::actionOf (mode.menu(), "Dual Mono") != nullptr);
+    for (int width : { 813, 812, 811, 807, 806, 797, 796, 795, 760, 749, 748, 747, 729, 728, 694, 693, 680,
+                       693, 694, 728, 729, 747, 748, 749, 760, 795, 796, 797, 806, 807, 811, 812, 813 })
+    {
+        host.editor->setSize (width, 560);
+        CAPTURE (width, footer.getWidth());
+        if (width == 680) CHECK (mode.getButtonText() == "Dual");
+        if (width >= 747) CHECK (mode.getButtonText() == "Dual Mono");
+        REQUIRE (mode.getAccessibilityHandler()->getValueInterface() != nullptr);
+        CHECK (mode.getAccessibilityHandler()->getValueInterface()->getCurrentValueAsString() == "Dual Mono");
+        auto& key = footer.keySelector();
+        CAPTURE (key.getWidth(), key.getIdealWidth(), quality.getWidth(), quality.getShrunkWidth());
+        CHECK (key.getWidth() >= key.getIdealWidth());
+        CHECK (footer.characterSelector().getX() - key.getRight() >= 4);
+        CHECK (quality.getWidth() >= quality.getShrunkWidth());
+        CHECK_FALSE (footer.inputReadout().isShrunk());
+        CHECK_FALSE (footer.outputReadout().isShrunk());
+    }
 }

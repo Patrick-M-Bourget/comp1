@@ -36,9 +36,7 @@ SpectrumDisplay::SpectrumDisplay (PluginProcessor& p)
     plugkit::ui::detector::configureCompressorBands (bands, parameterOf (p.parameterState(), detectionHighPassOnId),
         parameterOf (p.parameterState(), detectionBandOnId), parameterOf (p.parameterState(), detectionLowPassOnId),
         parameterOf (p.parameterState(), detectionBandShapeId));
-    detector.cardDuringDrag = true;
-    detector.setHasFocusOutline (true);
-    detector.setDisplayHelp ("Drag a node to activate and adjust it. Hover for controls or focus a node and press Return.", "Detector");
+    plugkit::ui::detector::configureDisplay (detector);
     addAndMakeVisible (detector);
     plugkit::ui::detector::configureAudition (audition, [this] (bool held) { processor.setDetectionAudition (held); });
 }
@@ -71,10 +69,7 @@ double SpectrumDisplay::sampleRate() const { return plugkit::ui::sampleRateOrAss
 
 plugkit::ui::AnalyzerSettings SpectrumDisplay::analyzerSettings() const
 {
-    plugkit::ui::AnalyzerSettings settings;
-    settings.showPreEq = settings.showSidechain = settings.peakHold = false;
-    settings.showPostEq = true;
-    return settings;
+    return plugkit::ui::detector::filteredKey();
 }
 
 int SpectrumDisplay::analysisCapacity() const { return processor.capacity (Tap::key); }

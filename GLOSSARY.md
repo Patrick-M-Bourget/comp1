@@ -5,8 +5,8 @@ One compressor engine serves Full and Compact. The main controls, meters and det
 ## Character and harmonics
 
 **Character**:
-The compressor response selected in the footer beside Processing Mode. Clean uses peak detection, VCA uses RMS detection, FET uses feedback and Opto adds optical timing. Changing Character preserves the other controls.
-_Avoid_: Model, engine, topology, Style (when only these four are meant)
+Choose the compressor response with **Style** in the footer. The host calls it Character. Clean uses peak detection, VCA uses RMS detection, FET uses feedback and Opto adds optical timing. Changing Character preserves the other controls.
+_Avoid_: Model, engine, topology
 
 **Colour**:
 Harmonics added after compression, shaped by the selected Character and the amount of gain reduction. All four characters support Colour. Zero is transparent. Click the centre or press Space or Return to toggle Colour while keeping its amount. Changing the amount by dragging, scrolling, arrow keys or F2 entry turns Colour on. Resetting with Home or a rim double-click leaves power unchanged.
@@ -97,13 +97,13 @@ The signal level measured through the detection filters. Clean and VCA compare i
 _Avoid_: Input level, sidechain level
 
 **Stereo Placement**:
-The footer selector between Character and Out, available on stereo tracks. Stereo shares gain reduction, Dual Mono treats each channel independently, and Mid or Side processes only that component. Output Pan Mode remains independent.
+Use **Mode** between Style and Quality on stereo tracks. The host calls it Stereo Placement. Stereo shares gain reduction, Dual Mono treats each channel independently, and Mid or Side processes only that component. The narrow readout abbreviates Dual Mono to Dual. Mono tracks hide Mode and retain its value. Output Pan Mode remains independent.
 _Avoid_: Channel mode, M/S mode
 
 ## Whole-plugin
 
 **Processing Mode**:
-How the whole plugin trades latency against quality: Zero Latency, or High Quality with Oversampling and Lookahead. Set in the Processing Mode popover (Processing Mode readout).
+How the whole plugin trades latency against quality: Zero Latency, or High Quality with Oversampling and Lookahead. Open **Quality** in the footer to change Processing Mode.
 _Avoid_: Phase mode, quality setting
 
 **Oversampling**:
@@ -111,11 +111,11 @@ Running the nonlinear part of Colour at 1x, 2x, 4x or 8x the host rate in High Q
 _Avoid_: Upsampling, HQ factor
 
 **Lookahead**:
-How far the compressor sees ahead of the audio it processes, in High Quality only. Set in the Processing Mode popover.
+How far the compressor sees ahead of the audio it processes, in High Quality only. Open **Quality** to set Lookahead.
 _Avoid_: Pre-delay, latency
 
 **Processing Mode readout**:
-The footer's reading of the Processing Mode, in both views, first of the readouts on the footer's right: "High Quality 4x", with the Oversampling in force, or "Zero Latency"; dimmed under Global Bypass, as the other readouts are. A click opens the Processing Mode popover, which holds Processing Mode, Lookahead and Oversampling, the last two disabled, not hidden, in Zero Latency. Narrow windows abbreviate the current mode to Zero Lat. or HQ with its factor. The popover shows the delay reported to the host in samples and, during playback, time.
+**Quality** sits just before Out in both views. It shows Zero Latency or High Quality with the effective oversampling factor. Tight layouts show Zero Lat., Zero or HQ with its factor. Open Quality to check host latency in samples and time. Zero Latency disables Lookahead and Oversampling while keeping their values. Global Bypass dims the readout.
 _Avoid_: High Quality readout, HQ readout, Oversampling readout, quality menu
 
 **Compact View**:

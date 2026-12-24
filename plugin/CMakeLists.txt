@@ -37,7 +37,6 @@ target_sources(comp1 PRIVATE
     PluginEditor.cpp
     PluginProcessor.cpp
     ProcessingModePopover.cpp
-    ReadoutPopover.cpp
     Section.cpp
     SpectrumDisplay.cpp
     TimingResponseInset.cpp

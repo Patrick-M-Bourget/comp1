@@ -106,12 +106,7 @@ void Display::resized()
 {
     auto area = getLocalBounds();
     auto row = area.removeFromTop (staple::SegmentedSwitch::height);
-    if (! compact)
-    {
-        views.setBounds (row.removeFromLeft (views.idealWidth()));
-        row.removeFromLeft (16);
-    }
-    spectrum.detectionAudition().setBounds (row.removeFromLeft (24));
+    plugkit::ui::detector::layOutToolbar (row, views, spectrum.detectionAudition());
     area.removeFromTop (contentGap);
     // Spectrum has frequency labels all the way across its bottom edge. Keep the
     // plot and the interactive nodes together above the centre wheel's crest.
