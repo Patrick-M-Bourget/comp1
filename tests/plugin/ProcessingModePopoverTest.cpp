@@ -79,7 +79,7 @@ TEST_CASE ("The Processing Mode readout is drawn not applied, in text4, while Gl
     }
 }
 
-TEST_CASE ("The footer has no Processing Mode chip: the Processing Mode readout starts the readouts on the right, before Character and Stereo Placement")
+TEST_CASE ("The footer groups Style, Mode and Quality before Output")
 {
     host::EditorHost host;
     const bool compact = GENERATE (false, true);
@@ -90,9 +90,12 @@ TEST_CASE ("The footer has no Processing Mode chip: the Processing Mode readout 
 
     auto& item = footer.processingMode();
     auto& output = footer.outputReadout();
-    CHECK (item.getRight() < footer.characterSelector().getX());
+    CHECK (footer.characterSelector().chip().getInlineLabel() == "Style");
+    CHECK (footer.placementSelector().chip().getInlineLabel() == "Mode");
+    CHECK (item.getInlineLabel() == "Quality");
     CHECK (footer.characterSelector().getRight() < footer.placementSelector().getX());
-    CHECK (footer.placementSelector().getRight() < output.getX());
+    CHECK (footer.placementSelector().getRight() < item.getX());
+    CHECK (item.getRight() < output.getX());
 }
 
 TEST_CASE ("The Processing Mode readout opens the Processing Mode popover above it by a click, and by Space or Return, in both views; Tab walks Processing Mode, Lookahead then Oversampling, and Escape closes it, focus back on the readout")
@@ -193,7 +196,7 @@ TEST_CASE ("The Processing Mode popover's Lookahead and Oversampling set their h
     action();
     CHECK (host.value (parameters::oversamplingId) == 2.0f);
     CHECK (history.undoSteps() == ++steps);
-    CHECK (host.settleUntil ([&] { return chip.getButtonText() == "Oversampling: 4x" && host.processingModeReadout().getButtonText() == "High Quality 4x"; }));
+    CHECK (host.settleUntil ([&] { return chip.getButtonText() == "4x" && host.processingModeReadout().getButtonText() == "High Quality 4x"; }));
 
     history.undo();
     history.undo();
@@ -243,7 +246,7 @@ TEST_CASE ("The popover's Oversampling offers the factors up to each sample rate
 
     // 8x stored: the cap shown, and ticked.
     host.edit (parameters::oversamplingId, 3.0f);
-    REQUIRE (host.settleUntil ([&] { return chip.getButtonText() == "Oversampling: " + expected[factors - 1]; }));
+    REQUIRE (host.settleUntil ([&] { return chip.getButtonText() == expected[factors - 1]; }));
     const auto menu = chip.menu();
     for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
         CHECK (it.getItem().isTicked == (it.getItem().text == expected[factors - 1]));
@@ -252,7 +255,7 @@ TEST_CASE ("The popover's Oversampling offers the factors up to each sample rate
     REQUIRE (action != nullptr);
     action();
     CHECK (host.value (parameters::oversamplingId) == 0.0f);
-    REQUIRE (host.settleUntil ([&] { return chip.getButtonText() == "Oversampling: 1x"; }));
+    REQUIRE (host.settleUntil ([&] { return chip.getButtonText() == "1x"; }));
 }
 
 TEST_CASE ("A pick from the Oversampling chip's menu, a window of its own, leaves the Processing Mode popover open; a press elsewhere in the editor closes it")
@@ -262,7 +265,7 @@ TEST_CASE ("A pick from the Oversampling chip's menu, a window of its own, leave
     host.edit (parameters::oversamplingId, 0.0f);
     auto& popover = host.openProcessingModePopover();
     auto& chip = host.showing<staple::ChoiceChip> ("Oversampling");
-    REQUIRE (host.settleUntil ([&] { return chip.getButtonText() == "Oversampling: 1x"; }));
+    REQUIRE (host.settleUntil ([&] { return chip.getButtonText() == "1x"; }));
     REQUIRE (chip.onClick != nullptr);
     chip.onClick();
     host.pressInOpenMenu (popover, "2x");

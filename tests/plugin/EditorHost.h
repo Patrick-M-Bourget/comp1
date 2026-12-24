@@ -86,8 +86,8 @@ struct EditorHost : harness::OpenEditor<TemporaryPluginProcessor>
     comp1::OutputPopover& outputPopover() { return footer().outputPopover(); }
 
     // The Processing Mode readout, and the Processing Mode popover it opens.
-    plugkit::ui::FooterReadout& processingModeReadout() { return footer().processingMode().readout(); }
-    comp1::ProcessingModePopover& processingModePopover() { return footer().processingMode().popover(); }
+    plugkit::ui::FooterReadout& processingModeReadout() { return footer().processingMode(); }
+    comp1::ProcessingModePopover& processingModePopover() { return footer().processingModePopover(); }
 
     // Opens the output popover by a click on the Output readout, as the user opens it, unless it is open, and waits for
     // it to pop in.

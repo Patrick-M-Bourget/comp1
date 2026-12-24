@@ -640,7 +640,7 @@ TEST_CASE ("Tab walks the header, the display's view switch and Threshold Line, 
                                         "Auto Release", "Release", "Hold", "Colour" });
     for (auto* name : { "Band 1", "Band 2", "Band 3" })
         CHECK (titles.contains (name) == open);
-    order.addArray (juce::StringArray { "Input", "Detection Source", "Processing Mode", "Character", "Stereo Placement", "Output", "Switch to Compact view",
+    order.addArray (juce::StringArray { "Input", "Detection Source", "Character", "Stereo Placement", "Processing Mode", "Output", "Switch to Compact view",
                                         "UI Scale", "Hide help" });
     int last = -1;
     for (const auto& title : order)
@@ -1032,7 +1032,7 @@ TEST_CASE ("Tab walks the Compact View: the header, the compact controls, and th
     CHECK_FALSE (titles.contains ("Gain Reduction"));
     const juce::StringArray order { "Presets", "Global Bypass", "Input", "Key Listen", "Threshold Line", "Output Meter",
                                     "Ratio", "Knee", "Auto Threshold", "Learn Threshold", "Threshold", "Auto Release", "Release", "Hold",
-                                    "Input", "Detection Source", "Processing Mode", "Character", "Stereo Placement", "Output",
+                                    "Input", "Detection Source", "Character", "Stereo Placement", "Processing Mode", "Output",
                                     "Switch to Full view", "UI Scale", "Hide help" };
     int last = -1;
     for (const auto& title : order)
