@@ -1,0 +1,20 @@
+# Shared by the production target and the live PlugKit Gallery editor.
+set(plugin_sources
+    CompactView.cpp
+    ThresholdAttachment.cpp
+    Controls.cpp
+    DetectionHandles.cpp
+    Display.cpp
+    Footer.cpp
+    InsetEdit.cpp
+    MainPanel.cpp
+    OutputPopover.cpp
+    Parameters.cpp
+    PluginEditor.cpp
+    PluginProcessor.cpp
+    ProcessingModePopover.cpp
+    Section.cpp
+    SpectrumDisplay.cpp
+    TimingResponseInset.cpp
+    TimingResponseWorker.cpp
+    TransferCurveInset.cpp)
