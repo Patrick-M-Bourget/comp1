@@ -59,14 +59,14 @@ juce::String helpOf (const juce::String& id)
         { ratioId, juce::String::fromUTF8 ("Set compression above Threshold. \xe2\x88\x9e:1 limits. Adjust Knee on the outer ring.") },
         { kneeId, "Increase the knee for a gentler transition around the threshold." },
         { attackId, "How fast it grabs; shorter catches more of each hit's front." },
-        { releaseId, "Set how quickly compression recovers. Adjust Hold on the outer ring." },
-        { autoReleaseId, "Auto adapts recovery to the music. Release sets the base time." },
+        { releaseId, "In Clean with Auto off, gain reduction in dB falls by 63% in this time after the signal drops below the knee. Adjust Hold on the outer ring." },
+        { autoReleaseId, "Sustained compression extends recovery up to five times the Release setting in Clean." },
         { holdId, "Keep gain reduction steady for this long before release begins." },
         { colourEnabledId, "Bypass Colour without changing its amount." },
         { colourId, "Add harmonics after compression. Turn up for more colour without changing the detector." },
         { processingModeId, "Zero Latency, or High Quality with Lookahead and Oversampling, which add latency." },
         { lookaheadId, "How early it sees peaks coming, so it catches them cleanly; adds latency." },
-        { oversamplingId, "Runs the distortion at a higher rate for less aliasing; higher costs more CPU." },
+        { oversamplingId, "In High Quality, higher rates reduce Colour aliasing and use more CPU. With Colour off, the sound stays the same." },
     };
     const auto found = lines.find (id);
     return found != lines.end() ? found->second : juce::String();
