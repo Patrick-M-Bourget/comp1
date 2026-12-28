@@ -1,5 +1,7 @@
 # dyn-lab
 
+For the current production plugin, see the [Clean VST3 release and Oversampling comparison](vst/README.md). The standalone model below also covers historical stages removed by ADR 0014.
+
 A Python model of comp1's Characters. It prints the figures the Engine's tests check, so a ticket brief can cite a command and its output exactly. It needs only the standard library: no installs, no numpy. Run it from the repo root.
 
 It models the Clean, VCA, FET and Opto Characters (see [VCA](#vca), [FET](#fet) and [Opto](#opto)), with High Quality's Lookahead, latency and Oversampling, the Saturation stage (see [Saturation](#saturation)), VCA's, FET's and Opto's Colour (see [Colour](#colour)) the Limiter (see [Limiter](#limiter)), the Gate (see [Gate](#gate)), every Style's defaults (see [Styles](#styles)) and their Comp Curves, with the Comp Follow glide (see [Comp](#comp)). Clean follows Giannoulis, Massberg & Reiss (2012), "Digital Dynamic Range Compressor Design — A Tutorial and Analysis". It is feedforward, with a soft-knee gain computer (the paper's eq. 4) and a smooth branching peak detector in the log domain (eq. 16), plus Hold. Each Attack and Release is a single pole, so 63% (1 − 1/e) of a step takes one time constant and 90% takes ln 10 ≈ 2.303 of them. It isn't the paper's decoupled detector (eq. 17): that one runs Release through the attack pole as well, so gain comes back more slowly than Release says.
