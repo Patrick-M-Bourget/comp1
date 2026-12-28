@@ -50,9 +50,9 @@ inline ColourAt colourAt (const ColourMapping& mapping, double reductionDb, doub
     if (amount <= 0.0)
         return {};
     const double reduction = std::max (0.0, reductionDb);
-    const double dynamic = -std::expm1 (-reduction / mapping.weightDb);
+    const double dynamic = reduction > 0.0 ? -std::expm1 (-reduction / mapping.weightDb) : 0.0;
     const double tracking = std::clamp (colourThresholdReferenceDb - thresholdDb, -6.0, 18.0);
-    const double drive = 21.0 + 2.0 * amount + tracking - 4.0 * std::expm1 (-reduction / mapping.driveDb);
+    const double drive = 21.0 + 2.0 * amount + tracking - (reduction > 0.0 ? 4.0 * std::expm1 (-reduction / mapping.driveDb) : 0.0);
     return { .weight = amount * (0.04 + mapping.weight * (0.6 + dynamic)), .driveDb = drive };
 }
 
