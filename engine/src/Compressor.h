@@ -174,6 +174,9 @@ public:
         auto& leavingColour = colour.voices[1 - playing];
         startColour (heard, heardColour, true);
         startColour (leaving, leavingColour, fading);
+        // With Colour at rest at zero, the After section follows just the last sample
+        // of the piece at unity gain to keep each waveshaper ready.
+        const bool colourOff = colourShare.isSettled() && colourShare.value() == 0.0;
         for (int i = 0; i < audio.numSamples; ++i)
         {
             if ((detection.runPosition + i) % plugkit::runSamples == 0)
@@ -186,7 +189,8 @@ public:
             {
                 for (std::size_t c = 0; c < partsOf (heard); ++c)
                     levels.noteDetection (heard.levelsDb[c], heard.reductionsDb[c]);
-                colourControls (heard, heardColour, i, share, 1.0, thresholdDb);
+                if (! colourOff || i == audio.numSamples - 1)
+                    colourControls (heard, heardColour, i, share, 1.0, thresholdDb);
                 // A fade over part-way through the piece: the voice gone adds nothing for the rest of it.
                 if (leavingColour.active)
                     colourControls (leaving, leavingColour, i, share, 0.0, thresholdDb);
@@ -271,6 +275,7 @@ private:
             voice.gains[0] = gainOf (voice.reductionsDb[0]);
             return;
         }
+        const bool linked = numChannels > 1 && link == 1.0;
         double largest = 0.0;
         for (int ch = 0; ch < numChannels; ++ch)
         {
@@ -279,11 +284,13 @@ private:
             channelDb[c] = voice.detectors[c].detectionLevelDb();
             largest = std::max (largest, reductions[c]);
         }
+        // Both detectors remain independent. Convert the shared reduction to gain just once.
+        const double sharedGain = linked ? gainOf (largest) : 1.0;
         for (std::size_t c = 0; c < reductions.size(); ++c)
         {
             voice.levelsDb[c] = channelDb[c];
             voice.reductionsDb[c] = numChannels > 1 ? (1.0 - link) * reductions[c] + link * largest : reductions[c];
-            voice.gains[c] = gainOf (voice.reductionsDb[c]);
+            voice.gains[c] = linked ? sharedGain : gainOf (voice.reductionsDb[c]);
         }
     }
 
@@ -302,13 +309,20 @@ private:
     static void colourControls (const Voice& voice, ColourVoice& colour, int i, double amount, double voiceGain, double thresholdDb)
     {
         const auto n = static_cast<std::size_t> (i);
+        // Equal reductions share Colour controls, never the waveshapers' audio state.
+        const auto& mapping = describe (voice.character).colour;
+        double gain = 1.0, weight = 0.0;
         for (std::size_t p = 0; p < partsOf (voice); ++p)
         {
-            const auto at = colourAt (describe (voice.character).colour, voice.reductionsDb[p], thresholdDb, amount);
-            const auto weight = at.weight * voiceGain;
+            if (p == 0 || voice.reductionsDb[p] != voice.reductionsDb[p - 1])
+            {
+                const auto at = colourAt (mapping, voice.reductionsDb[p], thresholdDb, amount);
+                weight = at.weight * voiceGain;
+                gain = plugkit::decibelsToGain (at.driveDb);
+                colour.heard = colour.heard || weight != 0.0;
+            }
             colour.weights[p][n] = weight;
-            colour.gains[p][n] = plugkit::decibelsToGain (at.driveDb);
-            colour.heard = colour.heard || weight != 0.0;
+            colour.gains[p][n] = gain;
         }
     }
 
