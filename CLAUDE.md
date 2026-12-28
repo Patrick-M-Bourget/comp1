@@ -44,6 +44,7 @@ env -u DISPLAY COMP1_SCREENS=/tmp/comp1-shots ./build/tests/comp1_plugin_tests "
 - Run headless with `env -u DISPLAY` (xvfb crashes). Focus and accessibility cases fail headless; only macOS CI decides those. First build is about 8 to 15 minutes.
 - Screenshots for a PR go in project files under `comp1/screenshots/<branch>/`, listed in the PR body. Pat wants them for every UI change.
 - Fetch clap-juce-extensions through `plugkit_fetch_clap_juce_extensions()` (its UTF-8 patch); comp1's own fetch broke typed "−30".
+- Call `plugkit_finish_plugin(comp1 STRIP "${COMP1_STRIP}")` after CLAP registration so PlugKit handles dead stripping, symbols and signing for every available format.
 - Tests drive a ring by Alt-dragging its knob's face.
 
 ## Conventions
