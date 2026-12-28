@@ -35,9 +35,12 @@ TEST_CASE ("In Dual Mono each channel is compressed exactly as it is on its own"
     for (auto& sample : stereo[1])
         sample *= 0.2f;
     const auto input = stereo;
+    auto settings = independent;
+    settings.colour = GENERATE (0.0, 75.0);
+    CAPTURE (settings.colour);
     Engine engine;
     engine.prepare (48000.0, 512, 2);
-    engine.setSettings (independent);
+    engine.setSettings (settings);
     test::processInBlocks (engine, stereo, { 512 });
     for (std::size_t ch = 0; ch < 2; ++ch)
     {
@@ -45,7 +48,7 @@ TEST_CASE ("In Dual Mono each channel is compressed exactly as it is on its own"
         test::Channels alone { input[ch] };
         Engine mono;
         mono.prepare (48000.0, 512, 1);
-        mono.setSettings (independent);
+        mono.setSettings (settings);
         test::processInBlocks (mono, alone, { 512 });
         CHECK (stereo[ch] == alone.front());
     }
@@ -119,4 +122,29 @@ TEST_CASE ("In Stereo and Dual Mono the Gain Reduction tap reads the larger chan
     REQUIRE (! records.empty());
     CHECK (std::abs (records.back().gainReductionDb - louderReductionDb) <= 0.01);
     CHECK (std::abs (records.back().detectionLevelDb - levelsDb[0]) <= 0.01);
+}
+
+TEST_CASE ("Colour waking up under a shared key keeps each channel's waveshaper history")
+{
+    // Different audio, the same compression. The stereo pair must match two mono
+    // instances, including the first sample after Colour leaves zero mid-run.
+    constexpr int switchAt = 3003;
+    auto input = test::noise (2, 8192);
+    // Drive both previous samples above the soft-clip knee even after compression.
+    // The first zero then exposes the residual left by each individual history.
+    input[0][switchAt - 1] = 4.0f;
+    input[1][switchAt - 1] = -3.0f;
+    input[0][switchAt] = input[1][switchAt] = 0.0f;
+    const auto key = test::steadyLevels ({ -6.0 }, 8192);
+    const Settings clean { .detectionSource = DetectionSource::External };
+    auto coloured = clean;
+    coloured.colour = 75.0;
+    const test::SettingsChange change { switchAt, coloured };
+    const auto stereo = test::played (clean, 48000.0, input, { 511, 13 }, &key, change);
+    for (std::size_t ch = 0; ch < input.size(); ++ch)
+    {
+        CAPTURE (ch);
+        const auto mono = test::played (clean, 48000.0, { input[ch] }, { 128 }, &key, change);
+        CHECK (stereo[ch] == mono.front());
+    }
 }
