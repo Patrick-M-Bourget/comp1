@@ -64,8 +64,6 @@ public:
             voice.reductionsDb.assign (voice.detectors.size(), 0.0);
             voice.gains.assign (voice.detectors.size(), 1.0);
         }
-        reductions.assign (voices[0].detectors.size(), 0.0);
-        channelDb.assign (reductions.size(), 0.0);
         for (auto& setting : glides)
             setting.configure (plugkit::glideTimeConstantSeconds * sampleRate, arrivalTolerance);
         stereoLink.configure (plugkit::glideTimeConstantSeconds * sampleRate, arrivalTolerance);
@@ -275,21 +273,31 @@ private:
             voice.gains[0] = gainOf (voice.reductionsDb[0]);
             return;
         }
-        const bool linked = numChannels > 1 && link == 1.0;
+        // Dual Mono and mono need no maximum or Stereo Link interpolation.
+        // Store detector results directly on the voice, including during a link glide.
+        const auto detect = [&] (int ch) {
+            const auto c = static_cast<std::size_t> (ch);
+            auto& detector = voice.detectors[c];
+            voice.reductionsDb[c] = detector.process (described, source, detection.channelFollowedBy (ch)[i], curve, timing);
+            voice.levelsDb[c] = detector.detectionLevelDb();
+            return voice.reductionsDb[c];
+        };
+        if (numChannels == 1 || link == 0.0)
+        {
+            for (int ch = 0; ch < numChannels; ++ch)
+                voice.gains[static_cast<std::size_t> (ch)] = gainOf (detect (ch));
+            return;
+        }
         double largest = 0.0;
         for (int ch = 0; ch < numChannels; ++ch)
-        {
-            const auto c = static_cast<std::size_t> (ch);
-            reductions[c] = voice.detectors[c].process (described, source, detection.channelFollowedBy (ch)[i], curve, timing);
-            channelDb[c] = voice.detectors[c].detectionLevelDb();
-            largest = std::max (largest, reductions[c]);
-        }
+            largest = std::max (largest, detect (ch));
+
         // Both detectors remain independent. Convert the shared reduction to gain just once.
+        const bool linked = link == 1.0;
         const double sharedGain = linked ? gainOf (largest) : 1.0;
-        for (std::size_t c = 0; c < reductions.size(); ++c)
+        for (std::size_t c = 0; c < voice.reductionsDb.size(); ++c)
         {
-            voice.levelsDb[c] = channelDb[c];
-            voice.reductionsDb[c] = numChannels > 1 ? (1.0 - link) * reductions[c] + link * largest : reductions[c];
+            voice.reductionsDb[c] = linked ? largest : (1.0 - link) * voice.reductionsDb[c] + link * largest;
             voice.gains[c] = linked ? sharedGain : gainOf (voice.reductionsDb[c]);
         }
     }
@@ -399,8 +407,6 @@ private:
     std::size_t playing = 0; // the voice heard, or fading in
     plugkit::Smoother fade;  // the share of the voice playing, while the other fades out
     bool fading = false;
-    std::vector<double> reductions; // per channel, each detector's Gain Reduction at the sample
-    std::vector<double> channelDb;  // per channel, the Detection Level at the sample
 };
 
 } // namespace comp1
