@@ -152,3 +152,24 @@ TEST_CASE ("GlobalBypass off leaves the processed piece bit for bit")
     CHECK (std::memcmp (ch0.data(), beforeCh0.data(), ch0.size() * sizeof (float)) == 0);
     CHECK (std::memcmp (ch1.data(), beforeCh1.data(), ch1.size() * sizeof (float)) == 0);
 }
+
+TEST_CASE ("GlobalBypass keeps the latency reference warm while off")
+{
+    GlobalBypass bypass;
+    bypass.prepare (48000.0, 1);
+    bypass.setOn (false, true);
+    const int latency = latencySamples (ProcessingMode::HighQuality, 48000.0);
+    REQUIRE (latency > 0);
+    for (int i = 0; i <= latency; ++i)
+    {
+        const float input = static_cast<float> (i + 1);
+        const float* in = &input;
+        float output = -1.0f;
+        float* out = &output;
+        if (i == latency)
+            bypass.setOn (true, true);
+        bypass.takeInput ({ &in, 1, 1 }, ProcessingMode::HighQuality);
+        bypass.process ({ &out, 1, 1 });
+        CHECK (output == (i == latency ? 1.0f : -1.0f));
+    }
+}
