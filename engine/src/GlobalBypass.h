@@ -45,10 +45,14 @@ public:
     // on path.
     void takeInput (ConstAudioBlock input, ProcessingMode path)
     {
+        // At zero share only the delay history is needed for a later switch.
+        if (share.isSettled() && share.value() == 0.0)
+        {
+            delay.write (input);
+            return;
+        }
         const AudioBlock taken { pointers.data(), input.numChannels, input.numSamples };
-        for (int ch = 0; ch < input.numChannels; ++ch)
-            std::copy (input.channels[ch], input.channels[ch] + input.numSamples, taken.channels[ch]);
-        delay.process ({ taken.channels, taken.numChannels, taken.numSamples }, taken, path == ProcessingMode::HighQuality ? delay.getLength() : 0);
+        delay.process (input, taken, path == ProcessingMode::HighQuality ? delay.getLength() : 0);
     }
 
     // Crossfades the processed piece of the same samples toward the reference.

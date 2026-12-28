@@ -73,6 +73,29 @@ public:
     void process (const DetectionSignal& detection, AudioBlock audio, bool highQuality)
     {
         const AudioBlock heard { pointers.data(), audio.numChannels, audio.numSamples };
+        // A steady stereo placement with matching channel counts needs no
+        // remap. Feed the delay directly so a later audition still has history.
+        const bool direct = ! placementFading && asked == placement && placement == plugkit::StereoPlacement::Stereo
+                            && detection.numChannels == audio.numChannels;
+        ConstAudioBlock key { detection.channels, detection.numChannels, audio.numSamples };
+        if (! direct)
+        {
+            render (detection, heard);
+            key = { heard.channels, heard.numChannels, heard.numSamples };
+        }
+        if (highQuality)
+        {
+            delay.process (key, heard, delay.getLength());
+            key = { heard.channels, heard.numChannels, heard.numSamples };
+        }
+        else
+            delay.write (key);
+        crossfade (auditionShare, audio, key);
+    }
+
+private:
+    void render (const DetectionSignal& detection, AudioBlock heard)
+    {
         for (int i = 0; i < heard.numSamples; ++i)
         {
             if (! placementFading && asked != placement)
@@ -86,24 +109,16 @@ public:
             const double in = placementFading ? placementFade.next() : 1.0;
             for (int ch = 0; ch < heard.numChannels; ++ch)
             {
-                const float now = detectionSample (detection, placement, audio.numChannels, ch, i);
+                const float now = detectionSample (detection, placement, heard.numChannels, ch, i);
                 heard.channels[ch][i] = placementFading
-                                            ? static_cast<float> (in * now + (1.0 - in) * detectionSample (detection, leaving, audio.numChannels, ch, i))
+                                            ? static_cast<float> (in * now + (1.0 - in) * detectionSample (detection, leaving, heard.numChannels, ch, i))
                                             : now;
             }
             if (placementFading && placementFade.isSettled())
                 placementFading = false;
         }
-        if (highQuality)
-            delay.process (heard);
-        else
-            delay.write ({ heard.channels, heard.numChannels, heard.numSamples });
-
-        // The Wet path fades toward the detection signal as heard; let go and settled, it plays bit for bit.
-        crossfade (auditionShare, audio, { heard.channels, heard.numChannels, heard.numSamples });
     }
 
-private:
     static float detectionSample (const DetectionSignal& detection, plugkit::StereoPlacement placement, int outputChannels, int ch, int i)
     {
         if (placement != plugkit::StereoPlacement::Stereo)
