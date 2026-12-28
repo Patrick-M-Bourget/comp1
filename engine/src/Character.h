@@ -103,7 +103,7 @@ public:
             return detector.process (wantedDb, timing, [&] (double previousDb, double pole) { return optical.step (previousDb, levelDb, wantedDb, pole, curve, fedBack); });
         optical.leave();
         if (fedBack)
-            return detector.process (wantedDb, timing, [&] (double previousDb, double pole) { return fet::step (previousDb, levelDb, wantedDb, pole, curve); });
+            return detector.process (wantedDb, timing, [&] (double previousDb, double pole) { return fet::step (previousDb, levelDb, wantedDb, pole, curve, speedCap); });
         return detector.process (wantedDb, timing);
     }
 
@@ -116,6 +116,7 @@ private:
     vca::RmsLevel rms;
     opto::TwoStage optical;
     double levelDb = plugkit::levelFloorDb;
+    fet::SpeedCap speedCap;
 };
 
 

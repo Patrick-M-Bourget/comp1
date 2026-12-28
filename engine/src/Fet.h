@@ -53,13 +53,36 @@ inline double loop (double previousDb, double levelDb, double pole, const clean:
     return loopFrom (pole * previousDb, 1.0 - pole, pole, levelDb, curve);
 }
 
+// Attack and release alternate often, while each pole usually holds across
+// many samples. Match the exact pole so glides and Auto Release take effect
+// on the first sample of a change, with the original pow rounding.
+class SpeedCap
+{
+public:
+    double fastest (double pole, bool attacking)
+    {
+        auto& entry = attacking ? attack : release;
+        if (entry.pole != pole)
+            entry = { pole, std::pow (pole, speedupMax) };
+        return entry.fastest;
+    }
+
+private:
+    struct Entry
+    {
+        double pole = -1.0;
+        double fastest = 0.0;
+    };
+    Entry attack, release;
+};
+
 // One step of FET's detector from previousDb, pole Attack's or Release's: the loop's solution, but never further than
 // one pole of the time over speedupMax moves toward wantedDb, the Transfer Curve's Gain Reduction at the detection
 // sample's level, which is the loop's steady state (dyn-lab's fet_step).
-inline double step (double previousDb, double levelDb, double wantedDb, double pole, const clean::Curve& curve)
+inline double step (double previousDb, double levelDb, double wantedDb, double pole, const clean::Curve& curve, SpeedCap& cap)
 {
     const double solved = loop (previousDb, levelDb, pole, curve);
-    const double fastest = std::pow (pole, speedupMax);
+    const double fastest = cap.fastest (pole, wantedDb > previousDb);
     const double capped = fastest * previousDb + (1.0 - fastest) * wantedDb;
     return wantedDb > previousDb ? std::min (solved, capped) : std::max (solved, capped);
 }
