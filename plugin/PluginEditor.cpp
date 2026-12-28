@@ -27,8 +27,8 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     content().addChildComponent (keyMeter);
     content().addChildComponent (inputLabel);
     displaySlot.onTabChanged = [this] { updateInputMeter(); };
-    staple::setHelp (inputMeter, "Input peak before processing. Click to reset peak hold.", "Input");
-    staple::setHelp (keyMeter, "Detector level after key filtering. Click to reset peak hold.", "Key");
+    staple::setHelp (inputMeter, "Input peak before processing. Click or press Space to reset the peak.", "Input");
+    staple::setHelp (keyMeter, "Detector level after key filtering. Click or press Space to reset the peak.", "Key");
     content().addAndMakeVisible (gainReduction);
     for (auto& [meter, label] : labelledMeters())
         content().addAndMakeVisible (*label);
