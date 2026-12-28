@@ -8,6 +8,7 @@
 #include "plugkit/ui/FooterReadout.h"
 #include "plugkit/ui/PopoverSlider.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/controls/KnobTooltip.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/staple/controls/SectionTab.h"
@@ -402,6 +403,20 @@ TEST_CASE ("Every control in the editor has an accessible name, none a word the 
     expected.push_back ("Vocals");
     std::sort (expected.begin(), expected.end());
     CHECK (listed == expected);
+}
+
+TEST_CASE ("Input and detector meter help names the reset key and knob help locates both outer rings")
+{
+    host::EditorHost host;
+    auto meters = host.findAll<plugkit::ui::PeakMeter> ([] (auto&) { return true; });
+    REQUIRE (meters.size() == 2);
+    for (auto* meter : meters)
+    {
+        CHECK (staple::helpTextOf (*meter).contains ("Space"));
+        CHECK (meter->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)));
+    }
+    CHECK (staple::helpAt (&host.knob ("Ratio")).text.contains ("Knee on the outer ring"));
+    CHECK (staple::helpAt (&host.knob ("Release")).text.contains ("Hold on the outer ring"));
 }
 
 TEST_CASE ("Release carries Hold and Auto Release, Ratio carries Knee and Colour has its own independent face power")

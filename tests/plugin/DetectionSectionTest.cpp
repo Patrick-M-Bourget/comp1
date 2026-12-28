@@ -120,6 +120,17 @@ TEST_CASE ("Key Listen, held by the mouse or Space, plays the detection signal, 
     CHECK (host.settleUntil ([&] { return caption->getName() == "OUT"; }));
     CHECK_FALSE (host.processor.detectionAudition());
 
+    // Escape cancels a keyboard audition even before the original Space is released.
+    REQUIRE (host.hold (juce::KeyPress (juce::KeyPress::spaceKey)));
+    REQUIRE (host.processor.detectionAudition());
+    CHECK (audition.getDescription().contains ("Escape"));
+    REQUIRE (host.editor->getPeer()->handleKeyPress (juce::KeyPress (juce::KeyPress::escapeKey)));
+    CHECK_FALSE (host.processor.detectionAudition());
+    REQUIRE (host.hold (juce::KeyPress (juce::KeyPress::spaceKey)));
+    CHECK_FALSE (host.processor.detectionAudition());
+    host.release();
+    CHECK_FALSE (audition.getDescription().contains ("Escape"));
+
     // Not an undo step, nothing Modified, and not saved.
     press (audition);
     CHECK (session.editHistory().undoSteps() == steps);
