@@ -53,27 +53,34 @@ inline double loop (double previousDb, double levelDb, double pole, const clean:
     return loopFrom (pole * previousDb, 1.0 - pole, pole, levelDb, curve);
 }
 
-// Attack and release alternate often, while each pole usually holds across
-// many samples. Match the exact pole so glides and Auto Release take effect
-// on the first sample of a change, with the original pow rounding.
-class SpeedCap
+// One pole's exact speed limit. A change, including a glide, Auto Release
+// or Opto history, takes effect on the same sample with the original rounding.
+class PoleCap
 {
 public:
-    double fastest (double pole, bool attacking)
+    double fastest (double pole)
     {
-        auto& entry = attacking ? attack : release;
-        if (entry.pole != pole)
-            entry = { pole, std::pow (pole, speedupMax) };
-        return entry.fastest;
+        if (pole != lastPole)
+        {
+            lastPole = pole;
+            cap = std::pow (pole, speedupMax);
+        }
+        return cap;
     }
 
 private:
-    struct Entry
-    {
-        double pole = -1.0;
-        double fastest = 0.0;
-    };
-    Entry attack, release;
+    double lastPole = -1.0;
+    double cap = 0.0;
+};
+
+// Attack and release alternate often, while each pole usually holds across many samples.
+class SpeedCap
+{
+public:
+    double fastest (double pole, bool attacking) { return (attacking ? attack : release).fastest (pole); }
+
+private:
+    PoleCap attack, release;
 };
 
 // One step of FET's detector from previousDb, pole Attack's or Release's: the loop's solution, but never further than

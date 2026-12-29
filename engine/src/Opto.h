@@ -109,7 +109,10 @@ public:
             const double a = fastPole * fastDb + slowKeep * slowDb;
             const double b = fastShare * (1.0 - fastPole) + (1.0 - fastShare) * (1.0 - slowKeep);
             const double solved = fet::loopFrom (a, b, 1.0 - b, levelDb, curve);
-            const double fastCap = std::pow (fastPole, fet::speedupMax), slowCap = std::pow (slowKeep, fet::speedupMax);
+            // Attack has one shared, overshoot-dependent pole. The two release
+            // poles often hold for a run, even across intervening attacks.
+            const double fastCap = rising ? std::pow (fastPole, fet::speedupMax) : fastRelease.fastest (fastPole);
+            const double slowCap = rising ? fastCap : slowRelease.fastest (slowKeep);
             const double cappedFast = fastCap * fastDb + (1.0 - fastCap) * fastShare * wantedDb;
             const double cappedSlow = slowCap * slowDb + (1.0 - slowCap) * (1.0 - fastShare) * wantedDb;
             const double capped = cappedFast + cappedSlow;
@@ -135,6 +138,7 @@ private:
     // has moved since it was worked out.
     double slowPole = 0.0;
     bool slowPoleStale = true;
+    fet::PoleCap fastRelease, slowRelease;
 };
 
 // Opto's Colour mapping, the gentlest: dyn-lab's OPTO_COLOUR_WEIGHT, OPTO_COLOUR_WEIGHT_DB and OPTO_COLOUR_DRIVE_DB.
