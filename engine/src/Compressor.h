@@ -282,6 +282,17 @@ private:
             voice.levelsDb[c] = detector.detectionLevelDb();
             return voice.reductionsDb[c];
         };
+        // At full stereo link both detectors still advance, but their peak and gain are shared.
+        // Processing fewer channels than prepared still needs the general loop below.
+        if (numChannels == 2 && voice.reductionsDb.size() == 2 && link == 1.0)
+        {
+            const double left = detect (0);
+            const double right = detect (1);
+            const double largest = std::max (std::max (0.0, left), right);
+            voice.reductionsDb[0] = voice.reductionsDb[1] = largest;
+            voice.gains[0] = voice.gains[1] = gainOf (largest);
+            return;
+        }
         if (numChannels == 1 || link == 0.0)
         {
             for (int ch = 0; ch < numChannels; ++ch)
