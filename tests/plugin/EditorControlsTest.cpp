@@ -771,6 +771,34 @@ TEST_CASE ("Space and Return toggle a toggle, and up and down step a choice, one
     }
 }
 
+TEST_CASE ("Detection Source keeps Spectrum visible across Internal, External and back")
+{
+    host::EditorHost host;
+    openDetection (host);
+    auto& parameter = host.parameter (parameters::detectionSourceId);
+    const auto controls = controlsTitled (host, "Detection Source");
+    REQUIRE (controls.size() == 1);
+    auto& control = *controls.front();
+
+    // Start on Internal: the source the host ships, so the view stays.
+    host.edit (parameters::detectionSourceId, 0.0f);
+    host.settle();
+    CHECK (plainOf (parameter) == 0.0f);
+    CHECK (host.expandedView().display().spectrumDisplay().isShowing());
+
+    // Internal to External: the source really changed and the view stays.
+    pressIn (host, control, juce::KeyPress (juce::KeyPress::downKey));
+    host.settle();
+    CHECK (plainOf (parameter) == 1.0f);
+    CHECK (host.expandedView().display().spectrumDisplay().isShowing());
+
+    // External back to Internal: the source changed again and the view stays.
+    pressIn (host, control, juce::KeyPress (juce::KeyPress::upKey));
+    host.settle();
+    CHECK (plainOf (parameter) == 0.0f);
+    CHECK (host.expandedView().display().spectrumDisplay().isShowing());
+}
+
 TEST_CASE ("Character changes only the response and protects custom controls in both views")
 {
     host::EditorHost host;
