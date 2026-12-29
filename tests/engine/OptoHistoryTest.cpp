@@ -10,7 +10,7 @@ using Catch::Matchers::WithinAbs;
 
 // Opto's history-driven slow release and the re-split after leave(): the history charges over 3 s and discharges over
 // 5 s, the slow part's pole is worked out from it at the next step, and while following, a step ignores the Gain
-// Reduction held. Feedforward only.
+// Reduction held. The final test exercises feedback.
 
 TEST_CASE ("Opto history: the slow part's release lengthens as the history charges and shortens as it discharges, and an attack ignores it")
 {
@@ -50,4 +50,25 @@ TEST_CASE ("Opto history: while following, a step ignores the Gain Reduction hel
 
     stage.leave();
     CHECK_THAT (stage.step (3.0, -100.0, 0.0, pole, curve, false), WithinAbs (2.9995750401014396, 1.0e-12));
+}
+
+TEST_CASE ("Opto feedback: release caps follow both Release and the changing history on the first sample")
+{
+    // At 10:1 both parts hit the speed limit as the held 9.5 dB falls towards 9 dB.
+    // Reference values use each pole raised to speedupMax afresh on every step.
+    const clean::Curve curve { .thresholdDb = -20.0, .inverseRatio = 0.1, .kneeDb = 0.0, .rangeDb = 40.0 };
+    opto::TwoStage stage;
+    stage.prepare (48000.0);
+    double held = 9.5;
+    const auto release = [&] (double ms) {
+        for (int i = 0; i < 32; ++i)
+            stage.hear (true);
+        stage.startRun();
+        const double pole = std::exp (-1000.0 / (ms * 48000.0));
+        held = stage.step (held, -10.0, 9.0, pole, curve, true);
+        return held;
+    };
+    CHECK_THAT (release (100.0), WithinAbs (9.4997168400971734, 1.0e-12));
+    CHECK_THAT (release (100.0), WithinAbs (9.4994339601111264, 1.0e-12));
+    CHECK_THAT (release (20.0), WithinAbs (9.4981555170938687, 1.0e-12));
 }
