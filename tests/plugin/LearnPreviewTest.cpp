@@ -206,9 +206,6 @@ TEST_CASE ("Read-only Learn preview from editor control", "[learn-preview]")
         CHECK (levels.previewValue().isNotEmpty() == (kind == 2));
         unchanged();
     }
-    // Optional inspection in the existing desktop harness. No DAW or audio device.
-    if (juce::SystemStats::getEnvironmentVariable ("COMP1_INSPECT_PREVIEW", {}) == "1")
-        for (int second = 0; second < 20; ++second) h.settle (1000);
     REQUIRE (button.getDescription().contains ("out "));
     REQUIRE (button.getDescription().contains ("2.98/4s"));
     auto& param = host::parameter (p, "threshold");
