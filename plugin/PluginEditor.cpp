@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "learn/PreviewMeter.h"
 
 #include "Parameters.h"
 #include "plugkit/ui/staple/Layout.h"
@@ -6,6 +7,7 @@
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace comp1
 {
@@ -114,89 +116,121 @@ void PluginEditor::applyViewWindow()
     setSize (scaled (size.x), scaled (size.y));
 }
 
+bool LevelHistory::current() const
+{
+    return processor.learnCurrent (generation) && processor.heldSettings() == original
+        && processor.preparedSampleRateHz() == rate && ! processor.isNonRealtime();
+}
+
 void LevelHistory::finish (const char* message)
 {
+    processor.learnCapture.reject (generation);
+    generation = 0;
     capturing = false;
-    elapsed = 0;
+    decision.reset();
+    observed = {};
     result = message;
 }
 
-namespace
-{
-const char* learnBlocker (const Settings& settings)
-{
-    if (settings.globalBypass) return "Turn on Comp1 before learning.";
-    if (clean::playedCurveOf (settings).inverseRatio >= 1) return "Raise Ratio above 1:1 before learning.";
-    return nullptr;
-}
-} // namespace
-
 void LevelHistory::toggleLearn()
 {
-    if (capturing) return finish ("Cancelled. Threshold unchanged.");
+    if (capturing) return finish ("Cancelled. No changes.");
+    finish ("");
+    if (job.busy()) return finish ("Finishing previous capture. Retry shortly.");
     original = processor.heldSettings();
-    if (processor.missingExternalKey (original)) return finish ("");
     rate = processor.preparedSampleRateHz();
-    if (rate <= 0) return finish ("Start playback, then try Learn again.");
-    if (learnBlocker (original)) return finish ("");
-    processor.skipLevels();
-    learner.reset (rate);
+    if (rate != 48000 || processor.getMainBusNumInputChannels() != 1)
+        return finish ("Preview requires a mono track at 48 kHz.");
+    if (original.globalBypass || processor.isNonRealtime() || processor.detectionAudition()
+        || original.detectionSource != DetectionSource::Internal)
+        return finish ("Use live playback, Internal key and no bypass or audition.");
+    // Deliver the existing backlog to every subscriber while disarmed.
+    // Conservatively count any straddling 16-sample record in the new capture.
+    plugkit::ui::LevelHistory<LevelRecord>::tick (0.0);
+    generation = processor.armLearnCapture();
     elapsed = lastProgressAt = 0;
     capturing = true;
 }
 
-juce::String LevelHistory::learnHelp (const Settings& current) const
+juce::String LevelHistory::previewValue() const
 {
-    const bool external = current.detectionSource == DetectionSource::External;
+    if (! decision || ! current() || ! decision->preview()) return {};
+    return juce::String (decision->threshold, 1);
+}
+
+juce::String LevelHistory::learnHelp (const Settings&) const
+{
+    if (generation && ! current()) return "Capture expired. Learn again.";
     if (capturing)
     {
-        if (waitingForSignal())
-            return external ? "Waiting for sidechain audio. Check playback and the send. Click again to cancel."
-                            : "Waiting for audio. Play a loud phrase on this track. Click again to cancel.";
-        return external ? "Measuring three seconds of sidechain audio. Click again to cancel."
-                        : "Measuring three seconds of active audio. Click again to cancel.";
+        if (job.busy()) return "Checking Clean 4:1 on a private copy. Click to cancel.";
+        if (waitingForSignal()) return "Waiting for playback. Click to cancel.";
+        return "Preview only. Play four seconds of representative audio. Click to cancel.";
     }
-    if (auto* reason = learnBlocker (current)) return reason;
     if (result.isNotEmpty()) return result;
-    const juce::String source = external ? "Play the sidechain. " : "Play a loud phrase on this track. ";
-    return source + (current.autoThreshold ? "Three seconds of audio set a fixed threshold and turn off Auto."
-                                           : "Three seconds of audio set a fixed threshold for about 3 dB of reduction.");
+    if (! decision) return "Preview Clean 4:1 peak control. Mono, 48 kHz, Internal. No settings change.";
+    const auto& d = *decision;
+    if (! d.preview())
+    {
+        if (d.capture.status == comp1::learn::Status::Invalid) return "Clipped input. No change.";
+        if (d.capture.status != comp1::learn::Status::Valid) return "Insufficient signal or level contrast. No change.";
+        if (d.capture.activePeak <= -18) return "Below peak-control range. No change.";
+        return "Outside safe preview range. No change.";
+    }
+    const auto db = [] (double x) { return juce::String (x, 1); };
+    return juce::String ("Preview Clean 4:1 ") + (d.method == "stock" ? "stock " : "")
+        + db (d.threshold) + " dB | max GR " + db (d.measured->gr) + " dB | out "
+        + db (d.measured->outPeak) + " dBFS | active " + juce::String (d.capture.active * 0.02, 2)
+        + "/4s, RMS P10-90 " + db (d.capture.p10) + " to " + db (d.capture.p90)
+        + " dBFS. Capture only.";
 }
 
 void LevelHistory::tick (double seconds)
 {
     elapsed += seconds;
-    if (capturing)
-    {
-        const auto current = processor.heldSettings();
-        if (processor.missingExternalKey (current))
-            finish ("");
-        else if (rate != processor.preparedSampleRateHz() || original != current)
-            finish ("Settings changed. Start Learn again.");
-        else if (elapsed >= 15)
-            finish ("Not enough signal. Check playback and Key, then retry.");
-    }
-    else if (elapsed >= 5)
-        result.clear();
-    // Compare the same measurement used for progress. Playback can stop
-    // without delivering any more records, so silence alone is insufficient.
-    const double before = learnProgress();
+    if (generation && ! current()) finish ("Capture expired. Learn again.");
+    // Include records already available on the publication tick, too.
     plugkit::ui::LevelHistory<LevelRecord>::tick (seconds);
-    if (learnProgress() > before) lastProgressAt = elapsed;
+    try
+    {
+        if (auto ready = job.poll ([this] (comp1::learn::Token t) { return t == generation && current(); }))
+        {
+            if (current())
+            {
+                if (ready->preview() && observed.outside (ready->capture.peak))
+                    finish ("Input exceeds captured peak by over 1 dB. Learn again.");
+                else { decision = std::move (ready); capturing = false; }
+            }
+        }
+        if (capturing && elapsed >= 15) finish ("Capture timed out. Check playback.");
+        if (capturing && ! job.busy())
+            if (auto* c = processor.learnCapture.end(); c && current())
+            {
+                auto audio = c->view (processor.learnCapture.clock());
+                if (audio.size() == 192000)
+                    job.start (audio, generation,
+                       #if defined (COMP1_LEARN_TESTS)
+                        [release = std::exchange (testRelease, std::shared_future<void> {})] (comp1::learn::Audio x, comp1::learn::Token t) {
+                        if (release.valid()) release.wait();
+                       #else
+                        [] (comp1::learn::Audio x, comp1::learn::Token t) {
+                       #endif
+                        return comp1::learn::evaluate (x, t, comp1::learn::nativePeak);
+                    });
+            }
+    }
+    catch (...) { finish ("Preview unavailable. No change."); }
+    const auto progress = learnProgress();
+    if (progress > lastFraction) lastProgressAt = elapsed;
+    lastFraction = progress;
 }
 
 void LevelHistory::observe (std::span<const LevelRecord> records)
 {
-    if (! capturing) return;
-    for (const auto& record : records)
-    {
-        learner.push (record.detectionLevelDb, plugkit::runSamples);
-        if (! learner.ready()) continue;
-        finish (processor.learnThreshold (learner.levelDb())
-                    ? "Threshold set. Drag the Level line to fine-tune."
-                    : "Could not set a useful threshold. Check Key and input level.");
-        break;
-    }
+    if (! generation) return;
+    for (const auto& record : records) observed.include (record.inputDb);
+    if (decision && decision->preview() && observed.outside (decision->capture.peak))
+        finish ("Input exceeds captured peak by over 1 dB. Learn again.");
 }
 
 void PluginEditor::levelsRead (std::span<const LevelRecord> records)

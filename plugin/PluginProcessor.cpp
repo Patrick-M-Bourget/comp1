@@ -131,16 +131,19 @@ PluginProcessor::PluginProcessor (juce::File userSettingsFile, juce::File preset
       parameters (*this, nullptr, "comp1", parameters::createLayout()),
       sessionState (*this, parameters, sessionConfig (std::move (userSettingsFile), std::move (presetFolder)))
 {
+    addListener (&learnListener);
     parameters.addParameterListener (parameters::processingModeId, &processingModeListener);
 }
 
 PluginProcessor::~PluginProcessor()
 {
+    removeListener (&learnListener);
     parameters.removeParameterListener (parameters::processingModeId, &processingModeListener);
 }
 
 void PluginProcessor::prepareToPlay (double sampleRate, int maximumExpectedSamplesPerBlock)
 {
+    learnCapture.invalidate();
     engine.prepare (sampleRate, maximumExpectedSamplesPerBlock, getMainBusNumOutputChannels());
     publishedSincePrepare = false;
     preparedSampleRate = sampleRate;
@@ -205,6 +208,12 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
     auto main = getBusBuffer (buffer, false, 0);
     const auto sidechainBuffer = getBusBuffer (buffer, true, 1);
     const ConstAudioBlock sidechain { sidechainBuffer.getArrayOfReadPointers(), sidechainBuffer.getNumChannels(), sidechainBuffer.getNumSamples() };
+    const auto request = learnCapture.request();
+    if (learnCapture.clock().current (request) && ! learnCurrent (request))
+        learnCapture.reject (request);
+    learnCapture.before (request, settings, preparedSampleRate, main.getNumChannels(),
+                  main.getNumSamples() > 0 ? main.getReadPointer (0) : nullptr,
+                  main.getNumSamples(), isNonRealtime());
     engine.process ({ main.getArrayOfWritePointers(), main.getNumChannels(), main.getNumSamples() },
                     sidechain.numChannels > 0 ? &sidechain : nullptr);
 }
@@ -291,6 +300,7 @@ void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
 
 void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
+    learnCapture.invalidate();
     const auto xml = getXmlFromBinary (data, sizeInBytes);
     if (xml == nullptr || ! xml->hasTagName (parameters.state.getType()))
         return;

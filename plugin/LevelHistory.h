@@ -4,7 +4,8 @@
 // plugkit's (plugkit/ui/LevelHistory.h), the code comp1 lifted there, over comp1's LevelRecord.
 
 #include "PluginProcessor.h"
-#include <plugkit/LevelLearner.h>
+#include "learn/PreviewJob.h"
+#include "learn/ObservedPeak.h"
 #include <plugkit/RunGrid.h>
 #include "plugkit/ui/LevelHistory.h"
 
@@ -19,10 +20,13 @@ public:
     LevelHistory (juce::Component& editor, PluginProcessor& p)
         : plugkit::ui::LevelHistory<LevelRecord> (editor, p), processor (p) {}
 
+    ~LevelHistory() { processor.learnCapture.reject (generation); }
     void toggleLearn();
+    juce::String previewValue() const;
+    bool computing() const { return job.busy(); }
     bool learning() const { return capturing; }
-    double learnProgress() const { return capturing ? learner.progress() : 0.0; }
-    bool waitingForSignal() const { return capturing && elapsed - lastProgressAt >= 0.5; }
+    double learnProgress() const { return capturing ? processor.learnCapture.fraction (generation) : 0.0; }
+    bool waitingForSignal() const { return capturing && ! job.busy() && elapsed - lastProgressAt >= 0.5; }
     juce::String learnHelp (const Settings&) const;
     void tick (double seconds) override;
     void observe (std::span<const LevelRecord> records);
@@ -30,10 +34,18 @@ public:
 private:
     void finish (const char* message);
     PluginProcessor& processor;
-    plugkit::LevelLearner learner;
+    comp1::learn::PreviewJob job;
+    comp1::learn::ObservedPeak observed;
+   #if defined (COMP1_LEARN_TESTS)
+    friend struct PendingPreviewTest;
+    std::shared_future<void> testRelease; // unset except in the deterministic editor regression
+   #endif
+    comp1::learn::Token generation = 0;
+    std::optional<comp1::learn::Decision> decision;
+    bool current() const;
     Settings original;
     juce::String result;
-    double rate = 0, elapsed = 0, lastProgressAt = 0;
+    double lastFraction = 0, rate = 0, elapsed = 0, lastProgressAt = 0;
     bool capturing = false;
 };
 using ShownLevel = plugkit::ui::ShownLevel<LevelRecord>;

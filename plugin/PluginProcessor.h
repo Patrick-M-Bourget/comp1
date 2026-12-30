@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Parameters.h"
+#include "learn/Observe.h"
 #include "comp1/Engine.h"
 #include "comp1/TransferCurve.h"
 #include "plugkit/ui/ClipLights.h"
@@ -75,6 +76,38 @@ enum class View
 class PluginProcessor : public juce::AudioProcessor, public plugkit::ui::OutputLevelSource, public plugkit::ui::LevelHistorySource<LevelRecord>
 {
 public:
+    // Single editor owner. Capture observes main input, never the sidechain or host parameters.
+    comp1::learn::Observe learnCapture;
+    struct LearnListener final : juce::AudioProcessorListener
+    {
+        explicit LearnListener (comp1::learn::Observe& o) : observer (o) {}
+        comp1::learn::Observe& observer;
+       #if defined (COMP1_LEARN_TESTS)
+        std::atomic<comp1::learn::Token> notifications { 0 };
+       #endif
+        void retire() noexcept
+        {
+           #if defined (COMP1_LEARN_TESTS)
+            ++notifications;
+           #endif
+            observer.invalidate();
+        }
+        void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override { retire(); }
+        void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override {}
+        void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int) override { retire(); }
+        void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override { retire(); }
+    } learnListener { learnCapture };
+    std::atomic<int> captureRevision { 0 };
+    comp1::learn::Token armLearnCapture()
+    {
+        learnCapture.invalidate();
+        captureRevision.store (sessionState.compareRevision());
+        return learnCapture.begin();
+    }
+    bool learnCurrent (comp1::learn::Token t) const noexcept
+    {
+        return learnCapture.clock().current (t) && captureRevision.load() == sessionState.compareRevision();
+    }
     // As it ships: the per-user settings in UserSettings::defaultFile ("comp1"), and User Presets in
     // Documents/comp1/Presets.
     PluginProcessor();
@@ -83,7 +116,7 @@ public:
     ~PluginProcessor() override;
 
     void prepareToPlay (double sampleRate, int maximumExpectedSamplesPerBlock) override;
-    void releaseResources() override {}
+    void releaseResources() override { learnCapture.invalidate(); }
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
     using AudioProcessor::processBlock;

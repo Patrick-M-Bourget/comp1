@@ -15,6 +15,13 @@ namespace parameters = comp1::parameters;
 namespace
 {
 
+void monoPreview (host::Playing& host)
+{
+    host.editor.reset();
+    harness::useLayout (host.processor, juce::AudioChannelSet::mono());
+    host.reopen();
+}
+
 void showCompactView (host::EditorHost& host)
 {
     host::EditorHost::click (host.expandedView().viewSwitch());
@@ -38,6 +45,7 @@ staple::Knob& heroKnob (host::EditorHost& host)
 TEST_CASE ("Learn Threshold is reachable at the Comp corner in both views and shares cancellation")
 {
     host::Playing host;
+    monoPreview (host);
     const auto before = host.processor.heldSettings();
     const auto steps = host.processor.session().editHistory().undoSteps();
     auto corner = [&]() -> staple::IconButton& {
@@ -67,43 +75,38 @@ TEST_CASE ("Learn Threshold is reachable at the Comp corner in both views and sh
     CHECK (host.processor.session().editHistory().undoSteps() == steps);
 }
 
-TEST_CASE ("Learn measures real detector runs at different recording levels and keeps a fixed threshold")
+TEST_CASE ("Learn preview rejects stereo and non-48 kHz capture without changing settings")
 {
     host::Playing host;
-    auto& levels = host.expandedView().levelHistory();
-    auto& undo = host.processor.session().editHistory();
-    const auto play = [&] (auto signal) {
-        for (int i = 0; i < 32; ++i)
-        {
-            host.play (10, 512, signal);
-            levels.tick (5120.0 / 48000.0);
-        }
-    };
-    for (const double input : { -36.0, -20.0, -8.0 })
+    for (int pass = 0; pass < 2; ++pass)
     {
-        const int steps = undo.undoSteps();
+        if (pass == 1)
+        {
+            monoPreview (host);
+            host.processor.prepareToPlay (44100.0, 512);
+        }
+        auto& levels = host.expandedView().levelHistory();
+        const auto before = host.processor.heldSettings();
+        const int steps = host.processor.session().editHistory().undoSteps();
         levels.toggleLearn();
-        REQUIRE (levels.learning());
-        play (host::steady (input));
-        REQUIRE_FALSE (levels.learning());
-        CHECK (undo.undoSteps() == steps + 1);
-        const auto threshold = host.processor.heldSettings().thresholdDb;
-        CHECK_THAT (threshold, WithinAbs (input - 4.0, 0.15));
-        play (host::silence());
-        CHECK (host.processor.heldSettings().thresholdDb == threshold);
+        CHECK_FALSE (levels.learning());
+        CHECK (levels.learnHelp (before).contains ("48 kHz"));
+        CHECK (host.processor.heldSettings() == before);
+        CHECK (host.processor.session().editHistory().undoSteps() == steps);
     }
 }
 
-TEST_CASE ("Learn discards silence and abandons a capture after an edit or timeout")
+TEST_CASE ("Learn observes elapsed audio and abandons a capture after an edit or timeout")
 {
     host::Playing host;
+    monoPreview (host);
     auto& levels = host.expandedView().levelHistory();
     const auto before = host.processor.heldSettings();
     levels.toggleLearn();
     host.play (12, 512, host::silence());
     levels.tick (0.15);
     REQUIRE (levels.learning());
-    CHECK (levels.learnProgress() == 0);
+    CHECK (levels.learnProgress() > 0);
     levels.tick (16);
     CHECK_FALSE (levels.learning());
     CHECK (host.processor.heldSettings() == before);
@@ -114,62 +117,36 @@ TEST_CASE ("Learn discards silence and abandons a capture after an edit or timeo
     CHECK_THAT (host.processor.heldSettings().thresholdDb, WithinAbs (-25, 0.01));
 }
 
-TEST_CASE ("Learn waits for a connected External Key and abandons the capture when the bus disappears")
+TEST_CASE ("Learn refuses external keys whether connected or missing")
 {
     host::Playing host;
-    auto& levels = host.expandedView().levelHistory();
-    auto learn = [&]() -> staple::IconButton& { return host.showing<staple::IconButton> ("Learn Threshold"); };
+    monoPreview (host);
     host.edit (parameters::detectionSourceId, 1.0f);
-    const auto before = host.processor.heldSettings();
-    const auto steps = host.processor.session().editHistory().undoSteps();
-    levels.toggleLearn();
-    CHECK_FALSE (levels.learning());
-    CHECK (host.settleUntil ([&] { return ! learn().isEnabled(); }));
-    CHECK (learn().getDescription().contains ("Internal"));
-    showCompactView (host);
-    CHECK (host.settleUntil ([&] { return ! learn().isEnabled(); }));
-
-    harness::useLayout (host.processor, juce::AudioChannelSet::stereo(), juce::AudioChannelSet::stereo());
-    REQUIRE (host.settleUntil ([&] { return learn().isEnabled(); }));
-    REQUIRE_FALSE (levels.learning());
-    CHECK (learn().getDescription().contains ("Play the sidechain"));
-    host::EditorHost::click (learn());
-    host.play (12, 512, host::steady (-6), host::silence());
-    levels.tick (0.15);
-    REQUIRE (levels.learning());
-    CHECK (levels.learnProgress() == 0);
-    levels.tick (0.5);
-    CHECK (host.settleUntil ([&] { return learn().getDescription().contains ("Waiting for sidechain audio"); }));
-
-    harness::useLayout (host.processor, juce::AudioChannelSet::stereo(), juce::AudioChannelSet::disabled());
-    levels.tick (0.05);
-    CHECK_FALSE (levels.learning());
-    CHECK (host.settleUntil ([&] { return ! learn().isEnabled() && ! learn().getToggleState(); }));
-    CHECK (host.processor.heldSettings() == before);
-    CHECK (host.processor.session().editHistory().undoSteps() == steps);
-    host.edit (parameters::detectionSourceId, 0.0f);
-    REQUIRE (host.settleUntil ([&] { return learn().isEnabled(); }));
-    CHECK_FALSE (learn().getDescription().contains ("sidechain"));
-    CHECK_FALSE (levels.learning());
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        if (pass == 1)
+            harness::useLayout (host.processor, juce::AudioChannelSet::mono(), juce::AudioChannelSet::mono());
+        auto& levels = host.expandedView().levelHistory();
+        const auto before = host.processor.heldSettings();
+        levels.toggleLearn();
+        CHECK_FALSE (levels.learning());
+        CHECK (levels.learnHelp (before).contains ("Internal"));
+        CHECK (host.processor.heldSettings() == before);
+    }
 }
 
 TEST_CASE ("Learn guides setup, waits for playback in both layouts and resumes the partial measurement")
 {
     host::Playing host;
+    monoPreview (host);
     auto& levels = host.expandedView().levelHistory();
     const auto learn = [&]() -> staple::IconButton& { return host.showing<staple::IconButton> ("Learn Threshold"); };
     const auto shows = [&] (const char* text) {
         return host.settleUntil ([&] { return learn().getDescription().contains (text); });
     };
-    REQUIRE (shows ("this track"));
-    CHECK (learn().getDescription().contains ("fixed threshold"));
-    host.edit (parameters::ratioId, 1.0f);
-    REQUIRE (shows ("above 1:1"));
-    host::EditorHost::click (learn());
-    CHECK_FALSE (levels.learning());
-    host.edit (parameters::ratioId, 4.0f);
+    REQUIRE (shows ("Preview Clean"));
     host.processor.setAutoThreshold (true);
-    REQUIRE (shows ("turn off Auto"));
+    REQUIRE (shows ("No settings change"));
     const auto before = host.processor.heldSettings();
     const auto steps = host.processor.session().editHistory().undoSteps();
     host::EditorHost::click (learn());
@@ -181,14 +158,14 @@ TEST_CASE ("Learn guides setup, waits for playback in both layouts and resumes t
     CHECK_FALSE (levels.waitingForSignal());
     // A stopped transport produces no records.
     levels.tick (0.6);
-    REQUIRE (shows ("Waiting for audio"));
+    REQUIRE (shows ("Waiting for playback"));
     CHECK (learn().getDescription().contains ("cancel"));
     CHECK (levels.learnProgress() == partial);
     showCompactView (host);
-    REQUIRE (shows ("Waiting for audio"));
+    REQUIRE (shows ("Waiting for playback"));
     host.play (12, 512, host::steady (-16));
     levels.tick (0.15);
-    REQUIRE (shows ("Measuring"));
+    REQUIRE (shows ("Preview only"));
     CHECK (levels.learnProgress() > partial);
     host::EditorHost::click (learn());
     CHECK_FALSE (levels.learning());
@@ -197,24 +174,10 @@ TEST_CASE ("Learn guides setup, waits for playback in both layouts and resumes t
     CHECK (host.processor.session().editHistory().undoSteps() == steps);
 }
 
-TEST_CASE ("Learn follows an external key instead of the loud main input")
-{
-    host::Playing host (48000.0, juce::AudioChannelSet::stereo());
-    host.edit (parameters::detectionSourceId, 1.0f);
-    auto& levels = host.expandedView().levelHistory();
-    levels.toggleLearn();
-    for (int i = 0; i < 32; ++i)
-    {
-        host.play (10, 512, host::steady (-6), host::steady (-30));
-        levels.tick (5120.0 / 48000.0);
-    }
-    CHECK_FALSE (levels.learning());
-    CHECK_THAT (host.processor.heldSettings().thresholdDb, WithinAbs (-34, 0.15));
-}
-
 TEST_CASE ("Auto Threshold shares its live reading across the Threshold wheel and graph")
 {
     host::Playing host;
+    monoPreview (host);
     auto corner = [&]() -> staple::IconButton& {
         auto& button = host.showing<staple::IconButton> ("Auto Threshold");
         auto& knob = host.knob ("Threshold");
