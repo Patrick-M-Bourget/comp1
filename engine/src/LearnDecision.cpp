@@ -1,5 +1,5 @@
 #include "comp1/learn/Decision.h"
-#include <plugkit/OutputLevelTap.h>
+#include <plugkit/LearnLevels.h>
 #include <cmath>
 #include <stdexcept>
 namespace comp1::learn {
@@ -19,32 +19,38 @@ static double quant(Numbers x,double p){
     return std::lerp(x[i],x[std::min(i+1,x.size()-1)],z-i);
 }
 static int above(const Numbers& x){return std::count_if(x.begin(),x.end(),[](double v){return v>-60;});}
-Observation observe(Audio x){
-    Observation s;
-    if(x.size()!=N){s.reasons={"incomplete_capture"};return s;}
-    auto v=levels(x);
-    s.peak=peak(x);s.anchor=quant(v,.95);s.range=s.anchor-quant(v,.1);
-    Numbers active,stable;
-    for(auto a:v)if(a>=s.anchor-18)active.push_back(a);
-    if(s.peak>=0)s.reasons.push_back("rail");
-    if(s.anchor< -50||above(v)<20)s.reasons.push_back("no signal");
-    if(active.size()<20)s.reasons.push_back("sparse");
-    if(s.range<6)s.reasons.push_back("no level contrast");
-    if(!s.reasons.empty()){s.status=s.peak>=0?Status::Invalid:Status::Insufficient;return s;}
-    s.status=Status::Valid;s.active=int(active.size());
-    s.p10=quant(active,.1);s.p90=quant(active,.9);
-    plugkit::OutputLevelTap tap;tap.prepare(48000);
-    int count=0;
-    for(size_t i=0;i<v.size();i++){
-        tap.process(x.data()+i*W,W);auto level=tap.read();
-        bool hit=v[i]>=s.anchor-18;
-        s.frames.push_back({v[i]-s.anchor,level.peakDb,level.rmsDb,hit});
-        count+=hit;if(i>=15)count-=s.frames[i-15].active;
-        if(hit)s.activePeak=std::max(s.activePeak,double(level.peakDb));
-        if(hit&&i>=14&&count>=10)stable.push_back(level.rmsDb);
+Observation observe (Audio x)
+{
+    const auto levels = plugkit::learn::measure (x, 48000);
+    Observation result;
+    if (levels.quality == plugkit::learn::Quality::incomplete)
+    {
+        result.reasons = { "incomplete_capture" };
+        return result;
     }
-    s.stable=int(stable.size());if(s.stable)s.stableRms=quant(stable,.5);
-    return s;
+    result.peak = levels.peak;
+    result.anchor = levels.anchor;
+    result.range = levels.range;
+    if (levels.clipped) result.reasons.push_back ("rail");
+    if (levels.anchor < -50 || levels.aboveMinus60 < 20) result.reasons.push_back ("no signal");
+    if ((levels.quality != plugkit::learn::Quality::silent && levels.active < 20)) result.reasons.push_back ("sparse");
+    if (levels.range < 6) result.reasons.push_back ("no level contrast");
+    if (! result.reasons.empty() || levels.quality != plugkit::learn::Quality::measured)
+    {
+        result.status = levels.quality == plugkit::learn::Quality::invalid ? Status::Invalid : Status::Insufficient;
+        if (result.reasons.empty()) result.reasons.push_back ("invalid_input");
+        return result;
+    }
+    result.status = Status::Valid;
+    result.active = levels.active;
+    result.activePeak = levels.activePeak;
+    result.stable = levels.stable;
+    result.stableRms = levels.stableRms;
+    result.p10 = levels.p10;
+    result.p90 = levels.p90;
+    for (const auto& f : levels.frames)
+        result.frames.push_back ({ f.rmsDb - levels.anchor, f.peakDb, f.rms300Db, f.active });
+    return result;
 }
 // Runs a new private engine for each measurement. The only settings changed
 // are on this disposable instance. No live parameter or host reference.
