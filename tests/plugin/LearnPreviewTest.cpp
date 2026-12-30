@@ -207,7 +207,7 @@ TEST_CASE ("Read-only Learn preview from editor control", "[learn-preview]")
         unchanged();
     }
     REQUIRE (button.getDescription().contains ("out "));
-    REQUIRE (button.getDescription().contains ("2.98/4s"));
+    REQUIRE (button.getDescription().contains ("2.98 s of 4 s"));
     auto& param = host::parameter (p, "threshold");
     const auto notify = [&] { param.setValueNotifyingHost (param.getValue()); };
     // Explicit stale after publication, no new audio callback.

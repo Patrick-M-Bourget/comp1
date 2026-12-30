@@ -2,6 +2,7 @@
 #include "learn/PreviewMeter.h"
 
 #include "Parameters.h"
+#include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/Layout.h"
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Tokens.h"
@@ -155,7 +156,7 @@ void LevelHistory::toggleLearn()
 juce::String LevelHistory::previewValue() const
 {
     if (! decision || ! current() || ! decision->preview()) return {};
-    return juce::String (decision->threshold, 1);
+    return plugkit::ui::valueText::signedDb (decision->threshold, { .unit = false, .plus = false });
 }
 
 juce::String LevelHistory::learnHelp (const Settings&) const
@@ -177,11 +178,11 @@ juce::String LevelHistory::learnHelp (const Settings&) const
         if (d.capture.activePeak <= -18) return "Below peak-control range. No change.";
         return "Outside safe preview range. No change.";
     }
-    const auto db = [] (double x) { return juce::String (x, 1); };
+    const auto db = [] (double x) { return plugkit::ui::valueText::signedDb (x, { .unit = false, .plus = false }); };
     return juce::String ("Preview Clean 4:1 ") + (d.method == "stock" ? "stock " : "")
         + db (d.threshold) + " dB | max GR " + db (d.measured->gr) + " dB | out "
-        + db (d.measured->outPeak) + " dBFS | active " + juce::String (d.capture.active * 0.02, 2)
-        + "/4s, RMS P10-90 " + db (d.capture.p10) + " to " + db (d.capture.p90)
+        + db (d.measured->outPeak) + " dBFS | active " + plugkit::ui::valueText::time (d.capture.active * 20.0)
+        + " of 4 s, RMS P10-90 " + db (d.capture.p10) + " to " + db (d.capture.p90)
         + " dBFS. Capture only.";
 }
 
