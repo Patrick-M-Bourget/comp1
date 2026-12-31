@@ -2,6 +2,7 @@
 
 #include "Parameters.h"
 #include "learn/Observe.h"
+#include "learn/PreviewJob.h"
 #include "comp1/Engine.h"
 #include "comp1/TransferCurve.h"
 #include "plugkit/ui/ClipLights.h"
@@ -78,6 +79,7 @@ class PluginProcessor : public juce::AudioProcessor, public plugkit::ui::OutputL
 public:
     // Single editor owner. Capture observes main input, never the sidechain or host parameters.
     comp1::learn::Observe learnCapture;
+    comp1::learn::PreviewJob learnPreview;
     struct LearnListener final : juce::AudioProcessorListener
     {
         explicit LearnListener (comp1::learn::Observe& o) : observer (o) {}
@@ -116,7 +118,7 @@ public:
     ~PluginProcessor() override;
 
     void prepareToPlay (double sampleRate, int maximumExpectedSamplesPerBlock) override;
-    void releaseResources() override { learnCapture.invalidate(); }
+    void releaseResources() override { learnCapture.prepare (0); }
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
     using AudioProcessor::processBlock;
@@ -163,11 +165,6 @@ public:
     plugkit::ui::Session& session() { return sessionState; }
     // The host parameters, which the editor's controls attach to.
     juce::AudioProcessorValueTreeState& parameterState() { return parameters; }
-
-    // Apply a completed Learn measurement (loud active detector level in dB), on the message thread.
-    // Keep the audible Ratio, return to Manual and set Threshold in one edit. False if bypassed or
-    // no compression is possible at this level. No detector history or Learn mode goes into state.
-    bool learnThreshold (double levelDb);
 
     // Only the mode is automated. The engine tracks the detector without writing
     // Threshold back to the host. Leaving Auto from the editor captures its value.

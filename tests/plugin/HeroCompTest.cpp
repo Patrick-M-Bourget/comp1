@@ -75,22 +75,22 @@ TEST_CASE ("Learn Threshold is reachable at the Comp corner in both views and sh
     CHECK (host.processor.session().editHistory().undoSteps() == steps);
 }
 
-TEST_CASE ("Learn preview rejects stereo and non-48 kHz capture without changing settings")
+TEST_CASE ("Learn preview rejects unsupported mono and stereo sample rates without changing settings")
 {
     host::Playing host;
     for (int pass = 0; pass < 2; ++pass)
     {
-        if (pass == 1)
-        {
-            monoPreview (host);
-            host.processor.prepareToPlay (44100.0, 512);
-        }
+        host.editor.reset();
+        harness::useLayout (host.processor, pass == 0 ? juce::AudioChannelSet::stereo() : juce::AudioChannelSet::mono());
+        host.processor.setRateAndBufferSizeDetails (88200, 512);
+        host.processor.prepareToPlay (88200, 512);
+        host.reopen();
         auto& levels = host.expandedView().levelHistory();
         const auto before = host.processor.heldSettings();
         const int steps = host.processor.session().editHistory().undoSteps();
         levels.toggleLearn();
         CHECK_FALSE (levels.learning());
-        CHECK (levels.learnHelp (before).contains ("48 kHz"));
+        CHECK (levels.learnHelp (before).contains ("44.1, 48 or 96 kHz"));
         CHECK (host.processor.heldSettings() == before);
         CHECK (host.processor.session().editHistory().undoSteps() == steps);
     }

@@ -146,6 +146,7 @@ void PluginProcessor::prepareToPlay (double sampleRate, int maximumExpectedSampl
     learnCapture.invalidate();
     engine.prepare (sampleRate, maximumExpectedSamplesPerBlock, getMainBusNumOutputChannels());
     publishedSincePrepare = false;
+    learnCapture.prepare (sampleRate);
     preparedSampleRate = sampleRate;
     reportLatency();
 }
@@ -213,7 +214,8 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
         learnCapture.reject (request);
     learnCapture.before (request, settings, preparedSampleRate, main.getNumChannels(),
                   main.getNumSamples() > 0 ? main.getReadPointer (0) : nullptr,
-                  main.getNumSamples(), isNonRealtime());
+                  main.getNumSamples(), isNonRealtime(),
+                         main.getNumChannels() == 2 && main.getNumSamples() > 0 ? main.getReadPointer (1) : nullptr);
     engine.process ({ main.getArrayOfWritePointers(), main.getNumChannels(), main.getNumSamples() },
                     sidechain.numChannels > 0 ? &sidechain : nullptr);
 }
@@ -260,17 +262,6 @@ double PluginProcessor::appliedAutoGainDb() const
                                    .holdMs = settings.holdMs,
                                    .autoRelease = settings.autoRelease,
                                    .character = settings.character });
-}
-
-bool PluginProcessor::learnThreshold (double levelDb)
-{
-    const auto settings = reader.read();
-    const auto result = clean::thresholdForReduction (levelDb, clean::playedCurveOf (settings));
-    if (settings.globalBypass || ! result)
-        return false;
-    const float threshold = static_cast<float> (*result);
-    setAsOneEdit (parameters, sessionState.editHistory(), { { parameters::thresholdId, threshold }, { parameters::autoThresholdId, 0.0f } });
-    return true;
 }
 
 View PluginProcessor::view() const

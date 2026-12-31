@@ -1,6 +1,7 @@
 #pragma once
 #include "comp1/learn/Capture.h"
 #include <vector>
+#include <functional>
 #include <string>
 #include <optional>
 namespace comp1::learn {
@@ -37,9 +38,20 @@ struct Decision {
     double threshold=-18, stock=0;
     std::string method;
     std::optional<Measurement> measured;
+    std::optional<Measurement> left, right; // linked preview channel checks
     std::optional<Later> later;
     bool preview()const{return measured&&reasons.empty();}
 };
 Observation observe(Audio);
 Decision evaluate(Audio,Token,Meter);
+
+// Private worker only. Unwind disposable buffers at checkpoints. Cancellation
+// returns no decision, including no suitability or threshold recommendation.
+using Stop = std::function<bool()>;
+using CheckedMeter = std::function<double(const float*,int)>;
+struct EvaluationCancelled {};
+inline void checkpoint(const Stop& stop) {
+    if (stop && stop()) throw EvaluationCancelled{};
+}
+std::optional<Decision> evaluateUntil(Audio,Token,const CheckedMeter&,const Stop&,int rate=48000,bool stereo=false);
 }

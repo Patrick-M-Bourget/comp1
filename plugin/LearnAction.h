@@ -79,7 +79,7 @@ struct LearnAction
         const auto settings = processor.heldSettings();
         const bool missing = processor.missingExternalKey (settings);
         button.setEnabled (! missing);
-        const auto help = missing ? juce::String ("Enable the sidechain in your DAW or select Internal to learn.")
+        const auto help = missing ? juce::String ("Select Internal to preview peak control.")
                                   : history.learnHelp (settings);
         if (help != previous)
         {

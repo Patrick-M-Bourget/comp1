@@ -25,7 +25,6 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     // Behind the sections, painting only.
     sections.addAndMakeVisible (slab);
     sections.addAndMakeVisible (main);
-    history.subscribe (*this);
     content().addChildComponent (inputMeter);
     content().addChildComponent (keyMeter);
     content().addChildComponent (inputLabel);
@@ -120,11 +119,13 @@ void PluginEditor::applyViewWindow()
 bool LevelHistory::current() const
 {
     return processor.learnCurrent (generation) && processor.heldSettings() == original
-        && processor.preparedSampleRateHz() == rate && ! processor.isNonRealtime();
+        && processor.preparedSampleRateHz() == rate && processor.learnCapture.sampleRate() == rate
+        && processor.getMainBusNumInputChannels() == capturedChannels && ! processor.isNonRealtime();
 }
 
 void LevelHistory::finish (const char* message)
 {
+    job.cancel (generation);
     processor.learnCapture.reject (generation);
     generation = 0;
     capturing = false;
@@ -137,18 +138,19 @@ void LevelHistory::toggleLearn()
 {
     if (capturing) return finish ("Cancelled. No changes.");
     finish ("");
-    if (job.busy()) return finish ("Finishing previous capture. Retry shortly.");
     original = processor.heldSettings();
     rate = processor.preparedSampleRateHz();
-    if (rate != 48000 || processor.getMainBusNumInputChannels() != 1)
-        return finish ("Preview requires a mono track at 48 kHz.");
+    capturedChannels = processor.getMainBusNumInputChannels();
+    if (! comp1::learn::supportedRate (rate) || processor.learnCapture.sampleRate() != rate
+        || ! comp1::learn::Observe::supported (original, capturedChannels))
+        return finish ("Preview requires mono or linked stereo at 44.1, 48 or 96 kHz.");
     if (original.globalBypass || processor.isNonRealtime() || processor.detectionAudition()
         || original.detectionSource != DetectionSource::Internal)
         return finish ("Use live playback, Internal key and no bypass or audition.");
     // Deliver the existing backlog to every subscriber while disarmed.
-    // Conservatively count any straddling 16-sample record in the new capture.
     plugkit::ui::LevelHistory<LevelRecord>::tick (0.0);
     generation = processor.armLearnCapture();
+    if (! generation || ! current()) return finish ("Capture expired. Learn again.");
     elapsed = lastProgressAt = 0;
     capturing = true;
 }
@@ -169,7 +171,7 @@ juce::String LevelHistory::learnHelp (const Settings&) const
         return "Preview only. Play four seconds of representative audio. Click to cancel.";
     }
     if (result.isNotEmpty()) return result;
-    if (! decision) return "Preview Clean 4:1 peak control. Mono, 48 kHz, Internal. No settings change.";
+    if (! decision) return "Preview Clean 4:1 peak control. Mono or linked stereo, 44.1, 48 or 96 kHz, Internal. No settings change.";
     const auto& d = *decision;
     if (! d.preview())
     {
@@ -190,33 +192,39 @@ void LevelHistory::tick (double seconds)
 {
     elapsed += seconds;
     if (generation && ! current()) finish ("Capture expired. Learn again.");
-    // Include records already available on the publication tick, too.
     plugkit::ui::LevelHistory<LevelRecord>::tick (seconds);
     try
     {
-        if (auto ready = job.poll ([this] (comp1::learn::Token t) { return t == generation && current(); }))
+        auto ready = job.poll ([this] (comp1::learn::Token t) { return t == generation && current(); });
+        if (generation && processor.learnCapture.readRange (generation, observed) && current())
         {
-            if (current())
-            {
-                if (ready->preview() && observed.outside (ready->capture.peak))
-                    finish ("Input exceeds captured peak by over 1 dB. Learn again.");
-                else { decision = std::move (ready); capturing = false; }
-            }
+            const auto* candidate = ready ? &*ready : decision ? &*decision : nullptr;
+            if (candidate && candidate->preview()
+                && observed.outside (candidate->capture.peak, candidate->capture.anchor))
+                finish ("Input exceeds captured peak or sustained level by over 1 dB. Learn again.");
+            else if (ready) { decision = std::move (ready); capturing = false; }
         }
         if (capturing && elapsed >= 15) finish ("Capture timed out. Check playback.");
         if (capturing && ! job.busy())
             if (auto* c = processor.learnCapture.end(); c && current())
             {
                 auto audio = c->view (processor.learnCapture.clock());
-                if (audio.size() == 192000)
+                if (audio.size() == static_cast<size_t> (capturedChannels) * comp1::learn::captureSamples (static_cast<int> (rate)))
                     job.start (audio, generation,
                        #if defined (COMP1_LEARN_TESTS)
-                        [release = std::exchange (testRelease, std::shared_future<void> {})] (comp1::learn::Audio x, comp1::learn::Token t) {
+                        [stereo = capturedChannels == 2, hz = static_cast<int> (rate), release = std::exchange (testRelease, std::shared_future<void> {})] (comp1::learn::Audio x, comp1::learn::Token t, const std::atomic<bool>& stop) {
                         if (release.valid()) release.wait();
                        #else
-                        [] (comp1::learn::Audio x, comp1::learn::Token t) {
+                        [stereo = capturedChannels == 2, hz = static_cast<int> (rate)] (comp1::learn::Audio x, comp1::learn::Token t, const std::atomic<bool>& stop) {
                        #endif
-                        return comp1::learn::evaluate (x, t, comp1::learn::nativePeak);
+                        if (stop.load()) return comp1::learn::Decision {};
+                        const comp1::learn::Stop cancelled = [&stop] { return stop.load(); };
+                        const auto meter = [&cancelled] (const float* data, int n) {
+                            return comp1::learn::peakUntil (data, n, cancelled);
+                        };
+                        // Token zero can never publish through PreviewJob.
+                        return comp1::learn::evaluateUntil (x, t, meter, cancelled, hz, stereo)
+                            .value_or (comp1::learn::Decision {});
                     });
             }
     }
@@ -226,20 +234,6 @@ void LevelHistory::tick (double seconds)
     lastFraction = progress;
 }
 
-void LevelHistory::observe (std::span<const LevelRecord> records)
-{
-    if (! generation) return;
-    for (const auto& record : records) observed.include (record.inputDb);
-    if (decision && decision->preview() && observed.outside (decision->capture.peak))
-        finish ("Input exceeds captured peak by over 1 dB. Learn again.");
-}
-
-void PluginEditor::levelsRead (std::span<const LevelRecord> records)
-{
-    history.observe (records);
-}
-
-PluginEditor::~PluginEditor() { history.unsubscribe (*this); }
 
 static int curveHeight()
 {

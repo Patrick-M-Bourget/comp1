@@ -5,7 +5,6 @@
 
 #include "PluginProcessor.h"
 #include "learn/PreviewJob.h"
-#include "learn/ObservedPeak.h"
 #include <plugkit/RunGrid.h>
 #include "plugkit/ui/LevelHistory.h"
 
@@ -18,24 +17,23 @@ class LevelHistory final : public plugkit::ui::LevelHistory<LevelRecord>
 {
 public:
     LevelHistory (juce::Component& editor, PluginProcessor& p)
-        : plugkit::ui::LevelHistory<LevelRecord> (editor, p), processor (p) {}
+        : plugkit::ui::LevelHistory<LevelRecord> (editor, p), processor (p), job (p.learnPreview) {}
 
-    ~LevelHistory() { processor.learnCapture.reject (generation); }
+    ~LevelHistory() override { job.cancel (generation); processor.learnCapture.reject (generation); }
     void toggleLearn();
     juce::String previewValue() const;
-    bool computing() const { return job.busy(); }
+    bool computing() const { return job.owns (generation); }
     bool learning() const { return capturing; }
     double learnProgress() const { return capturing ? processor.learnCapture.fraction (generation) : 0.0; }
     bool waitingForSignal() const { return capturing && ! job.busy() && elapsed - lastProgressAt >= 0.5; }
     juce::String learnHelp (const Settings&) const;
     void tick (double seconds) override;
-    void observe (std::span<const LevelRecord> records);
 
 private:
     void finish (const char* message);
     PluginProcessor& processor;
-    comp1::learn::PreviewJob job;
-    comp1::learn::ObservedPeak observed;
+    comp1::learn::PreviewJob& job;
+    comp1::learn::ObservedRange observed;
    #if defined (COMP1_LEARN_TESTS)
     friend struct PendingPreviewTest;
     std::shared_future<void> testRelease; // unset except in the deterministic editor regression
@@ -45,6 +43,7 @@ private:
     bool current() const;
     Settings original;
     juce::String result;
+    int capturedChannels = 0;
     double lastFraction = 0, rate = 0, elapsed = 0, lastProgressAt = 0;
     bool capturing = false;
 };
