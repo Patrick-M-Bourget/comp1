@@ -40,6 +40,8 @@ struct LearnAction
         };
         knob.paintFaceContent = [&dial, &levels, &p, normal = std::move (dial.paintFaceContent)]
             (juce::Graphics& g, juce::Rectangle<float> face, juce::Colour ink) {
+                if (const auto preview = levels.previewValue(); preview.isNotEmpty())
+                    return staple::paintWheelReadout (g, face.getCentre(), dial.getDiameter(), ink, preview, "Preview");
                 if (! levels.learning() && p.autoThresholdOn())
                     return staple::paintWheelReadout (g, face.getCentre(), dial.getDiameter(), ink,
                                                        plugkit::ui::valueText::signedDb (p.effectiveThresholdDb()), "Auto");
@@ -77,11 +79,12 @@ struct LearnAction
         const auto settings = processor.heldSettings();
         const bool missing = processor.missingExternalKey (settings);
         button.setEnabled (! missing);
-        const auto help = missing ? juce::String ("Enable the sidechain in your DAW or select Internal to learn.")
+        const auto help = missing ? juce::String ("Select Internal to preview peak control.")
                                   : history.learnHelp (settings);
         if (help != previous)
         {
             previous = help;
+            knob.repaint();
             button.setDescription (help);
             staple::setHelp (button, help, "Learn Threshold");
             // The pointer may remain still for the entire capture. Refresh only

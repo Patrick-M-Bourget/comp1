@@ -98,6 +98,7 @@ endif()
 
 if(COMP1_BUILD_PLUGIN)
     # Host-level checks drive the Plugin Shell the way a host does. One source per line, as above.
+    target_compile_definitions(comp1 PUBLIC COMP1_LEARN_TESTS=1)
     add_executable(comp1_plugin_tests
         plugin/AutoReleaseParameterTest.cpp
         plugin/ColourParameterTest.cpp
@@ -116,6 +117,7 @@ if(COMP1_BUILD_PLUGIN)
         plugin/GlobalBypassParameterTest.cpp
         plugin/HeroCompTest.cpp
         plugin/LatencyReportTest.cpp
+        plugin/LearnPreviewTest.cpp
         plugin/LevelGraphTest.cpp
         plugin/LevelHistoryTest.cpp
         plugin/MeterLabelTest.cpp

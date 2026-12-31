@@ -26,11 +26,11 @@ namespace comp1
 // shows either view, the one the processor holds, each between the same header and footer (Footer), and each with its
 // own window limits and size (PluginProcessor::windowOf, setView).
 //
-class PluginEditor final : public plugkit::ui::EditorShell, private LevelHistory::Subscriber
+class PluginEditor final : public plugkit::ui::EditorShell
 {
 public:
     explicit PluginEditor (PluginProcessor& processor);
-    ~PluginEditor() override;
+    ~PluginEditor() override = default;
 
     plugkit::ui::PeakMeter& detectorMeter() { return keyMeter; }
     Display& display() { return displaySlot; }
@@ -77,7 +77,6 @@ private:
     juce::Component sections;
     staple::ControlStrip slab;
     MainPanel main;
-    void levelsRead (std::span<const LevelRecord> records) override;
     Footer footer;
     CompactView compactBody;
     View shown = View::expanded;
