@@ -66,9 +66,9 @@ struct FactoryPresetInfo
 const std::vector<FactoryPresetInfo>& factoryPresetInfo()
 {
     static const std::vector<FactoryPresetInfo> info {
-        { "Default", "", "Play a loud passage and click Learn to set Threshold." },
+        { "Default", "", "Play four representative seconds. Learn previews Clean peak control. Apply only after review." },
         { "Vocals \u2013 Gentle Levelling", "Vocals", "Lower Threshold until the loudest words sit back." },
-        { "Vocals \u2013 Vocal Control", "Vocals", "Use Learn on a loud phrase, then adjust Ratio." },
+        { "Vocals \u2013 Vocal Control", "Vocals", "Learn previews Clean 4:1 peak control. Review the changes before you apply." },
         { "Vocals \u2013 Upfront", "Vocals", "Increase Attack to bring consonants forward." },
         { "Vocals \u2013 De-Esser", "Vocals", "Listen to the detector and tune Low Cut to the sibilance." },
         { "Drums \u2013 Kick Punch", "Drums", "Slow Attack for more impact." },
@@ -131,6 +131,7 @@ PluginProcessor::PluginProcessor (juce::File userSettingsFile, juce::File preset
       parameters (*this, nullptr, "comp1", parameters::createLayout()),
       sessionState (*this, parameters, sessionConfig (std::move (userSettingsFile), std::move (presetFolder)))
 {
+    learnListener.prepare (getParameters().size());
     addListener (&learnListener);
     parameters.addParameterListener (parameters::processingModeId, &processingModeListener);
 }
@@ -145,6 +146,8 @@ void PluginProcessor::prepareToPlay (double sampleRate, int maximumExpectedSampl
 {
     learnCapture.invalidate();
     engine.prepare (sampleRate, maximumExpectedSamplesPerBlock, getMainBusNumOutputChannels());
+    // Undo may arrive before the first block after a new prepare.
+    if ((learnEdit.load() & 1u) == 0) publishedSettings = reader.read();
     publishedSincePrepare = false;
     learnCapture.prepare (sampleRate);
     preparedSampleRate = sampleRate;
@@ -183,7 +186,12 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
     // Host Automation arrives on the audio thread, so the Settings are read here, once per block, and handed over
     // only when it differs from the last one. Detection Audition, held by the editor, rides along, and so does the
     // host's bypass, as Global Bypass.
+    // An Apply may notify several host parameters across one audio block.
+    // Use the last whole snapshot on overlap. Never spin or wait for the editor.
+    const auto before = learnEdit.load();
     auto settings = reader.read();
+    if ((before & 1u) != 0 || before != learnEdit.load())
+        settings = publishedSettings;
     settings.detectionAudition = detectionAudition();
     settings.globalBypass = settings.globalBypass || hostBypassed;
     // Release on the audio block that loses the key, even before the editor refreshes.
@@ -283,10 +291,26 @@ juce::AudioProcessorEditor* PluginProcessor::createEditor()
 
 void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = sessionState.saved();
-    state.setProperty (displayTabProperty, savedTab (displayTab()), nullptr);
-    if (const auto xml = state.createXml())
-        copyXmlToBinary (*xml, destData);
+    // The host can save synchronously inside a parameter notification. Do
+    // not wait for Apply to finish or snapshot a half-applied parameter tree.
+    // Never hold saveLock across Session/APVTS calls or host notifications.
+    for (;;)
+    {
+        const auto serial = learnEdit.load();
+        if ((serial & 1u) != 0)
+        {
+            const juce::ScopedLock lock (saveLock);
+            if (serial != learnEdit.load()) continue;
+            destData = beforeLearn;
+            return;
+        }
+        auto state = sessionState.saved();
+        state.setProperty (displayTabProperty, savedTab (displayTab()), nullptr);
+        if (serial != learnEdit.load()) continue;
+        if (const auto xml = state.createXml())
+            copyXmlToBinary (*xml, destData);
+        return;
+    }
 }
 
 void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)

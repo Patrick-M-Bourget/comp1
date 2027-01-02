@@ -144,6 +144,7 @@ struct PendingPreviewTest {
     {
         h.testRelease = release.get_future().share();
     }
+    static Settings rendered (const LevelHistory& h) { return h.decision->rendered.value(); }
     static double high (const LevelHistory& h) { return h.observed.high; }
 };
 }
@@ -209,6 +210,7 @@ TEST_CASE ("Read-only Learn preview from editor control", "[learn-preview]")
         play (kind);
         awaitText (kind == 0 ? "Insufficient" : kind == 1 ? "Clipped" : "max GR");
         CHECK (levels.previewValue().isNotEmpty() == (kind == 2));
+        if (kind != 2) levels.applyPreview();
         unchanged();
     }
     REQUIRE (button.getDescription().contains ("out "));
@@ -428,5 +430,479 @@ TEST_CASE ("Learn rate matrix declines unsupported input before arming", "[learn
         CHECK_FALSE (h.expandedView().levelHistory().learning());
         CHECK (p.learnCapture.request() == token);
         CHECK (settings == p.heldSettings());
+    }
+}
+
+// Real Learn and Apply controls, the processor's host parameter callbacks and Session history.
+namespace
+{
+struct ApplyRecorder final : juce::AudioProcessorListener
+{
+    explicit ApplyRecorder (comp1::PluginProcessor& source) : p (source) { p.addListener (this); }
+    ~ApplyRecorder() override { p.removeListener (this); }
+    comp1::PluginProcessor& p;
+    std::multiset<int> starts, changes, ends;
+    std::set<int> open;
+    bool balanced = true;
+    std::function<void()> afterFirst, afterFirstEnd;
+    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override {}
+    void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int i) override
+    {
+        starts.insert (i);
+        if (! open.insert (i).second) balanced = false;
+    }
+    void audioProcessorParameterChanged (juce::AudioProcessor*, int i, float) override
+    {
+        changes.insert (i);
+        if (! open.contains (i)) balanced = false;
+        if (changes.size() == 1 && afterFirst) afterFirst();
+    }
+    void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int i) override
+    {
+        ends.insert (i);
+        if (! open.erase (i)) balanced = false;
+        if (ends.size() == 1 && afterFirstEnd) afterFirstEnd();
+    }
+};
+
+void learnPassage (host::Playing& h, int hz, int channels)
+{
+    auto& p = h.processor;
+    host::EditorHost::click (h.showing<staple::IconButton> ("Learn Threshold"));
+    REQUIRE (h.expandedView().levelHistory().learning());
+    juce::MidiBuffer midi;
+    for (int offset = 0; offset < hz * 4; offset += 251)
+    {
+        const auto n = std::min (251, hz * 4 - offset);
+        juce::AudioBuffer<float> block (channels, n);
+        for (int i = 0; i < n; ++i)
+        {
+            // Nonzero quiet pre-roll, then a strong signal. Never use the
+            // old first-window threshold writer, even during the first second.
+            const int at = offset + i;
+            const auto sample = at < hz ? 0.00001f : static_cast<float> (
+                0.35 * std::sin (at * 48000.0 / hz * 0.061)
+                * std::clamp (static_cast<double> (at - hz) / (hz * 0.2), 0.0, 1.0));
+            block.setSample (0, i, sample);
+            if (channels == 2) block.setSample (1, i, -sample);
+        }
+        p.processBlock (block, midi);
+    }
+    REQUIRE (h.settleUntil ([&] { return h.expandedView().levelHistory().canApply(); }));
+    h.settle();
+}
+
+void prepareLearn (host::Playing& h, int hz, int channels)
+{
+    h.editor.reset();
+    harness::useLayout (h.processor, channels == 1 ? juce::AudioChannelSet::mono() : juce::AudioChannelSet::stereo(),
+                        juce::AudioChannelSet::disabled());
+    h.processor.setRateAndBufferSizeDetails (hz, 256);
+    h.processor.prepareToPlay (hz, 256);
+    h.reopen();
+}
+}
+
+TEST_CASE ("Learn Apply commits only the reviewed tuple in one reversible edit", "[learn-apply]")
+{
+    for (const int hz : { 44100, 48000, 96000 })
+    for (const int channels : { 1, 2 })
+    {
+        INFO ("rate " << hz << " channels " << channels);
+        host::Playing h;
+        prepareLearn (h, hz, channels);
+        auto& p = h.processor;
+        auto& session = p.session();
+        auto& history = session.editHistory();
+        auto& levels = h.expandedView().levelHistory();
+        const auto other = p.heldSettings();
+        session.selectCompareSide (plugkit::ui::CompareSide::B);
+        host::set (p, "threshold", -29);
+        host::set (p, "ratio", 2);
+        host::set (p, "attack", 45);
+        host::set (p, "auto_release", 1);
+        host::set (p, "auto_threshold", 1);
+        host::set (p, "detection_band_frequency", 1234); // inactive, must survive
+        const auto prior = p.heldSettings();
+        const auto saved = host::saved (p);
+        const int depth = history.undoSteps();
+        const auto notifications = p.learnListener.notifications.load();
+        learnPassage (h, hz, channels);
+        REQUIRE (p.heldSettings() == prior);
+        REQUIRE (host::saved (p) == saved);
+        REQUIRE (history.undoSteps() == depth);
+        REQUIRE (p.learnListener.notifications.load() == notifications);
+        REQUIRE (levels.review() != nullptr);
+        CHECK (levels.review()->summary.contains ("Changes"));
+        CHECK (levels.review()->summary.contains ("Threshold"));
+        const auto target = comp1::PendingPreviewTest::rendered (levels);
+        REQUIRE (target.thresholdDb > -16);
+        REQUIRE (target.thresholdDb < -14);
+        REQUIRE_FALSE (target.autoThreshold);
+        REQUIRE_FALSE (target.autoRelease);
+        REQUIRE (target.ratio == 4);
+        REQUIRE (target.detectionEq == prior.detectionEq);
+        std::multiset<int> expected;
+        for (const auto& c : levels.review()->changes) expected.insert (c.parameter->getParameterIndex());
+        REQUIRE (expected.size() >= 5);
+        {
+            ApplyRecorder recorder (p);
+            host::EditorHost::click (h.showing<juce::TextButton> ("Apply Learn"));
+            levels.applyPreview(); // a duplicate dispatch cannot repeat the transaction
+            CHECK (recorder.balanced);
+            CHECK (recorder.open.empty());
+            CHECK (recorder.starts == expected);
+            CHECK (recorder.changes == expected);
+            CHECK (recorder.ends == expected);
+        }
+        REQUIRE (p.heldSettings() == target);
+        REQUIRE (history.undoSteps() == depth + 1);
+        CHECK (session.compareSide() == plugkit::ui::CompareSide::B);
+        CHECK_FALSE (levels.canApply());
+        const auto applied = host::saved (p);
+        history.undo();
+        CHECK (p.heldSettings() == prior);
+        CHECK (history.undoSteps() == depth);
+        history.redo();
+        CHECK (p.heldSettings() == target);
+        session.selectCompareSide (plugkit::ui::CompareSide::A);
+        CHECK (p.heldSettings() == other);
+        session.selectCompareSide (plugkit::ui::CompareSide::B);
+        CHECK (p.heldSettings() == target);
+        host::SessionHost restored;
+        host::restore (*restored.processor, applied);
+        CHECK (restored.processor->heldSettings() == target);
+        CHECK_FALSE (restored.history.canUndo());
+        h.reopen();
+        CHECK_FALSE (h.expandedView().levelHistory().canApply());
+    }
+}
+
+TEST_CASE ("Learn Apply rechecks edits and pending input before the next tick", "[learn-apply]")
+{
+    for (int event = 0; event < 9; ++event)
+    {
+        INFO ("event " << event);
+        host::Playing h;
+        prepareLearn (h, 48000, 1);
+        auto& p = h.processor;
+        auto& levels = h.expandedView().levelHistory();
+        auto& history = p.session().editHistory();
+        auto& parameter = host::parameter (p, "threshold");
+        if (event == 0) parameter.beginChangeGesture();
+        learnPassage (h, 48000, 1);
+        auto& button = h.showing<juce::TextButton> ("Apply Learn");
+        switch (event)
+        {
+            case 0: break; // already gesturing before capture
+            case 1: parameter.setValueNotifyingHost (parameter.getValue()); break;
+            case 2: host::set (p, "threshold", -33); break;
+            case 3:
+                p.session().selectCompareSide (plugkit::ui::CompareSide::B);
+                p.session().selectCompareSide (plugkit::ui::CompareSide::A);
+                break;
+            case 4: host::restore (p, host::saved (p)); break;
+            case 5: host::EditorHost::click (h.showing<juce::TextButton> ("Discard Learn")); break;
+            case 6: host::set (p, "detection_source", 1); break;
+            case 7:
+            {
+                juce::AudioBuffer<float> block (1, 64);
+                block.clear();
+                block.setSample (0, 0, 0.85f);
+                juce::MidiBuffer midi;
+                p.processBlock (block, midi);
+                break;
+            }
+            case 8: history.beginTransaction(); break;
+        }
+        const auto before = host::saved (p);
+        const auto prior = p.heldSettings();
+        const int depth = history.undoSteps();
+        const auto notifications = p.learnListener.notifications.load();
+        host::EditorHost::click (button);
+        CHECK (p.heldSettings() == prior);
+        CHECK (history.undoSteps() == depth);
+        CHECK (host::saved (p) == before);
+        CHECK (p.learnListener.notifications.load() == notifications);
+        CHECK_FALSE (levels.canApply());
+        if (event == 0) parameter.endChangeGesture();
+        if (event == 8) history.endTransaction();
+    }
+}
+
+TEST_CASE ("Learn Apply yields to a host edit between two writes", "[learn-apply]")
+{
+    host::Playing h;
+    prepareLearn (h, 48000, 1);
+    auto& p = h.processor;
+    host::set (p, "ratio", 2);
+    const auto before = p.heldSettings();
+    auto& history = p.session().editHistory();
+    const auto depth = history.undoSteps();
+    learnPassage (h, 48000, 1);
+    ApplyRecorder recorder (p);
+    // A host notification on an unrelated, inactive band is still an edit.
+    // Our first write must be retracted and no remaining change may land.
+    recorder.afterFirst = [&] { host::set (p, "detection_band_frequency", 2345); };
+    host::EditorHost::click (h.showing<juce::TextButton> ("Apply Learn"));
+    auto expected = before;
+    expected.detectionEq.freeBand.filter.frequency = p.parameterState().getRawParameterValue ("detection_band_frequency")->load();
+    REQUIRE (expected.detectionEq != before.detectionEq);
+    CHECK (p.heldSettings() == expected);
+    CHECK (history.undoSteps() == depth);
+    CHECK (recorder.open.empty());
+    CHECK (recorder.starts == recorder.ends);
+    CHECK_FALSE (h.expandedView().levelHistory().canApply());
+}
+
+TEST_CASE ("Review reentrant automation on changed parameter", "[review414][learn-apply]")
+{
+    for (int mode : { 0, 1, 2 })
+    {
+        INFO ("Reentrant host mode " << mode);
+        host::Playing h;
+        prepareLearn (h, 48000, 1);
+        auto& p = h.processor;
+        host::set (p, "ratio", 2);
+        host::set (p, "threshold", -29);
+        auto& hist = p.session().editHistory();
+        const auto depth = hist.undoSteps();
+        learnPassage (h, 48000, 1);
+        auto& levels = h.expandedView().levelHistory();
+        const auto c = levels.review()->changes.front();
+        REQUIRE (c.parameter == &host::parameter (p, "threshold"));
+
+        ApplyRecorder r (p);
+        float written = 0;
+        r.afterFirst = [&] {
+            if (mode == 0) host::set (p, "threshold", -33);
+            if (mode == 1) c.parameter->setValueNotifyingHost (c.parameter->getValue());
+            if (mode == 2) host::set (p, "ratio", 3);
+            written = c.parameter->getValue();
+        };
+        host::EditorHost::click (h.showing<juce::TextButton> ("Apply Learn"));
+        if (mode != 2)
+            CHECK (c.parameter->getValue() == written);
+        else
+            CHECK (c.parameter->getValue() == c.before);
+        CHECK (p.heldSettings().ratio == (mode == 2 ? 3 : 2));
+        CHECK (hist.undoSteps() == depth);
+        CHECK (r.open.empty());
+        CHECK (r.starts == r.ends);
+        CHECK_FALSE (levels.canApply());
+    }
+}
+
+TEST_CASE ("Review save during Apply", "[save414][learn-apply]")
+{
+    host::Playing h;
+    prepareLearn (h, 48000, 1);
+    auto& p = h.processor;
+    host::set (p, "ratio", 2);
+    host::set (p, "threshold", -29);
+    const auto original = p.heldSettings();
+    learnPassage (h, 48000, 1);
+    const auto target = comp1::PendingPreviewTest::rendered (h.expandedView().levelHistory());
+    juce::MemoryBlock saved;
+    ApplyRecorder r (p);
+    r.afterFirst = [&] { saved = host::saved (p); };
+    host::EditorHost::click (h.showing<juce::TextButton> ("Apply Learn"));
+    REQUIRE (p.heldSettings() == target);
+    REQUIRE (saved.getSize() > 0);
+    host::SessionHost fresh;
+    host::restore (*fresh.processor, saved);
+    const auto restored = fresh.processor->heldSettings();
+    const bool coherent = restored == target || restored == original;
+    CHECK (coherent);
+    CHECK (restored == original);
+    host::restore (*fresh.processor, host::saved (p));
+    CHECK (fresh.processor->heldSettings() == target);
+}
+
+TEST_CASE ("Learn keeps the old audio block during notifications and preserves prior history on conflict",
+           "[review414][learn-apply]")
+{
+    host::Playing h, control;
+    for (auto* instance : { &h, &control })
+    {
+        prepareLearn (*instance, 48000, 1);
+        instance->edit ("ratio", 2);
+        instance->edit ("threshold", -29);
+        instance->edit ("threshold", -30);
+        instance->processor.session().editHistory().undo();
+        learnPassage (*instance, 48000, 1);
+    }
+    auto& p = h.processor;
+    auto& history = p.session().editHistory();
+    const auto depth = history.undoSteps();
+    REQUIRE (depth > 0);
+    REQUIRE (history.canRedo());
+    juce::AudioBuffer<float> a (1, 256), b (1, 256);
+    for (int i = 0; i < 256; ++i)
+    {
+        a.setSample (0, i, 0.31f);
+        b.setSample (0, i, 0.31f);
+    }
+    juce::MidiBuffer midi;
+    control.processor.processBlock (a, midi);
+    ApplyRecorder r (p);
+    bool called = false;
+    r.afterFirst = [&] {
+        called = true;
+        p.processBlock (b, midi);
+        host::set (p, "ratio", 3);
+    };
+    host::EditorHost::click (h.showing<juce::TextButton> ("Apply Learn"));
+    REQUIRE (called);
+    CHECK (std::memcmp (a.getReadPointer (0), b.getReadPointer (0), 256 * sizeof (float)) == 0);
+    CHECK (history.undoSteps() == depth);
+    CHECK (history.canRedo());
+    CHECK (p.heldSettings().ratio == 3);
+    CHECK (p.heldSettings().thresholdDb == control.processor.heldSettings().thresholdDb);
+}
+
+TEST_CASE ("Host takes ownership during first gesture end", "[late][learn-apply]")
+{
+    for (int phase : { 0, 1, 2 })
+        for (bool same : { false, true })
+        {
+            INFO ("Apply/Undo/Redo " << phase << " same-value " << same);
+            host::Playing h;
+            prepareLearn (h, 48000, 1);
+            auto& p = h.processor;
+            host::set (p, "threshold", -29);
+            host::set (p, "ratio", 2);
+            learnPassage (h, 48000, 1);
+            auto& hist = p.session().editHistory();
+            const auto run = [&] (int i)
+            {
+                if (i == 0) host::EditorHost::click (h.showing<juce::TextButton> ("Apply Learn"));
+                if (i == 1) hist.undo();
+                if (i == 2) hist.redo();
+            };
+            for (int i = 0; i < phase; ++i) run (i);
+            bool fired = false;
+            const auto expected = same ? (phase == 1 ? 2 : 4) : 3;
+            {
+                ApplyRecorder r (p);
+                r.afterFirstEnd = [&] {
+                    fired = true;
+                    auto& ratio = host::parameter (p, "ratio");
+                    if (same) ratio.setValueNotifyingHost (ratio.getValue());
+                    else host::set (p, "ratio", 3);
+                };
+                run (phase);
+                REQUIRE (fired);
+                CHECK (r.starts == r.ends);
+                CHECK (r.open.empty());
+            }
+            REQUIRE (p.heldSettings().ratio == expected);
+            if (phase == 1)
+            {
+                REQUIRE (hist.canRedo());
+                hist.redo();
+                CHECK (p.heldSettings().ratio == expected);
+            }
+            REQUIRE (hist.canUndo());
+            hist.undo();
+            CHECK (p.heldSettings().ratio == expected);
+            CHECK (p.heldSettings().thresholdDb == -29);
+            REQUIRE (hist.canRedo());
+            hist.redo();
+            CHECK (p.heldSettings().ratio == expected);
+        }
+}
+
+TEST_CASE ("Host saves during Undo and Redo", "[late][learn-apply]")
+{
+    host::Playing h, control;
+    for (auto* instance : { &h, &control })
+    {
+        prepareLearn (*instance, 48000, 1);
+        host::set (instance->processor, "threshold", -29);
+        host::set (instance->processor, "ratio", 2);
+        learnPassage (*instance, 48000, 1);
+    }
+    auto& p = h.processor;
+    const auto original = p.heldSettings();
+    auto& hist = p.session().editHistory();
+    const auto target = comp1::PendingPreviewTest::rendered (h.expandedView().levelHistory());
+    for (auto* instance : { &h, &control })
+        host::EditorHost::click (instance->showing<juce::TextButton> ("Apply Learn"));
+    REQUIRE (p.heldSettings() == target);
+    h.reopen(); // history owns no editor references
+    juce::MidiBuffer midi;
+    for (int i : { 0, 1 })
+    {
+        juce::AudioBuffer<float> a (1, 256), b (1, 256);
+        const auto fill = [&] {
+            for (int n = 0; n < 256; ++n)
+            {
+                a.setSample (0, n, 0.31f);
+                b.setSample (0, n, 0.31f);
+            }
+        };
+        fill();
+        control.processor.processBlock (a, midi);
+        p.processBlock (b, midi);
+        fill();
+        control.processor.processBlock (a, midi);
+        juce::MemoryBlock data;
+        ApplyRecorder r (p);
+        r.afterFirst = [&] {
+            data = host::saved (p);
+            p.processBlock (b, midi);
+            hist.undo(); // nested dispatch must be ignored
+            hist.redo();
+        };
+        if (i) hist.redo();
+        else hist.undo();
+        REQUIRE (data.getSize() > 0);
+        CHECK (r.balanced);
+        CHECK (r.starts == r.ends);
+        CHECK (std::memcmp (a.getReadPointer (0), b.getReadPointer (0), 256 * sizeof (float)) == 0);
+        host::SessionHost fresh;
+        host::restore (*fresh.processor, data);
+        const auto got = fresh.processor->heldSettings();
+        const bool coherent = got == original || got == target;
+        CHECK (coherent);
+        CHECK (got == (i ? original : target));
+        CHECK (p.heldSettings() == (i ? target : original));
+        if (i) control.processor.session().editHistory().redo();
+        else control.processor.session().editHistory().undo();
+    }
+}
+
+TEST_CASE ("Same-value takeover inside history replay retires the guarded action", "[late][learn-apply]")
+{
+    for (bool redo : { false, true })
+    {
+        host::Playing h;
+        prepareLearn (h, 48000, 1);
+        auto& p = h.processor;
+        host::set (p, "threshold", -29);
+        host::set (p, "ratio", 2);
+        learnPassage (h, 48000, 1);
+        auto& hist = p.session().editHistory();
+        const int depth = hist.undoSteps();
+        host::EditorHost::click (h.showing<juce::TextButton> ("Apply Learn"));
+        REQUIRE (hist.undoSteps() == depth + 1);
+        if (redo) hist.undo();
+        auto& threshold = host::parameter (p, "threshold");
+        const auto ratio = p.heldSettings().ratio;
+        ApplyRecorder recorder (p);
+        float written = -1;
+        recorder.afterFirst = [&] {
+            written = threshold.getValue();
+            threshold.setValueNotifyingHost (written);
+        };
+        if (redo) hist.redo();
+        else hist.undo();
+        REQUIRE (written >= 0);
+        CHECK (threshold.getValue() == written);
+        CHECK (p.heldSettings().ratio == ratio);
+        CHECK (hist.undoSteps() == depth);
+        CHECK_FALSE (hist.canRedo());
+        CHECK (recorder.starts == recorder.ends);
     }
 }

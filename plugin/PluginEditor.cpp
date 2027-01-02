@@ -5,6 +5,7 @@
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/Layout.h"
 #include "plugkit/ui/staple/Help.h"
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <algorithm>
@@ -57,6 +58,21 @@ PluginEditor::PluginEditor (PluginProcessor& p)
         applyUiScale();
         followView();
     };
+    content().addChildComponent (review);
+    review.addAndMakeVisible (details);
+    review.addAndMakeVisible (apply);
+    review.addAndMakeVisible (dismiss);
+    details.setJustificationType (juce::Justification::centredLeft);
+    details.setMinimumHorizontalScale (0.85f);
+    apply.setTitle ("Apply Learn");
+    dismiss.setTitle ("Discard Learn");
+    staple::setHelp (apply, "Apply the displayed peak-control settings as one undoable edit.", "Apply Learn");
+    staple::setHelp (dismiss, "Discard this preview without changing any settings.", "Discard Learn");
+    apply.onClick = [this] {
+        if (shownProposal == history.previewToken()) history.applyPreview();
+        refreshReview();
+    };
+    dismiss.onClick = [this] { history.discardPreview(); refreshReview(); };
     // Along the bottom, last in Tab's order.
     open (footer);
     updateInputMeter();
@@ -116,11 +132,160 @@ void PluginEditor::applyViewWindow()
     setSize (scaled (size.x), scaled (size.y));
 }
 
+void PluginEditor::refreshReview()
+{
+    const auto* proposal = history.review();
+    if (proposal == nullptr)
+    {
+        review.setVisible (false);
+        return;
+    }
+    if (review.isVisible() && shownProposal == history.previewToken()) return;
+    shownProposal = history.previewToken();
+    details.setColour (juce::Label::backgroundColourId,
+                       staple::LookAndFeel::surface (details, staple::tokens::colour::bg0));
+    details.setColour (juce::Label::textColourId,
+                       staple::LookAndFeel::ink (details, staple::tokens::colour::text1));
+    const auto layoutName = processor.getMainBusNumInputChannels() == 2 ? "Linked stereo" : "Mono";
+    details.setText (history.learnHelp (Settings{}) + "\n" + layoutName + "   |   " + proposal->summary,
+                     juce::dontSendNotification);
+    apply.setEnabled (history.canApply());
+    review.setVisible (true);
+    review.toFront (false);
+}
+
+namespace
+{
+// Session history outlives an editor. Retain only processor-owned parameter
+// pointers and a private list of the changes still owned by this action.
+struct LearnEdit
+{
+    using Direction = plugkit::ui::EditHistory::Direction;
+    PluginProcessor& p;
+    std::vector<learn::Proposal::Change> owned;
+    Settings original, target;
+    learn::Token claim;
+    int slot;
+    double rate;
+    int channels;
+
+    bool operator() (Direction direction)
+    {
+        const bool initial = direction == Direction::initial;
+        auto expected = initial ? claim : p.learnCapture.clock().value.load();
+        const auto side = initial ? slot : p.session().compareRevision();
+        const auto current = [&]
+        {
+            return p.learnCapture.clock().current (expected) && p.session().compareRevision() == side
+                && (! initial || (! p.isNonRealtime() && ! p.detectionAudition()
+                    && p.preparedSampleRateHz() == rate && p.getMainBusNumInputChannels() == channels));
+        };
+        if (! current() || (p.learnEdit.load() & 1u) != 0) return false;
+        auto edits = owned;
+        if (direction == Direction::undo)
+            for (auto& c : edits) std::swap (c.before, c.after);
+
+        const auto& listener = p.learnListener;
+        const auto revision = [&] (size_t i)
+        {
+            const auto index = edits[i].parameter->getParameterIndex();
+            return listener.revisions[static_cast<size_t> (index)].load();
+        };
+        std::vector<learn::Token> revisions;
+        revisions.reserve (edits.size());
+        for (const auto& c : edits)
+        {
+            const auto index = c.parameter->getParameterIndex();
+            if (index < 0 || index >= listener.count || ! juce::exactlyEqual (c.parameter->getValue(), c.before))
+                return false;
+            revisions.push_back (revision (revisions.size()));
+        }
+        juce::MemoryBlock saved;
+        p.getStateInformation (saved);
+        if (saved.getSize() == 0 || ! current()) return false;
+        p.beginLearnEdit (saved);
+        struct Finish
+        {
+            PluginProcessor& owner;
+            ~Finish() { owner.endLearnEdit(); }
+        } finish { p };
+
+        size_t opened = 0, written = 0;
+        for (const auto& c : edits)
+        {
+            if (! current()) break;
+            c.parameter->beginChangeGesture();
+            ++opened;
+            ++expected;
+        }
+        if (opened == edits.size() && (! initial || original == p.heldSettings()))
+            for (const auto& c : edits)
+            {
+                if (! current() || ! juce::exactlyEqual (c.parameter->getValue(), c.before)) break;
+                c.parameter->setValueNotifyingHost (c.after);
+                ++written;
+                ++expected;
+            }
+
+        // Before the last value returns, a conflict aborts the write. Only
+        // retract our own notifications, even on a same-value reassertion.
+        const auto ours = [&] (size_t i)
+        {
+            return revision (i) == revisions[i] + 1
+                && juce::exactlyEqual (edits[i].parameter->getValue(), edits[i].after);
+        };
+        const bool complete = written == edits.size() && current() && (! initial || p.heldSettings() == target);
+        if (! complete)
+            while (written > 0 && p.session().compareRevision() == side)
+            {
+                --written;
+                if (ours (written)) edits[written].parameter->setValueNotifyingHost (edits[written].before);
+            }
+
+        // Once all values committed, a gesture-end callback is a newer edit.
+        // Balance every gesture before deciding what history may ever replay.
+        for (size_t i = 0; i < opened; ++i) edits[i].parameter->endChangeGesture();
+        if (! complete || p.session().compareRevision() != side) return false;
+        for (size_t i = owned.size(); i-- > 0;)
+            if (! ours (i)) owned.erase (owned.begin() + static_cast<std::ptrdiff_t> (i));
+        return ! owned.empty();
+    }
+};
+} // namespace
+
+void LevelHistory::applyPreview()
+{
+    if (! juce::MessageManager::existsAndIsCurrentThread() || ! decision || ! decision->preview()
+        || ! decision->rendered || ! proposal || proposal->changes.empty())
+        return;
+
+    auto& history = processor.session().editHistory();
+    const auto stale = [this] { finish ("Preview expired. Learn again."); };
+    const auto target = *decision->rendered;
+    const auto changes = proposal->changes;
+    const auto baseline = original;
+    if (history.isEditing() || ! current() || decision->version != generation
+        || ! proposal->project || proposal->project (decision->requested) != target)
+        return stale();
+    // Consume all pending audio, including a louder block since the last UI tick.
+    if (! processor.learnCapture.readRange (generation, observed)
+        || observed.outside (decision->capture.peak, decision->capture.anchor)
+        || ! current() || history.isEditing() || ! processor.learnCapture.claim (generation))
+        return stale();
+
+    const bool applied = history.performGuarded (LearnEdit { processor, changes, baseline, target,
+        generation + 1, processor.captureRevision.load(), static_cast<double> (rate), capturedChannels })
+        && processor.heldSettings() == target;
+    finish (applied ? "Applied Clean peak control. Undo restores the previous settings."
+                    : "Edit interrupted. Check host automation and Learn again.");
+}
+
 bool LevelHistory::current() const
 {
     return processor.learnCurrent (generation) && processor.heldSettings() == original
         && processor.preparedSampleRateHz() == rate && processor.learnCapture.sampleRate() == rate
-        && processor.getMainBusNumInputChannels() == capturedChannels && ! processor.isNonRealtime();
+        && processor.getMainBusNumInputChannels() == capturedChannels && ! processor.isNonRealtime()
+        && ! processor.detectionAudition();
 }
 
 void LevelHistory::finish (const char* message)
@@ -130,6 +295,7 @@ void LevelHistory::finish (const char* message)
     generation = 0;
     capturing = false;
     decision.reset();
+    proposal.reset();
     observed = {};
     result = message;
 }
@@ -171,7 +337,7 @@ juce::String LevelHistory::learnHelp (const Settings&) const
         return "Preview only. Play four seconds of representative audio. Click to cancel.";
     }
     if (result.isNotEmpty()) return result;
-    if (! decision) return "Preview Clean 4:1 peak control. Mono or linked stereo, 44.1, 48 or 96 kHz, Internal. No settings change.";
+    if (! decision) return "Preview Clean 4:1 peak control. Mono or linked stereo, 44.1, 48 or 96 kHz, Internal. No settings change until Apply.";
     const auto& d = *decision;
     if (! d.preview())
     {
@@ -202,7 +368,13 @@ void LevelHistory::tick (double seconds)
             if (candidate && candidate->preview()
                 && observed.outside (candidate->capture.peak, candidate->capture.anchor))
                 finish ("Input exceeds captured peak or sustained level by over 1 dB. Learn again.");
-            else if (ready) { decision = std::move (ready); capturing = false; }
+            else if (ready)
+            {
+                decision = std::move (ready);
+                capturing = false;
+                if (decision->preview())
+                    proposal.emplace (processor, original, decision->requested);
+            }
         }
         if (capturing && elapsed >= 15) finish ("Capture timed out. Check playback.");
         if (capturing && ! job.busy())
@@ -210,12 +382,14 @@ void LevelHistory::tick (double seconds)
             {
                 auto audio = c->view (processor.learnCapture.clock());
                 if (audio.size() == static_cast<size_t> (capturedChannels) * comp1::learn::captureSamples (static_cast<int> (rate)))
+                {
+                    const auto projection = comp1::learn::Proposal (processor, original, -18).project;
                     job.start (audio, generation,
                        #if defined (COMP1_LEARN_TESTS)
-                        [stereo = capturedChannels == 2, hz = static_cast<int> (rate), release = std::exchange (testRelease, std::shared_future<void> {})] (comp1::learn::Audio x, comp1::learn::Token t, const std::atomic<bool>& stop) {
+                        [projection, stereo = capturedChannels == 2, hz = static_cast<int> (rate), release = std::exchange (testRelease, std::shared_future<void> {})] (comp1::learn::Audio x, comp1::learn::Token t, const std::atomic<bool>& stop) {
                         if (release.valid()) release.wait();
                        #else
-                        [stereo = capturedChannels == 2, hz = static_cast<int> (rate)] (comp1::learn::Audio x, comp1::learn::Token t, const std::atomic<bool>& stop) {
+                        [projection, stereo = capturedChannels == 2, hz = static_cast<int> (rate)] (comp1::learn::Audio x, comp1::learn::Token t, const std::atomic<bool>& stop) {
                        #endif
                         if (stop.load()) return comp1::learn::Decision {};
                         const comp1::learn::Stop cancelled = [&stop] { return stop.load(); };
@@ -223,9 +397,10 @@ void LevelHistory::tick (double seconds)
                             return comp1::learn::peakUntil (data, n, cancelled);
                         };
                         // Token zero can never publish through PreviewJob.
-                        return comp1::learn::evaluateUntil (x, t, meter, cancelled, hz, stereo)
+                        return comp1::learn::evaluateUntil (x, t, meter, cancelled, hz, stereo, projection)
                             .value_or (comp1::learn::Decision {});
                     });
+                }
             }
     }
     catch (...) { finish ("Preview unavailable. No change."); }
@@ -265,6 +440,12 @@ int PluginEditor::extraMinimumHeight()
 void PluginEditor::layOutBody (juce::Rectangle<int> area)
 {
     bodyArea = area;
+    review.setBounds (area.withSizeKeepingCentre (std::min (area.getWidth(), 620), std::min (area.getHeight(), 246)));
+    details.setBounds (review.getLocalBounds());
+    auto actions = review.getLocalBounds().reduced (layout::gap).removeFromBottom (32);
+    apply.setBounds (actions.removeFromRight (110));
+    actions.removeFromRight (layout::gap);
+    dismiss.setBounds (actions.removeFromRight (110));
     chromeHeight = std::max (0, content().getHeight() - area.getHeight());
 
     const auto meters = labelledMeters();

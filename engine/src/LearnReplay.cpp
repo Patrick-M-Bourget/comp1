@@ -6,9 +6,9 @@
 #include <algorithm>
 // Worker-only replay. Verify the detector sample maxima against actual Engine telemetry.
 namespace comp1::learn {
-int replayTrace(float* x,int n,int rate,int split,double threshold,double ratio,double* samples,double* runs,const Stop& stop,float* right){
+int replayProfile(float* x,int n,int rate,int split,const Settings& s,double* samples,double* runs,const Stop& stop,float* right){
  checkpoint(stop);
- comp1::Engine engine;comp1::Settings s;s.thresholdDb=threshold;s.ratio=ratio;
+ comp1::Engine engine;
  engine.prepare(rate,512,right?2:1);engine.setSettings(s);
  comp1::CharacterDetector detector,other;detector.prepare(rate);if(right)other.prepare(rate);
  plugkit::OutputLevelTap meter;meter.prepare(rate);
@@ -37,5 +37,9 @@ int replayTrace(float* x,int n,int rate,int split,double threshold,double ratio,
   j+=count;
  }
  return m;
+}
+int replayTrace(float* x,int n,int rate,int split,double threshold,double ratio,double* samples,double* runs,const Stop& stop,float* right){
+ Settings s;s.thresholdDb=threshold;s.ratio=ratio;
+ return replayProfile(x,n,rate,split,s,samples,runs,stop,right);
 }
 } // namespace comp1::learn

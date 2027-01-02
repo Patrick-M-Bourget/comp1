@@ -3,7 +3,7 @@
 #include <cmath>
 #include <stdexcept>
 namespace comp1::learn {
-int replayTrace(float*,int,int,int,double,double,double*,double*,const Stop&,float*);
+int replayProfile(float*,int,int,int,const Settings&,double*,double*,const Stop&,float*);
 
 static double db(double v){return 20*std::log10(std::max(3.162277660168379e-8,v));}
 static double peak(Audio a){double p=0;for(float x:a)p=std::max(p,std::abs(double(x)));return db(p);}
@@ -115,11 +115,14 @@ Observation observe(Audio x){return observeAt(x,48000);}
 struct Replay {
     std::vector<float> y,second;
     Numbers g;
-    Replay(Audio x,double threshold,int hz,const Stop& stop,Audio right={}):y(x.begin(),x.end()),g(x.size()){
+    Replay(Audio x,double threshold,int hz,const Stop& stop,Audio right={},const Settings* projected=nullptr):y(x.begin(),x.end()),g(x.size()){
         if(!right.empty())second.assign(right.begin(),right.end());
         checkpoint(stop);
         Numbers r(x.size()/16*6);
-        int n=replayTrace(y.data(),int(x.size()),hz,0,threshold,4,g.data(),r.data(),stop,second.empty()?nullptr:second.data());
+        Settings settings;
+        settings.thresholdDb=threshold;
+        if(projected)settings=*projected;
+        int n=replayProfile(y.data(),int(x.size()),hz,0,settings,g.data(),r.data(),stop,second.empty()?nullptr:second.data());
         checkpoint(stop);
         if(n!=int(x.size()/16))throw std::runtime_error("missing telemetry");
         for(int i=0;i<n;i++){
@@ -154,7 +157,7 @@ static Measurement measure(Audio x,const Replay& r,double floor,int start,const 
     for(size_t i=0;i<w.size();i++)if(!u[i]&&w[i]){a.issues.push_back("zero");break;}
     return a;
 }
-static Decision evaluateImpl(Audio x,Token token,const CheckedMeter& meter,const Stop& stop,int hz,bool stereo=false){
+static Decision evaluateImpl(Audio x,Token token,const CheckedMeter& meter,const Stop& stop,int hz,bool stereo=false,const Projection& project={}){
     checkpoint(stop);
     if(!supportedRate(hz))throw std::invalid_argument("sample rate");
     const int W=int(windowSamples(hz)),N=int(captureSamples(hz));
@@ -188,7 +191,12 @@ static Decision evaluateImpl(Audio x,Token token,const CheckedMeter& meter,const
             d.method="bisection";d.threshold=lo;
         }
     }
-    Replay render(cap,d.threshold,hz,stop,right);
+    d.requested=d.threshold;
+    if(project){
+        d.rendered=project(d.requested);
+        d.threshold=d.rendered->thresholdDb;
+    }
+    Replay render(cap,d.threshold,hz,stop,right,d.rendered ? &*d.rendered : nullptr);
     d.measured=measure(cap,render,s.anchor-18,0,meter,hz,stop);
     if(stereo){
         d.left=d.measured;
@@ -222,9 +230,9 @@ static Decision evaluateImpl(Audio x,Token token,const CheckedMeter& meter,const
 Decision evaluate(Audio x,Token token,Meter meter){
     return evaluateImpl(x,token,meter,{},48000);
 }
-std::optional<Decision> evaluateUntil(Audio x,Token token,const CheckedMeter& meter,const Stop& stop,int hz,bool stereo){
+std::optional<Decision> evaluateUntil(Audio x,Token token,const CheckedMeter& meter,const Stop& stop,int hz,bool stereo,const Projection& project){
     try {
-        auto result=evaluateImpl(x,token,meter,stop,hz,stereo);
+        auto result=evaluateImpl(x,token,meter,stop,hz,stereo,project);
         checkpoint(stop);
         return result;
     } catch(const EvaluationCancelled&) {

@@ -1,6 +1,7 @@
 #pragma once
 #include "comp1/learn/Capture.h"
 #include <vector>
+#include <comp1/Settings.h>
 #include <functional>
 #include <string>
 #include <optional>
@@ -31,7 +32,12 @@ struct Later {
     std::string action="dry",reason;
     std::optional<Measurement> measured;
 };
+// Optional control-thread projection. Only the private final render uses
+// these exact host-representable values. The search is unchanged.
+using Projection = std::function<Settings(double)>;
 struct Decision {
+    std::optional<Settings> rendered;
+    double requested = -18;
     Token version;
     Observation capture;
     Reasons reasons;
@@ -53,5 +59,5 @@ struct EvaluationCancelled {};
 inline void checkpoint(const Stop& stop) {
     if (stop && stop()) throw EvaluationCancelled{};
 }
-std::optional<Decision> evaluateUntil(Audio,Token,const CheckedMeter&,const Stop&,int rate=48000,bool stereo=false);
+std::optional<Decision> evaluateUntil(Audio,Token,const CheckedMeter&,const Stop&,int rate=48000,bool stereo=false,const Projection& = {});
 }

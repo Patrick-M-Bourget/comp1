@@ -13,7 +13,7 @@ namespace comp1
 plugkit::ui::OutputPopover::Options outputPopoverOptions (LevelHistory&)
 {
     plugkit::ui::OutputPopover::Options options;
-    options.autoGainTooltip = "Auto Gain: compensates the output level, estimated from the settings, so compression is heard without a loudness bias";
+    options.autoGainHelp = "Compensates the output level, estimated from the settings, so compression is heard without a loudness bias";
     return options;
 }
 
