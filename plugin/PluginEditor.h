@@ -66,6 +66,11 @@ private:
     void followView();
     // Before every component that subscribes to it, so it outlives them.
     LevelHistory history;
+    void refreshReview();
+    juce::Component review;
+    juce::Label details;
+    juce::TextButton apply { "Apply" }, dismiss { "Discard" };
+    comp1::learn::Token shownProposal = 0;
     Display displaySlot;
     void updateInputMeter();
     plugkit::ui::PeakMeter inputMeter { history, { &LevelRecord::inputDb }, "Input", {} };
@@ -87,6 +92,7 @@ private:
         void tick (double) override
         {
             editor.followView();
+            editor.refreshReview();
         }
         PluginEditor& editor;
     } viewFollower { *this };

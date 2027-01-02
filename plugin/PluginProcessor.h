@@ -17,6 +17,7 @@
 #include <atomic>
 #include <cstddef>
 #include <iterator>
+#include <memory>
 #include <vector>
 
 namespace comp1
@@ -78,6 +79,17 @@ class PluginProcessor : public juce::AudioProcessor, public plugkit::ui::OutputL
 {
 public:
     // Single editor owner. Capture observes main input, never the sidechain or host parameters.
+    static_assert (std::atomic<unsigned>::is_always_lock_free);
+    // Only state serialization copies this snapshot. The audio thread reads
+    // the serial alone and keeps its last complete settings while it is odd.
+    std::atomic<unsigned> learnEdit { 0 };
+    void beginLearnEdit (juce::MemoryBlock& before)
+    {
+        const juce::ScopedLock lock (saveLock);
+        beforeLearn.swapWith (before);
+        ++learnEdit;
+    }
+    void endLearnEdit() noexcept { ++learnEdit; }
     comp1::learn::Observe learnCapture;
     comp1::learn::PreviewJob learnPreview;
     struct LearnListener final : juce::AudioProcessorListener
@@ -94,7 +106,22 @@ public:
            #endif
             observer.invalidate();
         }
-        void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override { retire(); }
+        // Sized once before listener registration. Count notifications, not
+        // numerical differences: another writer can reassert the same value.
+        using Revision = std::atomic<comp1::learn::Token>;
+        std::unique_ptr<Revision[]> revisions;
+        int count = 0;
+        void prepare (int n)
+        {
+            count = n;
+            revisions = std::make_unique<Revision[]> (static_cast<size_t> (n));
+        }
+        void audioProcessorParameterChanged (juce::AudioProcessor*, int index, float) override
+        {
+            if (index >= 0 && index < count)
+                ++revisions[static_cast<size_t> (index)];
+            retire();
+        }
         void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override {}
         void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int) override { retire(); }
         void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override { retire(); }
@@ -241,6 +268,8 @@ private:
     Engine engine;
     // The last Settings handed to the Engine, kept on the audio thread; the first block after prepareToPlay()
     // hands over whatever it reads.
+    juce::CriticalSection saveLock;
+    juce::MemoryBlock beforeLearn;
     Settings publishedSettings;
     bool publishedSincePrepare = false;
     std::atomic<bool> heldDetectionAudition { false };

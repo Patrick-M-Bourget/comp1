@@ -5,6 +5,7 @@
 
 #include "PluginProcessor.h"
 #include "learn/PreviewJob.h"
+#include "learn/Apply.h"
 #include <plugkit/RunGrid.h>
 #include "plugkit/ui/LevelHistory.h"
 
@@ -21,6 +22,17 @@ public:
 
     ~LevelHistory() override { job.cancel (generation); processor.learnCapture.reject (generation); }
     void toggleLearn();
+    void applyPreview();
+    void discardPreview() { finish ("Discarded. No changes."); }
+    comp1::learn::Token previewToken() const { return generation; }
+    const comp1::learn::Proposal* review() const
+    {
+        return proposal && current() ? &*proposal : nullptr;
+    }
+    bool canApply() const
+    {
+        return review() && decision && decision->rendered && ! proposal->changes.empty();
+    }
     juce::String previewValue() const;
     bool computing() const { return job.owns (generation); }
     bool learning() const { return capturing; }
@@ -41,6 +53,7 @@ private:
     comp1::learn::Token generation = 0;
     std::optional<comp1::learn::Decision> decision;
     bool current() const;
+    std::optional<comp1::learn::Proposal> proposal;
     Settings original;
     juce::String result;
     int capturedChannels = 0;

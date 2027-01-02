@@ -31,9 +31,10 @@ public:
     int sampleRate() const noexcept {return prepared.load();}
     const Epoch& clock() const noexcept {return epoch;}
     void invalidate() noexcept {epoch.invalidate();}
-    void reject(Token t) noexcept {
-        if(t) epoch.value.compare_exchange_strong(t,t+1);
+    bool claim(Token t) noexcept {
+        return t && epoch.value.compare_exchange_strong(t,t+1);
     }
+    void reject(Token t) noexcept { (void)claim(t); }
     Token begin() noexcept {
         if(!sampleRate())return 0;
         const auto t=epoch.invalidate();
